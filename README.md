@@ -1,10 +1,10 @@
 # VinylStudio
 
-**Current build:** versionName 3.8.0, versionCode 570, APK `VinylHalftoneStudio-v3.8.0-Product570.apk`.
+**Current build:** versionName 3.9.0, versionCode 571, APK `VinylHalftoneStudio-v3.9.0-Product571.apk`.
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 570 (3.8.0) maze-engine milestone: host-gated (92 gates) and unit-tested; 320 maze qualification renders with no cut findings. Not yet measured on a device. It has not been qualified in Cricut Design Space, Silhouette Studio or on a physical cutter. The debug APK is a development build.
+> **Status:** build 571 (3.9.0) M10 geometry milestone: host-gated (93 gates), unit-tested and measured on an Android tablet (all-styles benchmark; device regression suite passes). It has not been qualified in Cricut Design Space, Silhouette Studio or on a physical cutter. The debug APK is a development build.
 
 ## Features
 

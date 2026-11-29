@@ -22,13 +22,15 @@ public final class TruchetTilesEngine {
         public float maxWidthFraction = 0.36f;  // widest ribbon as a fraction of the cell (<0.40 keeps arcs apart)
         public float minWidthMm = 0.35f;        // narrower than this cannot be cut: the ribbon is split there
         public float gapMm = 0f;                // TRIANGLES: clearance between merged shapes and neighbours
+        /** M10: weed gap between ribbons of opposite corners ((sqrt2-1)*cell apart); 0 = legacy width cap only. */
+        public float weedGapMm = 0f;
         public boolean invert = false;          // true = dark tiles of a light photo (use for light-on-dark vinyl)
         public int inkArgb = 0xff17181d, paperArgb = 0xfff5f1e8;
         public boolean autoLevels = true;
         public float gamma = 1f, contrast = 1f;
         public long seed = 5;
         public boolean[] allowed = null;
-        public Options copy() { Options o = new Options(); o.widthMm = widthMm; o.cellMm = cellMm; o.pattern = pattern; o.emptyBelow = emptyBelow; o.solidAbove = solidAbove; o.maxWidthFraction = maxWidthFraction; o.minWidthMm = minWidthMm; o.gapMm = gapMm; o.invert = invert; o.inkArgb = inkArgb; o.paperArgb = paperArgb; o.autoLevels = autoLevels; o.gamma = gamma; o.contrast = contrast; o.seed = seed; o.allowed = allowed; return o; }
+        public Options copy() { Options o = new Options(); o.widthMm = widthMm; o.cellMm = cellMm; o.pattern = pattern; o.emptyBelow = emptyBelow; o.solidAbove = solidAbove; o.maxWidthFraction = maxWidthFraction; o.minWidthMm = minWidthMm; o.gapMm = gapMm; o.weedGapMm = weedGapMm; o.invert = invert; o.inkArgb = inkArgb; o.paperArgb = paperArgb; o.autoLevels = autoLevels; o.gamma = gamma; o.contrast = contrast; o.seed = seed; o.allowed = allowed; return o; }
         void validate() {
             if (cellMm < 2f || cellMm > 30f) throw new IllegalArgumentException("cellMm must be 2..30");
             if (maxWidthFraction < 0.1f || maxWidthFraction > 0.4f) throw new IllegalArgumentException("maxWidthFraction must be 0.1..0.4");
@@ -73,7 +75,11 @@ public final class TruchetTilesEngine {
 
     private static float widthMm(Options o, float d, float c) {
         if (d < o.emptyBelow) return 0f;
-        return o.minWidthMm + (o.maxWidthFraction * c - o.minWidthMm) * StyleKit.smoothstep(o.emptyBelow, 1f, d);
+        float widest = o.maxWidthFraction * c;
+        // Ribbons of the two opposite-corner arcs approach to (sqrt2-1)*cell between centre lines; the
+        // waste between them must stay weedable, so the widest ribbon leaves a full weed gap there.
+        if (o.weedGapMm > 0) widest = Math.max(o.minWidthMm, Math.min(widest, (float) (Math.sqrt(2) - 1) * c - o.weedGapMm - .03f));
+        return o.minWidthMm + (widest - o.minWidthMm) * StyleKit.smoothstep(o.emptyBelow, 1f, d);
     }
 
     // ---------------------------------------------------------------- arcs (chained)

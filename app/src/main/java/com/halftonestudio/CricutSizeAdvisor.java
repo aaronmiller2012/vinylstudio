@@ -87,4 +87,32 @@ public final class CricutSizeAdvisor {
         }
         return Math.max(0,lo-.0001); // do not advertise a rounding-edge oversize
     }
+    /**
+     * M10: the other registration layout when it fits {@code mat} and the current one does not, else -1.
+     * With corner marks an 11 in square or landscape sheet is 295.4 mm wide, wider than the 292.1 mm
+     * cutting area of BOTH Cricut mats; above-and-below marks need no side margin (291.4 mm). Pure
+     * advice: the artwork size and the user's layout are never changed here.
+     */
+    public static int betterLayout(double artWidthIn,double sourceW,double sourceH,boolean registration,
+            float markSizeMm,float clearanceMm,float paddingMm,boolean circleCrop,int currentLayout,String mat){
+        if(!registration)return -1;
+        int current=RegistrationMarks.normalizePlacement(currentLayout);
+        int other=current==RegistrationMarks.PLACEMENT_ABOVE_BELOW?RegistrationMarks.PLACEMENT_CORNERS:RegistrationMarks.PLACEMENT_ABOVE_BELOW;
+        try{
+            Estimate now=estimate(artWidthIn,sourceW,sourceH,true,markSizeMm,clearanceMm,paddingMm,circleCrop,
+                layoutMarks(current,artWidthIn,sourceW,sourceH,markSizeMm,clearanceMm));
+            if(CricutMatPreflight.fitsMat(now.sheetWidthMm,now.sheetHeightMm,mat))return -1;
+            Estimate alt=estimate(artWidthIn,sourceW,sourceH,true,markSizeMm,clearanceMm,paddingMm,circleCrop,
+                layoutMarks(other,artWidthIn,sourceW,sourceH,markSizeMm,clearanceMm));
+            return CricutMatPreflight.fitsMat(alt.sheetWidthMm,alt.sheetHeightMm,mat)?other:-1;
+        }catch(IllegalArgumentException invalid){return -1;}
+    }
+    /** Largest artwork width (in) for each mat and layout, for the size feedback: {12x12 corners, 12x12 compact, 12x24 corners, 12x24 compact}. */
+    public static double[] maximumWidths(double sourceW,double sourceH,float markSizeMm,float clearanceMm,float paddingMm,boolean circleCrop){
+        return new double[]{
+            maximumWidthIn(false,sourceW,sourceH,true,markSizeMm,clearanceMm,paddingMm,circleCrop,RegistrationMarks.PLACEMENT_CORNERS),
+            maximumWidthIn(false,sourceW,sourceH,true,markSizeMm,clearanceMm,paddingMm,circleCrop,RegistrationMarks.PLACEMENT_ABOVE_BELOW),
+            maximumWidthIn(true,sourceW,sourceH,true,markSizeMm,clearanceMm,paddingMm,circleCrop,RegistrationMarks.PLACEMENT_CORNERS),
+            maximumWidthIn(true,sourceW,sourceH,true,markSizeMm,clearanceMm,paddingMm,circleCrop,RegistrationMarks.PLACEMENT_ABOVE_BELOW)};
+    }
 }

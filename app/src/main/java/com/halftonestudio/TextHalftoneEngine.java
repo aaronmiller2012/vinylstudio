@@ -34,6 +34,8 @@ public final class TextHalftoneEngine {
         public float minScale = .45f, maxScale = 1f;
         public float emptyBelow = .045f;
         public float minStrokeMm = .45f;
+        /** M10: same-sheet weed gap between glyphs (0 = legacy: rows separated by minStrokeMm only). */
+        public float gapMm = 0f;
         public int colorLayers = 0;
         public int[] palette = null;
         public int inkArgb = 0xff101216, paperArgb = 0xfff7f4ec;
@@ -49,7 +51,7 @@ public final class TextHalftoneEngine {
             Options o = new Options();
             o.widthMm=widthMm;o.cellMm=cellMm;o.mode=mode;o.wordStyle=wordStyle;o.ramp=ramp;o.text=text;
             o.staggerRows=staggerRows;o.scaleByTone=scaleByTone;o.minScale=minScale;
-            o.maxScale=maxScale;o.emptyBelow=emptyBelow;o.minStrokeMm=minStrokeMm;
+            o.maxScale=maxScale;o.emptyBelow=emptyBelow;o.minStrokeMm=minStrokeMm;o.gapMm=gapMm;
             o.colorLayers=colorLayers;o.palette=palette==null?null:palette.clone();
             o.inkArgb=inkArgb;o.paperArgb=paperArgb;o.autoLevels=autoLevels;
             o.gamma=gamma;o.contrast=contrast;o.edgeAware=edgeAware;
@@ -226,7 +228,7 @@ public final class TextHalftoneEngine {
             if(cp==' ')continue;
             if(o.font instanceof PixelFont5x7 && PixelFont5x7.mask(cp)==0)cp='?';
             // A full-height glyph must leave at least one safe vertical vinyl gap.
-            float height=Math.min(c*.92f*scale,c-o.minStrokeMm);
+            float height=Math.min(c*.92f*scale,c-rowClearance(o));
             if(height/7f+1e-5f<o.minStrokeMm){skipped++;continue;}
             ArrayList<float[]> loops=o.font.outline(cp);
             if(loops==null||loops.isEmpty())continue;
@@ -273,6 +275,8 @@ public final class TextHalftoneEngine {
         return result;
     }
 
+    /** Vertical clearance between glyph rows: waste between two glyphs on one sheet must be weedable. */
+    static float rowClearance(Options o){return Math.max(o.minStrokeMm,o.gapMm>0?o.gapMm+.03f:0f);}
     private static TextColorSeparation.Analysis analyzeTile(Tile t,int[] palette) {
         if(t.evaluated==null)t.evaluated=TextColorSeparation.analyze(t.rgb35,t.patch,palette,t.edge);
         return t.evaluated;
@@ -290,7 +294,7 @@ public final class TextHalftoneEngine {
         if(cp==' ')return null;
         long mask=PixelFont5x7.mask(cp);
         if(o.font instanceof PixelFont5x7 && mask==0)return null;
-        float height=Math.min(cell*.92f,cell-o.minStrokeMm);
+        float height=Math.min(cell*.92f,cell-rowClearance(o));
         if(height/7f+1e-5f<o.minStrokeMm)return null;
         float aspect=o.font.aspect(cp);
         float x0=tile.cx-aspect*height/2f,y0=tile.cy-height/2f;

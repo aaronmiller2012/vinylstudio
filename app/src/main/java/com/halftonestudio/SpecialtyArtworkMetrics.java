@@ -109,9 +109,12 @@ final class SpecialtyArtworkMetrics {
         for(int i=0;i<in.sheets.size();i++){guard.run();double len=in.closedLength.get(i);
             b.append(String.format(Locale.US,"%s\n%d closed contours · %.1f mm closed length\n%d open paths · %.1f mm open length\n\n",in.names.get(i),in.closed.get(i),len,in.open.get(i),in.openLength.get(i)));}
         if(in.footprintLimited){b.append("Filled footprint skipped: geometry exceeds 120,000 analysis points. Contour measurements above remain available.");return b.toString();}
-        try{long start=System.nanoTime();ArtworkVisibility.Layer[] m=ArtworkVisibility.measureSpecialty(in.sheets,in.independent,()->{guard.run();if(System.nanoTime()-start>5_000_000_000L)throw new IllegalStateException("Analysis time limit");});
-            b.append("Filled footprint, bottom to top:\n\n");for(int i=0;i<m.length;i++){guard.run();b.append(String.format(Locale.US,"%s\n%d footprint components · %d holes\n%.2f cm² footprint · %.2f visible · %.2f hidden\n\n",in.names.get(i),m[i].pieces,m[i].holes,m[i].area/100,m[i].visible/100,m[i].hidden/100));b.append(ArtworkVisibility.diagnostics(m[i],minimum,gap,()->{guard.run();if(System.nanoTime()-start>5_000_000_000L)throw new IllegalStateException("Analysis time limit");})).append("\n");}
-        }catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}catch(RuntimeException|OutOfMemoryError e){b.append("Filled footprint unavailable for this geometry or analysis budget. Contour measurements above remain available.");}
+        // M10 (F1): deterministic work budget instead of a 5 s wall clock (device-independent report).
+        final long[] steps={0};
+        final Runnable budget=()->{guard.run();if(++steps[0]>ArtworkVisibility.REPORT_STEPS)throw new ArtworkVisibility.BudgetExceeded();};
+        try{ArtworkVisibility.Layer[] m=ArtworkVisibility.measureSpecialty(in.sheets,in.independent,budget);
+            b.append("Filled footprint, bottom to top:\n\n");for(int i=0;i<m.length;i++){guard.run();b.append(String.format(Locale.US,"%s\n%d footprint components · %d holes\n%.2f cm² footprint · %.2f visible · %.2f hidden\n\n",in.names.get(i),m[i].pieces,m[i].holes,m[i].area/100,m[i].visible/100,m[i].hidden/100));b.append(ArtworkVisibility.diagnostics(m[i],minimum,gap,budget)).append("\n");}
+        }catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}catch(RuntimeException|OutOfMemoryError e){b.append(ArtworkVisibility.unavailableReason(e)).append(" Contour measurements above remain available.");}
         return b.toString();
     }
 }

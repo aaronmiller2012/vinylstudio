@@ -498,6 +498,23 @@ public final class PopPosterEngine {
         // otherwise the base disappears and the nine-slot stack is incomplete.
         if(adjusted.style==POSTER&&adjusted.includeBase)Arrays.fill(masks[0],(byte)1);
         for(byte[] mask:masks)for(int i=0;i<mask.length;i++)if(!valid[i])mask[i]=0;
+        // M10: each Poster colour sheet is conditioned at the source (open at the cut minimum, close at
+        // the weed gap, merge pinches) before tracing, instead of leaving ~1,900 sub-gap slivers per
+        // 6 in artwork to the bounded cut-ready repair. Pop Panels keep their 570 geometry.
+        if(adjusted.style==POSTER&&!o.draft){
+            final float gapMm=Math.max(o.gapMm,.25f),minMm=o.minCutMm;
+            final int close=Math.max(1,(int)Math.ceil((gapMm*.50f+.07f)/mmPx));
+            final int open=Math.max(1,(int)Math.ceil((minMm*.50f+.08f)/mmPx));
+            CutMaskConditioner.Work work=new CutMaskConditioner.Work(sw,sh);
+            boolean[] m=new boolean[sw*sh];
+            for(int L=adjusted.includeBase?1:0;L<masks.length;L++){
+                StyleKit.checkCancelled();
+                byte[] mask=masks[L];
+                for(int i=0;i<m.length;i++)m[i]=mask[i]!=0;
+                CutMaskConditioner.condition(m,valid,sw,sh,mmPx,close,open,false,minMm,gapMm,work);
+                for(int i=0;i<m.length;i++)mask[i]=(byte)(m[i]?1:0);
+            }
+        }
         @SuppressWarnings("unchecked") ArrayList<float[]>[] loops=new ArrayList[labels.levels];
         for(int L=0;L<labels.levels;L++){
             if(L==0&&o.mode==STACKED){

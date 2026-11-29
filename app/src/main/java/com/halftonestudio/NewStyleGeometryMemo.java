@@ -45,7 +45,10 @@ final class NewStyleGeometryMemo {
             f(a.trioSpacingMm,b.trioSpacingMm)&&a.trioOrganic==b.trioOrganic&&a.prismaticIrregularity==b.prismaticIrregularity&&
             a.prismaticRoundness==b.prismaticRoundness&&a.prismaticFeature==b.prismaticFeature&&a.prismaticTone==b.prismaticTone&&
             a.leadColor==b.leadColor&&a.paper==b.paper&&Objects.equals(a.words,b.words)&&Arrays.equals(a.palette,b.palette)&&Arrays.equals(a.allowed,b.allowed)&&
-            a.mazeContrast==b.mazeContrast&&a.mazeMarkers==b.mazeMarkers&&a.popPoster==null&&b.popPoster==null;
+            a.mazeContrast==b.mazeContrast&&a.mazeMarkers==b.mazeMarkers&&a.popPoster==null&&b.popPoster==null&&
+            // M10: manual maze endpoints change the cut geometry (NaN == NaN here: both automatic).
+            Double.compare(a.mazeStartX,b.mazeStartX)==0&&Double.compare(a.mazeStartY,b.mazeStartY)==0&&
+            Double.compare(a.mazeFinishX,b.mazeFinishX)==0&&Double.compare(a.mazeFinishY,b.mazeFinishY)==0;
     }
     private static StyleKit.Result copy(StyleKit.Result r){
         StyleKit.Result out=new StyleKit.Result(r.widthMm,r.heightMm);out.paperArgb=r.paperArgb;out.summary=r.summary;

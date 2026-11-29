@@ -51,6 +51,30 @@ final class ArtworkVisibility {
         return local+CutIntelligence.summary(m.componentAreas,m.holeAreas,minimum,gap)+String.format(java.util.Locale.US,"Smallest component: %.3f mm²\nSmallest axis-aligned span: %.3f mm\nFully obscured footprint components: %s\n%s",m.smallestComponentArea,m.smallestComponentSpan,hidden,m.smallestComponentSpan<minimum?"Review small components in Show cut risks; consider reducing detail or increasing artwork size.\n":"Span is not a minimum neck or gap measurement. Use Show cut risks where available for local clearance.\n");
     }
     private static void check(Runnable guard){CancellationCheckpoint.check();guard.run();}
+    /** M10 (F1): deterministic analysis budget in guard steps (one per piece, hole or overlay stage),
+     *  independent of device speed. Sized so every measured artwork that fits the structural limits
+     *  (MAX_POINTS/MAX_REGIONS) completes; it bounds pathological inputs only. */
+    static final long REPORT_STEPS=400_000L;
+    static final class BudgetExceeded extends IllegalStateException{BudgetExceeded(){super("Analysis work budget");}}
+    static final class Budget implements Runnable{
+        private final long limit;private final java.util.function.BooleanSupplier cancelled;private long used;
+        Budget(long limit,java.util.function.BooleanSupplier cancelled){this.limit=limit;this.cancelled=cancelled;}
+        @Override public void run(){
+            if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();
+            if(++used>limit)throw new BudgetExceeded();
+        }
+        long used(){return used;}
+    }
+    /** Explicit, non-technical reason for an incomplete combined-footprint section. */
+    static String unavailableReason(Throwable t){
+        if(t instanceof java.util.concurrent.CancellationException)return "Combined footprint not finished: the artwork changed during analysis.";
+        if(t instanceof BudgetExceeded)return "Combined footprint incomplete: analysis work budget reached (same result on every device).";
+        if(t instanceof OutOfMemoryError)return "Combined footprint unavailable: not enough memory for this geometry.";
+        String m=t.getMessage()==null?"":t.getMessage();
+        if(m.contains("invalid"))return "Combined footprint unavailable: an overlay could not be formed as valid polygons for this geometry.";
+        if(m.contains("complexity")||m.contains("geometry limit"))return "Combined footprint unavailable: artwork exceeds the analysis complexity limit ("+MAX_POINTS+" points / "+MAX_REGIONS+" regions).";
+        return "Combined footprint unavailable for this geometry.";
+    }
     static Layer[] measure(List<? extends List<VinylEngine.Shape>> sheets, boolean[] included,Runnable guard){
         if(sheets.size()!=included.length)throw new IllegalArgumentException("Layer mismatch");
         Layer[] result=new Layer[included.length];Geometry above=GF.createPolygon();long points=0,regions=0;
@@ -88,11 +112,11 @@ final class ArtworkVisibility {
             if(independent!=null&&!independent.get(i).isEmpty()){
                 ArrayList<Geometry> parts=new ArrayList<>();for(VinylEngine.Shape shape:independent.get(i)){check(guard);Polygon p=polygon(shape);validate(p);parts.add(p);}
                 g=UnaryUnionNG.union(parts,GF,PM);
-            }else g=parity(rings,0,rings.size(),guard);
+            }else g=fixed(parity(rings,0,rings.size(),guard));
             validate(g);check(guard);
-            Geometry visible=above.isEmpty()?g:OverlayNG.overlay(g,above,OverlayNG.DIFFERENCE,PM);
+            Geometry visible=above.isEmpty()?g:fixed(OverlayNG.overlay(g,above,OverlayNG.DIFFERENCE,PM));
             validate(visible);result[i]=new Layer(g,visible,guard);check(guard);
-            above=above.isEmpty()?g:OverlayNG.overlay(above,g,OverlayNG.UNION,PM);validate(above);
+            above=above.isEmpty()?g:fixed(OverlayNG.overlay(above,g,OverlayNG.UNION,PM));validate(above);
         }
         return result;
     }
@@ -101,7 +125,27 @@ final class ArtworkVisibility {
         int mid=(lo+hi)/2;Geometry a=parity(rings,lo,mid,guard),b=parity(rings,mid,hi,guard);
         Geometry g=OverlayNG.overlay(a,b,OverlayNG.SYMDIFFERENCE,PM);validate(g);return g;
     }
-    private static void validate(Geometry g){if(g.getNumPoints()>MAX_POINTS||!g.isValid()||(!g.isEmpty()&&!(g instanceof Polygon||g instanceof MultiPolygon)))throw new IllegalStateException("Analysis geometry limit");}
+    /** M10: an even-odd parity overlay of snapped rings that touch at a vertex can come out invalid; the
+     *  footprint is advisory, so repair it (JTS GeometryFixer keeps the filled area) instead of dropping
+     *  the whole section. Valid input is returned unchanged. */
+    private static Geometry fixed(Geometry g){
+        if(g.isEmpty())return g;
+        Geometry f=g.isValid()?g:org.locationtech.jts.geom.util.GeometryFixer.fix(g);
+        if(f instanceof Polygon||f instanceof MultiPolygon)return f;
+        // An overlay may also return collapsed lines/points in a GeometryCollection: keep the areas.
+        ArrayList<Polygon> polys=new ArrayList<>();
+        for(int i=0;i<f.getNumGeometries();i++){
+            Geometry part=f.getGeometryN(i);
+            if(part instanceof Polygon)polys.add((Polygon)part);
+            else if(part instanceof MultiPolygon)for(int j=0;j<part.getNumGeometries();j++)polys.add((Polygon)part.getGeometryN(j));
+        }
+        Geometry out=polys.isEmpty()?GF.createPolygon():UnaryUnionNG.union(new ArrayList<Geometry>(polys),GF,PM);
+        return out;
+    }
+    private static void validate(Geometry g){
+        if(g.getNumPoints()>MAX_POINTS)throw new IllegalStateException("Analysis geometry limit");
+        if(!g.isValid()||(!g.isEmpty()&&!(g instanceof Polygon||g instanceof MultiPolygon)))throw new IllegalStateException("Analysis geometry invalid");
+    }
     private static Polygon polygon(VinylEngine.Shape s){
         if(s.circle){if(!Float.isFinite(s.r)||s.r<=0)throw new IllegalArgumentException("Invalid radius");float[] xy=new float[256];for(int i=0;i<128;i++){double a=2*Math.PI*i/128;xy[2*i]=(float)(s.x+s.r*Math.cos(a));xy[2*i+1]=(float)(s.y+s.r*Math.sin(a));}return GF.createPolygon(ring(xy));}
         float[][] rings=s.contours==null?new float[][]{s.xy}:s.contours;

@@ -111,6 +111,8 @@ public final class VinylStyleSuite {
         public boolean[] allowed=null;
         /** Maze styles (build 570): local-contrast / feature emphasis 0..100 and start/finish marker size 0..3. */
         public int mazeContrast=60,mazeMarkers=2;
+        /** M10: manual maze start / finish in normalised artwork coordinates; NaN = automatic (default). */
+        public double mazeStartX=Double.NaN,mazeStartY=Double.NaN,mazeFinishX=Double.NaN,mazeFinishY=Double.NaN;
         public PopPosterEngine.Options popPoster=null;
         public Config copy(){Config c=new Config(); c.style=style;c.variant=variant;c.detail=detail;
             c.colorCount=colorCount;c.motifFamily=motifFamily;c.draft=draft;c.widthMm=widthMm;c.leadMm=leadMm;c.weightMm=weightMm;
@@ -121,6 +123,7 @@ public final class VinylStyleSuite {
             c.prismaticFeature=prismaticFeature;c.prismaticTone=prismaticTone;c.palette=palette==null?null:palette.clone();
             c.leadColor=leadColor;c.paper=paper;c.words=words;c.allowed=allowed==null?null:allowed.clone();
             c.popPoster=popPoster==null?null:popPoster.copy();c.mazeContrast=mazeContrast;c.mazeMarkers=mazeMarkers;
+            c.mazeStartX=mazeStartX;c.mazeStartY=mazeStartY;c.mazeFinishX=mazeFinishX;c.mazeFinishY=mazeFinishY;
             return c;}
     }
     public static StyleKit.Result generate(int[] pixels,int width,int height,Config c){
@@ -284,6 +287,7 @@ public final class VinylStyleSuite {
             case TRUCHET:{
                 TruchetTilesEngine.Options o=new TruchetTilesEngine.Options();o.widthMm=w;
                 o.cellMm=11f-7f*f;o.minWidthMm=min;
+                o.weedGapMm=StyleCutGeometryPreflight.exportGapMm(c.gapMm,min); // M10
                 o.pattern=TruchetTilesEngine.Pattern.values()[Math.min(Math.max(0,c.variant),TruchetTilesEngine.Pattern.values().length-1)];
                 o.inkArgb=colors!=null?colors[0]:0xff17181d;
                 o.paperArgb=c.paper;o.allowed=c.allowed;
@@ -293,8 +297,11 @@ public final class VinylStyleSuite {
                 TextHalftoneEngine.Options o=new TextHalftoneEngine.Options();o.widthMm=w;
                 // 5x7 vinyl characters need >= minStroke for each square-pixel stroke.
                 // Keep the grid dense enough to recognize faces but physically weedable.
-                o.cellMm=Math.max(Math.max(3.35f, 6.7f-3.35f*f), min*7f/.92f*1.03f);
-                o.minStrokeMm=min;
+                // M10: a 5x7 font pixel is also the width of the counters between strokes (weed waste):
+                // keep it at least the weed gap, and keep glyph rows a full weed gap apart.
+                final float textGap=StyleCutGeometryPreflight.exportGapMm(c.gapMm,min);
+                o.cellMm=Math.max(Math.max(Math.max(3.35f, 6.7f-3.35f*f), min*7f/.92f*1.03f),(textGap+.03f)*7f/.92f*1.03f);
+                o.minStrokeMm=min;o.gapMm=textGap;
                 o.mode=c.variant==0?TextHalftoneEngine.Mode.RAMP:TextHalftoneEngine.Mode.WORDS;
                 // Append-only variant 2: new Knockout. Older saved Word variant 1
                 // remains Mosaic, ASCII variant 0 remains loadable.
@@ -345,7 +352,9 @@ public final class VinylStyleSuite {
                 float diagonal=(float)Math.hypot(w,w*height/(float)width);
                 o.pitchMm=Math.max(min+0.35f,diagonal/(55f+95f*f));
                 o.minMm=Math.max(.254f,Float.isFinite(c.minimumMm)?c.minimumMm:.254f);
-                o.gapMm=Math.max(.24f,min*.70f);
+                // M10: the waste between two engraved lines is weeded, so it is held to the material's
+                // weed gap (570 used 0.24 mm: ~9,400 sub-gap findings per 6 in artwork at the default).
+                o.gapMm=Math.max(Math.max(.24f,min*.70f),StyleCutGeometryPreflight.exportGapMm(c.gapMm,min)+.02f);
                 o.pitchMm=Math.max(o.pitchMm,o.minMm+o.gapMm+.24f);
                 o.warpMm=.18f*o.pitchMm;o.weightMm=Math.max(min,Float.isFinite(c.weightMm)?c.weightMm:.7f);
                 o.angleDeg=35f;o.stepMm=.4f;o.minRunMm=Math.max(1.4f,o.minMm*3f);
@@ -403,12 +412,18 @@ public final class VinylStyleSuite {
                 // This is a raster-mask intersection reconstructed as closed, subpixel
                 // isolines, including disconnected pieces and holes. The original exact
                 // polygons are retained wherever entirely inside the allowed silhouette.
+                // M10: the editor's default mask is just the no-cut inset rectangle. Re-tracing every
+                // crossing facet on the photo pixel grid there left sub-gap slivers between neighbouring
+                // facets (Low Poly 6 in: 48 findings, 5.5 s cut-ready on the host, 14 s on the SM-T510).
+                // A rectangular mask is clipped exactly instead; any other mask keeps the raster path.
+                final float[] rect=validRectangle(src);
                 for(StyleKit.Layer layer:result.layers){
                     if(c.style==GLASS&&layer==result.layers.get(0))continue;
                     ArrayList<float[]> clipped=new ArrayList<>();
                     for(float[] poly:layer.loops){
                         StyleKit.checkCancelled();
                         if(fullyInside(poly,src))clipped.add(poly);
+                        else if(rect!=null){float[] q=clipToRect(poly,rect);if(q!=null)clipped.add(q);}
                         else clipped.addAll(MaskedFacetClipper.intersect(poly,src));
                     }
                     layer.loops.clear();layer.loops.addAll(clipped);
@@ -763,6 +778,40 @@ public final class VinylStyleSuite {
         float[] field=new float[pw*ph];Arrays.fill(field,-1f);
         for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(src.valid[y*w+x])field[(y+1)*pw+x+1]=1f;
         return TopographicLayersEngine.contours(field,pw,ph,0f,src.mmPerPx);
+    }
+    /** The valid region as an exact mm rectangle [x0,y0,x1,y1] (pixel-square edges) when it is one
+     *  full axis-aligned block of pixels, else null. */
+    static float[] validRectangle(StyleKit.Source src){
+        int x0=src.w,y0=src.h,x1=-1,y1=-1;
+        for(int y=0;y<src.h;y++)for(int x=0;x<src.w;x++)if(src.valid[y*src.w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+        if(x1<0)return null;
+        for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)if(!src.valid[y*src.w+x])return null;
+        float m=src.mmPerPx;
+        return new float[]{x0*m,y0*m,(x1+1)*m,(y1+1)*m};
+    }
+    /** Sutherland-Hodgman clip of a polygon to an axis-aligned rectangle; null when nothing remains. */
+    static float[] clipToRect(float[] poly,float[] r){
+        float[] cur=poly;
+        for(int edge=0;edge<4&&cur!=null;edge++){
+            int n=cur.length/2;if(n<3){cur=null;break;}
+            float[] out=new float[(n+4)*4];int m=0;
+            for(int i=0;i<n;i++){
+                float ax=cur[2*i],ay=cur[2*i+1],bx=cur[2*((i+1)%n)],by=cur[2*((i+1)%n)+1];
+                boolean ina=inside(ax,ay,edge,r),inb=inside(bx,by,edge,r);
+                if(ina){out[m++]=ax;out[m++]=ay;}
+                if(ina!=inb){float t=cross(ax,ay,bx,by,edge,r);out[m++]=ax+(bx-ax)*t;out[m++]=ay+(by-ay)*t;}
+            }
+            cur=m>=6?java.util.Arrays.copyOf(out,m):null;
+        }
+        if(cur==null)return null;
+        cur=StyleKit.removeCollinear(cur,1e-5f);
+        return cur.length>=6&&Math.abs(StyleKit.signedArea(cur))>1e-6?cur:null;
+    }
+    private static boolean inside(float x,float y,int edge,float[] r){
+        switch(edge){case 0:return x>=r[0];case 1:return x<=r[2];case 2:return y>=r[1];default:return y<=r[3];}
+    }
+    private static float cross(float ax,float ay,float bx,float by,int edge,float[] r){
+        switch(edge){case 0:return (r[0]-ax)/(bx-ax);case 1:return (r[2]-ax)/(bx-ax);case 2:return (r[1]-ay)/(by-ay);default:return (r[3]-ay)/(by-ay);}
     }
     static boolean fullyInside(float[] poly,StyleKit.Source src){
         if(poly.length<6)return false;

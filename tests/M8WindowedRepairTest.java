@@ -8,10 +8,15 @@ import java.util.Locale;
 
 /**
  * M8 C2b: capped windowed repair of organic sheets whose raster repair is infeasible.
- * Real engine output (Urban Camo, Quilling Ribbons, Marbled Ink on two photos): findings never
- * increase per sheet, the total drops, the deterministic work budget is respected, results are
- * identical on repeat, every changed sheet keeps >= 90% of its vinyl, and exact geometric styles
+ * Real engine output (Urban Camo, Quilling Ribbons, Marbled Ink, Quilled Marbling, Poster Stencil on
+ * two photos): findings never increase per sheet, the deterministic work budget is respected, results
+ * are identical on repeat, every changed sheet keeps >= 90% of its vinyl, and exact geometric styles
  * are never handed to vector morphology.
+ *
+ * Build 571: M10 source conditioning (CutMaskConditioner) leaves most of these sheets clean before the
+ * cut-ready stage, so the windowed repair is now a fallback. Where a case still has findings the repair
+ * must reduce them; clean cases must cost no repair work and stay clean; and at least one real case
+ * must still exercise the repair (it changes a sheet and removes findings), so the path stays tested.
  */
 public final class M8WindowedRepairTest {
     static int failures;
@@ -27,10 +32,10 @@ public final class M8WindowedRepairTest {
     static String hash(StyleKit.Result r){StringBuilder b=new StringBuilder();for(StyleKit.Layer l:r.layers){for(float[] q:l.loops)b.append(Arrays.hashCode(q)).append(',');b.append('|');}return Integer.toHexString(b.toString().hashCode());}
     public static void main(String[] args)throws Exception{
         VectorBooleanEngine.install((VectorBooleanEngine.Backend)Class.forName("com.halftonestudio.JtsVectorBooleanBackend").getDeclaredConstructor().newInstance());
-        int before=0,after=0,cases=0,changedSheets=0;
+        int before=0,after=0,cases=0,changedSheets=0,repairedCases=0;
         for(String name:new String[]{"astronaut.png","coffee.png"}){
             M4ArtBench.Photo p=M4ArtBench.load(new java.io.File("tests/m4/photos/"+name),512);
-            for(int style:new int[]{VinylStyleSuite.CAMO_URBAN,VinylStyleSuite.QUILLING_RIBBONS,VinylStyleSuite.MARBLED_INK}){
+            for(int style:new int[]{VinylStyleSuite.CAMO_URBAN,VinylStyleSuite.QUILLING_RIBBONS,VinylStyleSuite.MARBLED_INK,VinylStyleSuite.QUILLED_MARBLING,VinylStyleSuite.POSTER_STENCIL}){
                 StyleKit.Result g=VinylStyleSuite.generate(p.argb,p.w,p.h,M4ArtBench.suiteConfig(style,p,152.4f,.254f,.508f));
                 // Reference: the cut-ready stage without the windowed pass.
                 StyleKit.Result ref=new StyleKit.Result(g.widthMm,g.heightMm);ArrayList<StyleKit.Layer> deferred=new ArrayList<>();
@@ -42,7 +47,7 @@ public final class M8WindowedRepairTest {
                 StyleKit.Result again=VinylStyleSuite.prepareForCutting(g,style,.254f,.508f);
                 String tag=String.format(Locale.US,"%s %s 6 in",name,VinylStyleSuite.NAMES[style]);
                 check(hash(cut).equals(hash(again))&&work==VinylStyleSuite.lastWindowedWork,tag+": deterministic");
-                check(work>0&&work<=VinylStyleSuite.WINDOWED_REPAIR_WORK,tag+": work "+work+" within budget "+VinylStyleSuite.WINDOWED_REPAIR_WORK);
+                check(work>=0&&work<=VinylStyleSuite.WINDOWED_REPAIR_WORK,tag+": work "+work+" within budget "+VinylStyleSuite.WINDOWED_REPAIR_WORK);
                 int fb=0,fa=0;boolean noWorse=true,coverage=true,noCritical=true;
                 for(int li=0;li<cut.layers.size();li++){
                     int x=findings(ref,li),y=findings(cut,li);fb+=x;fa+=y;
@@ -60,11 +65,14 @@ public final class M8WindowedRepairTest {
                 check(noWorse,tag+": no sheet gains findings");
                 check(noCritical,tag+": no sheet gains contacts / crossings / overlaps");
                 check(coverage,tag+": changed sheets keep >= 90% of their vinyl");
-                check(fa<fb,String.format(Locale.US,"%s: findings %d -> %d",tag,fb,fa));
+                if(fb>0){
+                    check(work>0&&fa<fb,String.format(Locale.US,"%s: findings %d -> %d (repair work %d)",tag,fb,fa,work));
+                    if(fa<fb)repairedCases++;
+                }else check(fa==0&&work==0,String.format(Locale.US,"%s: source already clean (M10 conditioning), stays clean with no repair work (work %d)",tag,work));
                 before+=fb;after+=fa;cases++;
             }
         }
-        check(changedSheets>0,"windowed repair changed "+changedSheets+" sheets");
+        check(changedSheets>0&&repairedCases>0,"windowed repair still exercised on real output: changed "+changedSheets+" sheets, reduced findings in "+repairedCases+" case(s)");
         // Exact geometric styles never reach vector morphology.
         int[] q=V3AllStyleExportMatrixTest.portrait(80,80);
         for(int style:new int[]{VinylStyleSuite.TESSELLATION_MOTIF,VinylStyleSuite.TRUCHET,VinylStyleSuite.LOW_POLY}){

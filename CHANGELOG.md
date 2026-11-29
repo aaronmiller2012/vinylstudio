@@ -1,3 +1,17 @@
+## Build 571 — M10 geometry milestone (3.9.0)
+
+- Source-level cut conditioning (`CutMaskConditioner`): the 570 close → open order is kept, then bounded pinch merging (chord, corner-contact and influence-zone tests) removes the slivers and X-pinches behind ~90% of the organic-style findings. Camo ×4, Text, Banknote, Truchet, Low Poly, Glass: zero findings at 4–6 in on the test photos; Quilling, Marbled Ink, Quilled Marbling, Poster: a handful at most.
+- Urban Camo is conditioned for the first time (1,300–2,500 findings per 6 in artwork in 570) and keeps its angular breakup by widening near gaps to a full weed gap instead of merging.
+- Text rows, Banknote line spacing and Truchet ribbon width now respect the material weed gap; Tessellation no longer emits duplicate cells at period seams (overlapping cut paths at 11 in).
+- Low Poly / Glass facets are clipped exactly to the rectangular inset mask (no pixel re-trace): 0 findings; cut-ready stage on the test tablet 14.4 s → 1.2 s.
+- Chainmail: lens and junction holes narrower than the weed gap are filled (findings −60 to −80%).
+- Mazes: retries ranked by a complete classified inspection, certification outcome reported; pre-generated picker thumbnails (1 s → 4 ms, no UI-thread engine runs); optional manual start/finish placement.
+- Cut measurements use a deterministic work budget instead of a 5 s wall clock; the footprint section no longer drops out on invalid overlays.
+- Preflight and size feedback recommend the above/below registration layout when corner marks make an 11 in sheet wider than the Cricut mats' cutting area (default unchanged).
+- Mask conditioning reuses its buffers and conditions colour sheets in bounded parallel lanes (2 on a 192 MB heap); output is bit-identical to sequential conditioning.
+- Golden signatures re-recorded only for the intentionally changed styles.
+- Not Design Space- or cut-qualified.
+
 ## Build 570 — maze-engine milestone (3.8.0)
 
 - Root cause of "Maze needs a rectangular/opaque crop": the default 5 mm inset and alpha < 128 pixels were treated as a crop and the rectangle-only engine refused any cropped pixel. Mazes now generate inside the crop/circle/Snip/alpha domain; transparent pixels are not artwork.

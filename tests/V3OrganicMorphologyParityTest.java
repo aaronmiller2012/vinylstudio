@@ -43,9 +43,20 @@ public final class V3OrganicMorphologyParityTest {
                 a=oldMorph(b,s.w,s.h,open,false);
                 b=oldMorph(a,s.w,s.h,open,true);
                 for(int i=0;i<b.length;i++)b[i]&=s.valid[i];
-                if(!Arrays.equals(s.ink[l],b))throw new AssertionError("Different morphology at "+width+" layer "+l);
+                // 1. The optimized close -> open (BinaryMorphology) is bit-for-bit the brute-force kernel loop.
+                boolean[] fa=new boolean[s.w*s.h],fb=new boolean[s.w*s.h];
+                BinaryMorphology.apply(old[l],fa,s.w,s.h,close,false,true);BinaryMorphology.apply(fa,fb,s.w,s.h,close,false,false);
+                BinaryMorphology.apply(fb,fa,s.w,s.h,open,false,false);BinaryMorphology.apply(fa,fb,s.w,s.h,open,false,true);
+                for(int i=0;i<fb.length;i++)fb[i]&=s.valid[i];
+                if(!Arrays.equals(fb,b))throw new AssertionError("Different morphology at "+width+" layer "+l);
+                // 2. Build 571 (M10): conditionMasks = that morphology followed by pinch merging, which only ADDS
+                //    vinyl and never leaves the artwork (CutMaskConditioner contract).
+                for(int i=0;i<b.length;i++){
+                    if(b[i]&&!s.ink[l][i])throw new AssertionError("Conditioning removed vinyl at "+width+" layer "+l);
+                    if(s.ink[l][i]&&!s.valid[i])throw new AssertionError("Conditioning left the artwork at "+width+" layer "+l);
+                }
             }
         }
-        System.out.println("PASS optimized morphology is bit-for-bit identical for 3/4/11-inch canvases");
+        System.out.println("PASS optimized morphology is bit-for-bit identical for 3/4/11-inch canvases; M10 conditioning only adds vinyl inside the artwork");
     }
 }

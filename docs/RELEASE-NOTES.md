@@ -2,6 +2,19 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 571 (3.9.0) — M10 geometry milestone
+
+Cut sheets are made cuttable at the source instead of repaired afterwards. A new mask conditioner
+merges the X-pinches and slivers that left hundreds to thousands of cut-inspector findings in Camo,
+Organic Flow, Quilling, Marbling and Poster sheets; Urban Camo keeps its breakup lines with a full weed
+gap. Text, Banknote and Truchet use the material weed gap; Tessellation drops duplicate seam cells;
+Low Poly and Glass are clipped exactly to the editor's inset (cut-ready 14.2 s → 1.2 s on the test
+tablet); Chainmail fills unweedable holes. Mazes: complete certification ranking, instant thumbnails,
+manual start/finish placement. Mat advice for 11 in marked sheets, device-independent cut
+measurements. See `docs/engineering/M10-571.md` and the audit/research notes beside it.
+Host-gated; device timing measured on the test tablet (see the report); not yet qualified in cutter
+software or on a physical cut.
+
 ## Build 570 (3.8.0) — maze-engine milestone
 
 The eight maze styles are rebuilt as genuinely different engines that generate inside the artwork:

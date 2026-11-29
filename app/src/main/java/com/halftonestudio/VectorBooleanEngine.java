@@ -33,6 +33,10 @@ final class VectorBooleanEngine {
                 List<float[]> windows,float closeR,float openR,float tolerance){return null;}
         /** Net filled area, or NaN when the backend cannot measure it. */
         default double area(Object shape){return Double.NaN;}
+        /** M10: fills every hole that is narrower than 2*halfGap along its whole extent (its inward
+         * offset by halfGap is empty) and drops pieces lying inside a filled hole. Such a hole is weed
+         * waste that cannot be weeded; filling it is the physical result. Only removes waste. */
+        default Object fillNarrowHoles(Object shape,float halfGap){return shape;}
     }
     private static volatile Backend backend;
     static void install(Backend implementation){backend=implementation;}
@@ -71,13 +75,13 @@ final class VectorBooleanEngine {
     }
     static final class Session {
         private final Backend b;
-        final float tolerance, minVinylArea,minWasteArea;
+        final float tolerance, minVinylArea,minWasteArea,gap;
         final ArrayList<ArrayList<Motif>> sheets=new ArrayList<>();
         private Object clip;
         private int motifs,points;
         int unionOps,disjointOps;
         Session(Backend b,int slots,float minCut,float gap){
-            this.b=b;tolerance=Math.min(FLATNESS,minCut*.04f);
+            this.b=b;tolerance=Math.min(FLATNESS,minCut*.04f);this.gap=gap;
             minVinylArea=minCut*minCut*.30f;minWasteArea=gap*gap*.30f;
             for(int i=0;i<slots;i++)sheets.add(new ArrayList<>());
         }
@@ -131,6 +135,10 @@ final class VectorBooleanEngine {
             // full re-union: Confetti's repair compares candidates against this raw sheet.
             Object polished=localCleanup?b.removeMicroFragmentsLocal(merged.path,vinylArea,wasteArea):
                 b.removeMicroFragments(merged.path,vinylArea,wasteArea);
+            // M10 (Chainmail): overlapping same-sheet rings leave lens and junction holes narrower than
+            // the weed gap along their whole length (~90% of Chainmail's 17k findings per 6 in artwork).
+            // They cannot be weeded, so they are filled here, at the source, before clipping.
+            if(localCleanup)polished=b.fillNarrowHoles(polished,gap*.5f+.02f);
             ArrayList<float[]> out=checkedContours(b.contours(b.intersect(polished,clip)),width,height);
             if(out.isEmpty()&&!allowEmpty)throw new IllegalStateException("Vector overlay has no cuttable geometry after Snip clipping; reduce layers or increase artwork size");
             return out;

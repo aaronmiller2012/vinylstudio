@@ -10,6 +10,7 @@ public final class M6StyleContractTest {
         Class<?> t=f.getType();
         if(t==int.class)return ((Integer)v)+1;
         if(t==float.class)return ((Float)v)+.123f;
+        if(t==double.class)return Double.isNaN((Double)v)?.25:((Double)v)+.123; // NaN = automatic (maze endpoints)
         if(t==boolean.class)return !(Boolean)v;
         if(t==String.class)return v+" different";
         if(t==int[].class)return new int[]{1,2,3};

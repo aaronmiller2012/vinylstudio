@@ -47,6 +47,14 @@ public final class PerfectPortraitMaze {
         public int safety=0;
         /** Coarse lattice for picker thumbnails (never used for cut export). */
         public boolean thumbnail=false;
+        /** M10 manual endpoints: requested start / finish positions in normalised artwork coordinates
+         * (0..1 across width and height), or NaN for automatic placement (the default). Each request is
+         * snapped to the nearest eligible exit of the largest maze region (a clear corridor to the outer
+         * exterior, clear of the other opening). Vortex ignores the finish (its finish is the centre);
+         * Hidden ignores both (its adjacent start and finish are part of the puzzle). */
+        public double startX=Double.NaN,startY=Double.NaN,finishX=Double.NaN,finishY=Double.NaN;
+        boolean manualStart(){return Double.isFinite(startX)&&Double.isFinite(startY);}
+        boolean manualFinish(){return Double.isFinite(finishX)&&Double.isFinite(finishY);}
     }
 
     // ------------------------------------------------------------------ result
@@ -65,6 +73,8 @@ public final class PerfectPortraitMaze {
         private final boolean rectangular;
         final int droppedComponents,droppedNodes;
         final long buildMs;
+        /** M10: shared cut-inspector outcome set by the suite adapter for final renders (null: draft / not inspected). */
+        PortraitMazeSuiteAdapter.Certification certification;
         private Result(Mode mode,double w,double h,double wall,double pass,double pitch,int cols,int rows,
                        double[] x,double[] y,double[] r,int[] ta,int[] tb,int[] comp,int[][] routes,float[][] sol,float[][] mk,
                        List<float[]> walls,List<float[]> domain,boolean rect,int dropC,int dropN,long ms){
@@ -169,6 +179,7 @@ public final class PerfectPortraitMaze {
         int[] comp;int[][] routes;ArrayList<double[]> openings=new ArrayList<>();// x0,y0,x1,y1,r0,r1,kind(0 capsule,1 box)
         float[][] markers;int dropC,dropN;boolean angular;
         int[] hiddenEnds;double[] hiddenDir;int hiddenCells;
+        boolean manualUsed;int manualStartNode=-1,manualFinishNode=-1;
         boolean[] toneDoor;int specks;HashMap<Integer,Integer> vortexCentre=new HashMap<>();ArrayList<double[]> chambers=new ArrayList<>();int[] bucketList;
     }
 
@@ -626,18 +637,34 @@ public final class PerfectPortraitMaze {
         // Boundary candidates with a clear exit.
         ArrayList<Integer> cand=new ArrayList<>();HashMap<Integer,double[]> dirOf=new HashMap<>();
         for(int v:mem){if(p.field.sdfAt(g.x[v],g.y[v])<-(p.pitch*1.25+p.wall))continue;double[] dir=exitDirection(p,v);if(dir!=null){cand.add(v);dirOf.put(v,dir);}}
+        // M10: manual endpoints apply to the largest region only (the first one placed).
+        final boolean manual=!p.manualUsed&&p.o.mode!=Mode.HIDDEN&&(p.o.manualStart()||p.o.manualFinish());
+        if(manual)p.manualUsed=true;
         if(p.o.mode==Mode.VORTEX){
             int centre=-1;double bd=Double.MAX_VALUE;for(int v:mem){double d=p.field.sdfAt(g.x[v],g.y[v]);if(d<bd||d==bd&&v<centre){bd=d;centre=v;}}
             if(g.row[mem[0]]>=0){for(int v:mem)if(g.row[v]==0){centre=v;break;}}
             if(cand.isEmpty())return null;
             int[] dist=treeDistances(g,centre);cand.sort((a,b)->dist[a]!=dist[b]?Integer.compare(dist[a],dist[b]):Integer.compare(a,b));
             int s=cand.get(Math.min(cand.size()-1,(int)Math.round((cand.size()-1)*finishFraction(p.o.difficulty))));
+            if(manual&&p.o.manualStart()){s=nearest(p,cand,p.o.startX,p.o.startY);p.manualStartNode=s;}
             double[] dir=dirOf.get(s);addOpening(p,s,dir,exitLength(p,s,dir,null),true);p.vortexCentre.put(c,centre);
             return new int[]{s,centre};}
         if(cand.size()<2)return null;
         int start=-1;double bs=Double.MAX_VALUE;for(int v:cand){double s=g.x[v]+.6*Math.abs(g.y[v]-cy);if(s<bs||s==bs&&v<start){bs=s;start=v;}}
+        if(manual&&p.o.manualStart()){start=nearest(p,cand,p.o.startX,p.o.startY);p.manualStartNode=start;}
         double[] sdir=dirOf.get(start);addOpening(p,start,sdir,exitLength(p,start,sdir,null),true);
         int[] dist=treeDistances(g,start);
+        if(manual&&p.o.manualFinish()){
+            // Any eligible exit except the start, clear of the start opening; nearest to the request.
+            ArrayList<Integer> ok=new ArrayList<>();
+            for(int v:cand)if(v!=start&&exitLength(p,v,dirOf.get(v),null)>=0)ok.add(v);
+            if(!ok.isEmpty()){
+                int finish=nearest(p,ok,p.o.finishX,p.o.finishY);p.manualFinishNode=finish;
+                double[] fdir=dirOf.get(finish);addOpening(p,finish,fdir,exitLength(p,finish,fdir,null),false);
+                return new int[]{start,finish};
+            }
+            // No eligible finish exit besides the start: fall through to automatic placement.
+        }
         ArrayList<Integer> far=new ArrayList<>();
         for(int v:cand){if(v==start)continue;double e=Math.hypot(g.x[v]-g.x[start],g.y[v]-g.y[start]);if(e>=.45*diam&&g.x[v]>=g.x[start]+.3*(maxX-minX))far.add(v);}
         if(far.isEmpty())for(int v:cand){if(v!=start&&Math.hypot(g.x[v]-g.x[start],g.y[v]-g.y[start])>=.3*diam)far.add(v);}
@@ -649,6 +676,12 @@ public final class PerfectPortraitMaze {
         int finish=far.get((int)Math.round((far.size()-1)*finishFraction(p.o.difficulty)));
         double[] fdir=dirOf.get(finish);addOpening(p,finish,fdir,exitLength(p,finish,fdir,null),false);
         return new int[]{start,finish};
+    }
+    /** Candidate nearest to a normalised artwork position (ties: lower node id). */
+    private static int nearest(Plan p,List<Integer> cand,double nx,double ny){
+        double tx=nx*p.field.widthMm,ty=ny*p.field.heightMm;int best=-1;double bd=Double.MAX_VALUE;
+        for(int v:cand){double d=Math.hypot(p.g.x[v]-tx,p.g.y[v]-ty);if(d<bd||d==bd&&v<best){bd=d;best=v;}}
+        return best;
     }
     private static double finishFraction(int difficulty){return new double[]{.35,.6,.82,1}[difficulty];}
     private static int[] treeDistances(Graph g,int s){int[] d=new int[g.n];Arrays.fill(d,-1);int[] q=new int[g.n];int t=0,r=0;q[t++]=s;d[s]=0;

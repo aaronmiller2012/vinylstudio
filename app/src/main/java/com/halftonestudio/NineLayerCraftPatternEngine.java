@@ -324,6 +324,10 @@ public final class NineLayerCraftPatternEngine {
                 default:throw new IllegalStateException("Unrecognized pattern");
             }
         }
+        // M10: Urban Camo was the one camouflage variant traced without mask conditioning (2,500+
+        // sub-gap slivers per 6 in sheet set). Its angular breakup is kept: no occlusion pass, and
+        // near-touching patches are pulled apart to a full weed gap rather than merged.
+        if(o.pattern==CAMO_URBAN)OrganicFlowPortraitEngine.conditionMasks(surface,o.minCutMm,o.gapMm,false,false);
         if(camouflageType(o.pattern)&&o.pattern!=CAMO_URBAN){
             resolveCamoOcclusion(surface,cells,colors,pitch,o);
             // Conditioning is the existing physical-mm close/open used for

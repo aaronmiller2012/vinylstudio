@@ -58,7 +58,9 @@ public final class V533PortraitDetailTest {
         StyleKit.Result r=NineLayerCraftPatternEngine.generate(px,W,H,o);double c=corr(r,px,o.allowed);int loops=0;for(StyleKit.Layer l:r.layers){check(!l.loops.isEmpty(),"empty sheet");loops+=l.loops.size();}
         if(!compareOnly){
             double baseline=id==35?(size<200?.8819:.8691):id==40?(size<200?.8762:.8529):id==41?(size<200?.9338:.9362):(size<200?.8186:.8701);
-            if(id==41)check(Math.abs(c-baseline)<.001,"urban output regression: "+c);
+            // Urban was frozen at its 533 output until build 571; M10 (audit A2) conditions it in separate
+            // mode for the weed gap, documented as tone within 0.011 of the previous output.
+            if(id==41)check(c>baseline-.011,"urban output regression beyond the M10 weed-gap bound: "+c);
             else check(c>baseline+.007,"composite fidelity did not improve: "+c);
             if(size>200){int warnings=StyleCutGeometryPreflight.inspect(r,.254f,.25f,300).size();
                 int old=id==35?15:id==40?6:id==41?25:72;

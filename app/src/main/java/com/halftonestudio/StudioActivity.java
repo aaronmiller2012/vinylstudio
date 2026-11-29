@@ -843,6 +843,9 @@ public class StudioActivity extends Activity {
     /** Build 570 maze styles: feature/local-contrast emphasis (0..100) and start/finish marker size (0..3),
      * saved with the project. The solution overlay is preview-only and never part of cut layers. */
     private int mazeContrast=60,mazeMarkerSize=2;
+    /** M10 manual maze endpoints (normalised artwork position; NaN = automatic) and the pending tap target (0 none, 1 start, 2 finish). */
+    private double mazeStartX=Double.NaN,mazeStartY=Double.NaN,mazeFinishX=Double.NaN,mazeFinishY=Double.NaN;
+    private int mazePlacing=0;
     private boolean mazeSuiteSolution=false;
     private volatile MazePortraitEngine.Result mazeResult=null;
     private int continuousDensity=65, tonalLayerCount=5, tonalBlur=1;
@@ -3860,10 +3863,42 @@ public class StudioActivity extends Activity {
             checkpoint();mazeMarkerSize=(mazeMarkerSize+1)%MAZE_MARKERS.length;setToolInternal(1);requestAlternate();});
         action(host,mazeSuiteSolution?"Hide solution preview":"Show solution preview",()->{
             mazeSuiteSolution=!mazeSuiteSolution;artwork.invalidate();setToolInternal(1);});
+        mazeEndpointControls(host);
         host.addView(text(MazeStyleNotes.note(newStyleId),12,MUTED,false));
         host.addView(text("Follows the crop, circle and Snips · entrance and exit open to the outer edge · each separate Snip region gets its own maze · solution is preview / reference only, never cut",12,MUTED,false));
     }
     static final String[] MAZE_MARKERS={"Plain openings","Small","Standard","Large"};
+    /** Saved manual endpoint coordinate in 0..1, or NaN (absent, malformed or out of range = automatic). */
+    static double mazeCoordinate(JSONObject json,String key){return MazeInputPolicy.endpointCoordinate(json.optDouble(key,Double.NaN));}
+    /** M10: manual start / finish controls. Automatic placement stays the default. */
+    private void mazeEndpointControls(LinearLayout host){
+        boolean hidden=newStyleId==VinylStyleSuite.HIDDEN_MAZE,vortex=newStyleId==VinylStyleSuite.VORTEX_MAZE;
+        if(hidden){
+            host.addView(text("Start / finish: automatic. Hidden Portrait Maze keeps its start and finish side by side as part of the puzzle, so manual placement is unavailable.",12,MUTED,false));
+            return;
+        }
+        boolean manualStart=Double.isFinite(mazeStartX),manualFinish=Double.isFinite(mazeFinishX);
+        String state=(manualStart?"start placed":"start automatic")+(vortex?" · finish at the centre":manualFinish?" · finish placed":" · finish automatic");
+        host.addView(text("Start / finish: "+state,12,MUTED,false));
+        action(host,mazePlacing==1?"Tap the artwork edge for the START…":"Place start on artwork",()->{
+            mazePlacing=mazePlacing==1?0:1;setToolInternal(1);
+            if(mazePlacing==1)toast("Tap near the artwork edge where the maze should start. It snaps to the nearest valid opening.");});
+        if(!vortex)action(host,mazePlacing==2?"Tap the artwork edge for the FINISH…":"Place finish on artwork",()->{
+            mazePlacing=mazePlacing==2?0:2;setToolInternal(1);
+            if(mazePlacing==2)toast("Tap near the artwork edge where the maze should finish. It snaps to the nearest valid opening.");});
+        if(manualStart||manualFinish)action(host,"Automatic start / finish",()->{
+            checkpoint();mazeStartX=mazeStartY=mazeFinishX=mazeFinishY=Double.NaN;mazePlacing=0;setToolInternal(1);requestAlternate();});
+    }
+    /** A canvas tap while a maze endpoint is being placed. Returns true when the tap was consumed. */
+    private boolean placeMazeEndpoint(float nx,float ny){
+        if(mazePlacing==0||!newStyleActive()||!VinylStyleSuite.isMaze(newStyleId))return false;
+        if(!(nx>=0&&nx<=1&&ny>=0&&ny<=1)){toast("Tap inside the artwork, near its edge.");return true;}
+        checkpoint();
+        if(mazePlacing==1){mazeStartX=nx;mazeStartY=ny;}else{mazeFinishX=nx;mazeFinishY=ny;}
+        mazePlacing=0;setToolInternal(1);requestAlternate();
+        toast("Placed at the nearest valid opening; the maze stays one connected puzzle.");
+        return true;
+    }
     static String prismaticStyleNote(int style){
         switch(style){
             case VinylStyleSuite.PRISMATIC_CONTOUR_FLOW:return "Diagonal ribbons gently steered along facial contours";
@@ -5248,6 +5283,7 @@ public class StudioActivity extends Activity {
         config.prismaticFeature=prismaticFeature;config.prismaticTone=prismaticTone;
         config.minimumMm=settings.minimumMm;config.paper=settings.separationBackground; // D5: not the mounting surface
         config.mazeContrast=mazeContrast;config.mazeMarkers=mazeMarkerSize;
+        config.mazeStartX=mazeStartX;config.mazeStartY=mazeStartY;config.mazeFinishX=mazeFinishX;config.mazeFinishY=mazeFinishY;
         // M4 gap contract: design to the same weed gap the cut-ready stage and export enforce.
         config.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,settings.minimumMm);
         config.leadColor=newStyleColors[0];config.words=newStyleWords;
@@ -8095,7 +8131,16 @@ public class StudioActivity extends Activity {
                 low.sheetWidthMm/25.4,low.sheetHeightMm/25.4,CricutMatPreflight.matLabel(mat)))
             .setNegativeButton("Cancel",null)
             .setNeutralButton(getString(R.string.ui_change_size),(d,w)->showFinishedSizeDialog());
-        if(CricutMatPreflight.MAT_12X12.equals(mat)&&low.fits12x24)
+        // M10: prefer keeping the 12 x 12 mat by switching the mark layout when that alone makes it fit.
+        final int better=CricutSizeAdvisor.betterLayout(VinylEngine.toInches(settings.widthMm),imageW,imageH,settings.registration,
+            settings.markSizeMm,settings.registrationClearanceMm,Math.min(SheetFrame.SPECIALTY_PADDING_MM,settings.outerSpacingMm),
+            settings.circleCrop,settings.markLayout,mat);
+        if(better>=0)
+            b.setPositiveButton(better==RegistrationMarks.PLACEMENT_ABOVE_BELOW?"Use above-and-below marks":"Use corner marks",(d,w)->{
+                checkpoint();settings.markLayout=better;settings.marks=null;materializedCompactMarks=null;markIndex=0;
+                requestRegistrationRender();refreshShelfPanel();
+                toast("Registration marks moved so the sheet fits the "+CricutMatPreflight.matLabel(mat)+" mat. Export again.");});
+        else if(CricutMatPreflight.MAT_12X12.equals(mat)&&low.fits12x24)
             b.setPositiveButton("Use 12 × 24 mat",(d,w)->{selectCricutMat(CricutMatPreflight.MAT_12X24);toast("Mat set to 12 × 24 in. Export again.");});
         b.show();
         return true;
@@ -8120,8 +8165,16 @@ public class StudioActivity extends Activity {
             double safe=CricutSizeAdvisor.maximumWidthIn(CricutMatPreflight.MAT_12X24.equals(mat),imageW,imageH,
                 settings.registration,settings.markSizeMm,settings.registrationClearanceMm,
                 settings.outerSpacingMm,settings.circleCrop,settings.markLayout);
-            return String.format(Locale.US,"Cut sheet with marks %.3f × %.3f in · %s · largest width for this mat ≈ %.3f in",
+            String text=String.format(Locale.US,"Cut sheet with marks %.3f × %.3f in · %s · largest width for this mat ≈ %.3f in",
                 s.sheetWidthMm/25.4,s.sheetHeightMm/25.4,fit,safe);
+            // M10: say when the other mark layout would fit this mat at the same artwork size.
+            if(current&&settings.registration){
+                int better=CricutSizeAdvisor.betterLayout(widthIn,imageW,imageH,true,settings.markSizeMm,settings.registrationClearanceMm,
+                    settings.outerSpacingMm,settings.circleCrop,settings.markLayout,mat);
+                if(better==RegistrationMarks.PLACEMENT_ABOVE_BELOW)text+=" · above-and-below marks would fit this mat at this size";
+                else if(better==RegistrationMarks.PLACEMENT_CORNERS)text+=" · corner marks would fit this mat at this size";
+            }
+            return text;
         }catch(IllegalArgumentException err){return "Registration layout cannot fit at this size";}
     }
     /** Exact numeric width input; height is derived rather than editable to prevent stretching. */
@@ -8560,17 +8613,17 @@ public class StudioActivity extends Activity {
                     if(base!=null){sheets.add(java.util.Collections.singletonList(base.shape));names.add("Solid Snip base");}
                     for(int i=0;!only&&i<snapshot.shapes.size();i++)if(VinylEngine.cutLayer(snapshot,i)){sheets.add(snapshot.shapes.get(i));names.add(snapshot.settings.layers.get(i).name);}
                     boolean[] included=new boolean[sheets.size()];java.util.Arrays.fill(included,true);
-                    final long start=System.nanoTime();
-                    ArtworkVisibility.Layer[] coverage=ArtworkVisibility.measure(sheets,included,()->{
-                        if(generation!=serial||System.nanoTime()-start>5_000_000_000L)throw new IllegalStateException("Analysis cancelled or time limit");
-                    });
+                    // M10 (F1): a deterministic work budget replaces the 5 s wall clock, so the tablet and a
+                    // fast phone produce the same report for the same artwork; cancellation is unchanged.
+                    final ArtworkVisibility.Budget budget=new ArtworkVisibility.Budget(ArtworkVisibility.REPORT_STEPS,()->generation!=serial);
+                    ArtworkVisibility.Layer[] coverage=ArtworkVisibility.measure(sheets,included,budget);
                     b.append("Combined footprint and planned export stack (circles approximated):\n\n");
                     for(int i=0;i<coverage.length;i++)if(coverage[i]!=null){
                         ArtworkVisibility.Layer m=coverage[i];
                         b.append(String.format(Locale.US,"%s\n%d footprint components · %d footprint holes\n%.2f cm² union · %.2f visible · %.2f hidden\n\n",names.get(i),m.pieces,m.holes,m.area/100,m.visible/100,m.hidden/100));
-                        b.append(ArtworkVisibility.diagnostics(m,inspectionMinimum,inspectionGap,()->{if(generation!=serial||System.nanoTime()-start>5_000_000_000L)throw new IllegalStateException("Analysis cancelled or time limit");})).append("\n");
+                        b.append(ArtworkVisibility.diagnostics(m,inspectionMinimum,inspectionGap,budget)).append("\n");
                     }
-                }catch(RuntimeException|OutOfMemoryError unavailable){b.append("Combined footprint unavailable for this geometry or analysis budget. Contour measurements above remain valid.\n");}
+                }catch(RuntimeException|OutOfMemoryError unavailable){b.append(ArtworkVisibility.unavailableReason(unavailable)).append(" Contour measurements above remain valid.\n");}
                 report=b.toString();
             }catch(RuntimeException|OutOfMemoryError failure){report="Artwork measurements unavailable. Existing cut validation is unchanged.";}
             finally{postUi(()->artworkMetricsBusy=false);}
@@ -10851,6 +10904,9 @@ public class StudioActivity extends Activity {
         out.put("continuousDensity",continuousDensity);
         out.put("mazePortraitMode",mazePortraitMode);out.put("mazeGrid",mazeGrid);
         out.put("mazeDifficulty",mazeDifficulty);out.put("mazeContrast",mazeContrast);out.put("mazeMarkerSize",mazeMarkerSize);
+        // M10: manual endpoints are written only when set (absent = automatic, as in every older project).
+        if(Double.isFinite(mazeStartX)&&Double.isFinite(mazeStartY)){out.put("mazeStartX",mazeStartX);out.put("mazeStartY",mazeStartY);}
+        if(Double.isFinite(mazeFinishX)&&Double.isFinite(mazeFinishY)){out.put("mazeFinishX",mazeFinishX);out.put("mazeFinishY",mazeFinishY);}
         out.put("tessellationMode",tessellationMode);out.put("tessellationStyle",tessellationStyle);
         out.put("stippleOverlap",stippleSettings.overlap);out.put("stippleAssignment",stippleSettings.assignment);
         out.put("stippleShape",stippleSettings.shape);
@@ -11379,6 +11435,11 @@ public class StudioActivity extends Activity {
         // 570: absent in older projects → defaults (no migration needed; geometry is regenerated from settings).
         mazeContrast=Math.max(0,Math.min(100,json.optInt("mazeContrast",60)));
         mazeMarkerSize=Math.max(0,Math.min(3,json.optInt("mazeMarkerSize",2)));
+        mazeStartX=mazeCoordinate(json,"mazeStartX");mazeStartY=mazeCoordinate(json,"mazeStartY");
+        mazeFinishX=mazeCoordinate(json,"mazeFinishX");mazeFinishY=mazeCoordinate(json,"mazeFinishY");
+        if(!Double.isFinite(mazeStartX)||!Double.isFinite(mazeStartY))mazeStartX=mazeStartY=Double.NaN;
+        if(!Double.isFinite(mazeFinishX)||!Double.isFinite(mazeFinishY))mazeFinishX=mazeFinishY=Double.NaN;
+        mazePlacing=0;
         continuousStrokeMm=(float)Math.max(.10,Math.min(1.5,json.optDouble("singleLineStrokeMm",.35)));
         Arrays.fill(tonalColorOverrides,0);JSONArray overrides=json.optJSONArray("tonalColorOverrides");
         if(overrides!=null)for(int i=0;i<8&&i<overrides.length();i++)tonalColorOverrides[i]=overrides.optInt(i,0);
@@ -12455,7 +12516,14 @@ public class StudioActivity extends Activity {
                 @Override public void onLongPress(MotionEvent e){
                     if(tool!=8&&draggedMark<0){holdCompare=true;invalidate();}
                 }
-                @Override public boolean onDoubleTap(MotionEvent e){resetZoom();return true;}});
+                @Override public boolean onDoubleTap(MotionEvent e){resetZoom();return true;}
+                @Override public boolean onSingleTapConfirmed(MotionEvent e){
+                    if(mazePlacing==0)return false;
+                    float gw=gestureWidth(),gh=gestureHeight();
+                    if(!(gw>0&&gh>0))return false;
+                    float[] p=viewToArtwork(e.getX(),e.getY());
+                    return placeMazeEndpoint(p[0]/gw,p[1]/gh);
+                }});
         }
         void resetZoom(){zoom=1;panX=panY=0;marksViewportPad=-1f;syncZoomLabel();invalidate();}
         float zoomForTest(){return zoom;}

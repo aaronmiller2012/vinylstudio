@@ -262,23 +262,30 @@ public final class OrganicFlowPortraitEngine {
     }
     // Square kernels retain orthogonal digital camouflage geometry.
     static void conditionMasks(PatternPortraitTrioEngine.Surface surface,float min,float gap,boolean orthogonal){
+        conditionMasks(surface,min,gap,orthogonal,true);
+    }
+    /** @param opening false: Urban Camo (never conditioned in 570). Its sub-gap breakup lines carry the
+     *  look, so they are widened to a full weed gap instead of merged (measured: merging cost 0.01-0.04
+     *  tone correlation, widening matches 570 within 0.006 with 0-1 findings instead of 1,300-2,500). */
+    static void conditionMasks(PatternPortraitTrioEngine.Surface surface,float min,float gap,boolean orthogonal,boolean opening){
         final int w=surface.w,h=surface.h;
         final int close=Math.max(1,(int)Math.ceil((gap*.50f+.07f)/surface.mm));
-        final int open=Math.max(1,(int)Math.ceil((min*.50f+.08f)/surface.mm));
-        // Two reusable buffers for all color sheets, and one disk kernel per
-        // radius. The four exact binary morphology passes are unchanged.
-        // No shared/static caches: concurrent draft/final renders stay isolated.
-        final boolean[] a=new boolean[w*h],b=new boolean[w*h];
-        for(int l=1;l<surface.ink.length;l++){
-            StyleKit.checkCancelled();
-            final boolean[] mask=surface.ink[l];
-            // M7: exact linear-time morphology (identical masks; see BinaryMorphology).
-            BinaryMorphology.apply(mask,a,w,h,close,orthogonal,true);
-            BinaryMorphology.apply(a,b,w,h,close,orthogonal,false);
-            BinaryMorphology.apply(b,a,w,h,open,orthogonal,false);
-            BinaryMorphology.apply(a,b,w,h,open,orthogonal,true);
-            for(int i=0;i<mask.length;i++)mask[i]=b[i]&&surface.valid[i];
-        }
+        final int open=opening?Math.max(1,(int)Math.ceil((min*.50f+.08f)/surface.mm)):0;
+        // M10: close(gap) -> open(min) as in 570, then bounded pinch merging (CutMaskConditioner). The
+        // 570 opening left a sub-gap sliver wherever it cut a neck, and neither operator sees X-shaped
+        // pinches: ~90% of the residual organic cut findings.
+        // One reusable buffer set per lane; no shared/static caches, so concurrent draft/final renders
+        // stay isolated. Sheets are independent (each reads only its own mask and the shared read-only
+        // artwork mask), so the lanes (ParallelGeometry.maskLanes: 2 on the 192 MB tablet) give results
+        // identical to the sequential loop.
+        final int sheets=surface.ink.length-1;
+        ParallelGeometry.forLanes(ParallelGeometry.maskLanes(sheets),(lane,lanes)->{
+            final CutMaskConditioner.Work work=new CutMaskConditioner.Work(w,h);
+            for(int l=1+lane;l<surface.ink.length;l+=lanes){
+                StyleKit.checkCancelled();
+                CutMaskConditioner.condition(surface.ink[l],surface.valid,w,h,surface.mm,close,open,orthogonal,min,gap,work,!opening);
+            }
+        });
     }
     /**
      * Marching-square tracing still preserves raster stair-steps. For Organic Flow

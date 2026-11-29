@@ -67,6 +67,32 @@ final class ParallelGeometry {
     }
     static boolean enabled(){return PARALLELISM>1&&!forceSequential&&!memoryConstrained;}
 
+    /** M10 (571): concurrent lanes for RASTER mask conditioning of independent colour sheets
+     * ({@link CutMaskConditioner}). Unlike vector unions (see {@link #allowConcurrentSheets}) each lane
+     * holds a fixed ~22 bytes per sheet pixel (about 17 MB at 880 x 880) and the sheets are already
+     * in memory, so a bounded lane count is safe on phone heaps: 2 lanes up to 256 MB (SM-T510:
+     * 192 MB), at most 4 above. Results are identical for any lane count (sheets are independent). */
+    static int maskLanes(int sheets){
+        if(!enabled()||sheets<2)return 1;
+        int lanes=heapBytes<=256L*1024*1024?2:Math.min(PARALLELISM,4);
+        return Math.max(1,Math.min(lanes,sheets));
+    }
+    /** Runs {@code body.run(lane, lanes)} for every lane concurrently (lane 0 included); bodies must
+     *  write disjoint outputs. Sequential (one lane) when {@code lanes<=1}. */
+    static void forLanes(int lanes,RangeBody body){
+        if(lanes<=1){body.run(0,1);return;}
+        final AtomicBoolean token=token();
+        invoke(new Task<Void>(token){
+            @Override Void work(){
+                java.util.ArrayList<Task<Void>> tasks=new java.util.ArrayList<>(lanes);
+                for(int c=0;c<lanes;c++){final int lane=c;
+                    tasks.add(new Task<Void>(token){@Override Void work(){body.run(lane,lanes);return null;}});}
+                invokeAll(tasks);
+                return null;
+            }
+        });
+    }
+
     /** Bound independent sheet buffering on typical phone heaps. Preserve the
      * existing union-tree operation order; only sheet scheduling changes.
      * Every vector engine that processes colour sheets concurrently must ask this. */

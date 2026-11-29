@@ -132,6 +132,7 @@ public final class M4ArtBench {
             out.findingsBefore=findings;out.findingsAfter=findings;
         }else if(k.kind==SUITE){
             VinylStyleSuite.Config c=suiteConfig(k.id,p,widthMm,minMm,gapMm);
+            if(SUITE_MARGIN_MM>=0)c.allowed=appMask(p,widthMm,k.id,SUITE_MARGIN_MM); // M10: the editor's mask
             StyleKit.Result r=VinylStyleSuite.generate(p.argb,p.w,p.h,c);
             out.renderMs=ms(t0);
             out.heightMm=r.heightMm;out.paper=r.paperArgb;
@@ -166,6 +167,17 @@ public final class M4ArtBench {
         return out;
     }
 
+    /** M10: when >= 0, suite renders use the editor's mask (no-cut inset in mm; mazes ignore it). */
+    static float SUITE_MARGIN_MM=-1f;
+    /** The editor's mask for suite styles (StudioActivity final render): inset rectangle and alpha >= 128. */
+    static boolean[] appMask(Photo p,float widthMm,int style,float insetMm){
+        boolean maze=VinylStyleSuite.isMaze(style);
+        float margin=maze?0f:insetMm; // = MazeInputPolicy.effectiveInsetMm (inlined: also compiles against 570)
+        int w=p.w,h=p.h;boolean[] a=new boolean[w*h];float hm=widthMm*h/(float)w;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){int i=y*w+x;float mx=(x+.5f)*widthMm/w,my=(y+.5f)*hm/h;
+            a[i]=(p.argb[i]>>>24)>=128&&mx>=margin&&my>=margin&&mx<=widthMm-margin&&my<=hm-margin;}
+        return a;
+    }
     static VinylStyleSuite.Config suiteConfig(int id,Photo p,float widthMm,float minMm,float gapMm){
         VinylStyleSuite.Config c=new VinylStyleSuite.Config();
         AutoPhotoTuner.Stats stats=AutoPhotoTuner.analyze(thumb(p,96),tw,th,null,false);

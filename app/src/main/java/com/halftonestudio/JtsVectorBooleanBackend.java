@@ -140,6 +140,47 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
         ArrayList<Polygon> kept=new ArrayList<>(n);for(Polygon p:out)if(p!=null)kept.add(p);
         return build(kept);
     }
+    @Override public Object fillNarrowHoles(Object shape,float halfGap){
+        Geometry g=(Geometry)shape;ArrayList<Polygon> polys=new ArrayList<>();collect(g,polys);
+        int n=polys.size();Polygon[] out=new Polygon[n];boolean changed=false;
+        ArrayList<Polygon> filledHoles=null;ArrayList<Integer> filledOwner=null;
+        final double maxArea=Math.PI*halfGap*halfGap*400; // a hole this large is never entirely sub-gap here
+        for(int k=0;k<n;k++){
+            Polygon p=polys.get(k);CancellationCheckpoint.check();
+            int holes=p.getNumInteriorRing();ArrayList<LinearRing> keep=null;
+            for(int i=0;i<holes;i++){
+                LinearRing h=p.getInteriorRingN(i);
+                boolean narrow=false;
+                double area=Math.abs(org.locationtech.jts.algorithm.Area.ofRing(h.getCoordinateSequence()));
+                if(area<maxArea){
+                    // The hole lies in a strip as wide as its convex hull's minimum width (rotating
+                    // calipers). Narrower than the gap: no weedable disk fits anywhere in the hole.
+                    narrow=new org.locationtech.jts.algorithm.MinimumDiameter(h).getLength()<2*halfGap;
+                }
+                if(narrow){
+                    if(keep==null){keep=new ArrayList<>(holes);for(int j=0;j<i;j++)keep.add(p.getInteriorRingN(j));}
+                    if(filledHoles==null){filledHoles=new ArrayList<>();filledOwner=new ArrayList<>();}
+                    filledHoles.add(p.getFactory().createPolygon(h));filledOwner.add(k);changed=true;
+                }else if(keep!=null)keep.add(h);
+            }
+            out[k]=keep==null?p:p.getFactory().createPolygon(p.getExteriorRing(),keep.toArray(new LinearRing[0]));
+        }
+        if(!changed)return g;
+        if(filledHoles!=null){
+            org.locationtech.jts.index.strtree.STRtree index=new org.locationtech.jts.index.strtree.STRtree();
+            for(int k=0;k<n;k++)if(out[k]!=null)index.insert(polys.get(k).getEnvelopeInternal(),k);
+            for(int f=0;f<filledHoles.size();f++){
+                Polygon hole=filledHoles.get(f);int owner=filledOwner.get(f);
+                for(Object o:index.query(hole.getEnvelopeInternal())){
+                    int k=(Integer)o;if(k==owner||out[k]==null)continue;
+                    CancellationCheckpoint.check();
+                    if(hole.covers(polys.get(k)))out[k]=null;
+                }
+            }
+        }
+        ArrayList<Polygon> kept=new ArrayList<>(n);for(Polygon p:out)if(p!=null)kept.add(p);
+        return build(kept);
+    }
     @Override public Object cutCondition(Object shape,Object clip,float closeR,float openR,float tolerance){
         Geometry g=(Geometry)shape;if(g.isEmpty())return g;
         // Internal morphology tolerates coarser arcs than export curves: the 0.03 mm

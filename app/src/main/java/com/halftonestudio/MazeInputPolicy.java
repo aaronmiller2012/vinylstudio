@@ -23,4 +23,7 @@ final class MazeInputPolicy {
     static boolean allowsPixel(boolean portraitMaze,int argb){
         return (argb>>>24)>=128;
     }
+    /** M10: a saved manual maze endpoint coordinate (normalised 0..1), or NaN = automatic placement
+     *  for absent, malformed, non-finite or out-of-range values. */
+    static double endpointCoordinate(double v){return Double.isFinite(v)&&v>=0&&v<=1?v:Double.NaN;}
 }

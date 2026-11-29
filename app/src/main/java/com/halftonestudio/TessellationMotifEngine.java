@@ -359,7 +359,11 @@ public final class TessellationMotifEngine {
         }
         float[] page=rect(.05f,.05f,src.widthMm-.05f,src.heightMm-.05f);
         int used=0;
+        // M10: some tilings emit the same cell twice at a period seam (same polygon, another start
+        // vertex), which became two overlapping cut paths on one sheet at 11 in. Keep the first.
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
         for(float[] raw:cells){CancellationCheckpoint.check();
+            if(!seen.add(cellKey(raw)))continue;
             if((used&63)==0)StyleKit.checkCancelled();
             float[] cropped=clipTo(raw,page);
             if(cropped.length<6||Math.abs(signed(cropped))<o.minimumMm*o.minimumMm*3)continue;
@@ -394,5 +398,13 @@ public final class TessellationMotifEngine {
         res.summary="Tessellation Portrait: "+PATTERNS[o.pattern]+", "+used+
             " photo-colored tiles, "+o.layerCount+" sheets";
         return res;
+    }
+    /** Rotation- and direction-invariant key of a cell polygon at 0.001 mm resolution. */
+    static String cellKey(float[] p){
+        int n=p.length/2;long[] q=new long[n];
+        for(int i=0;i<n;i++)q[i]=(Math.round(p[2*i]*1000.0)<<32)^(Math.round(p[2*i+1]*1000.0)&0xffffffffL);
+        long[] sorted=q.clone();java.util.Arrays.sort(sorted);
+        StringBuilder b=new StringBuilder(n*12);for(long v:sorted)b.append(v).append(',');
+        return b.toString();
     }
 }
