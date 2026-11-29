@@ -83,6 +83,8 @@ final class MultiFilePublisher {
         String label=destination.label();
         try{
             if(files.isEmpty())throw new IOException("Nothing to save");
+            if(!bundle.qualified())throw new IOException("Inspection-only export cannot be published as cutting files");
+            for(ExportManifest.Entry e:files)if(!bundle.entries().contains(e))throw new IOException("File is not part of this verified export");
             for(ExportManifest.Entry e:files)if(!e.role.cutting())throw new IOException("Only cutting files can be saved here: "+e.name);
             bundle.verifyIntegrity();
             long free=destination.freeBytes();
@@ -101,14 +103,16 @@ final class MultiFilePublisher {
                     if(out==null)throw new IOException("Selected storage location is unavailable");
                     byte[] block=new byte[32768];int n;
                     while((n=in.read(block))!=-1){
-                        if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Export cancelled");
+                        requireNotCancelled(cancelled);
                         out.write(block,0,n);written.update(block,0,n);size+=n;
                     }
                     out.flush();
                 }
                 if(size!=e.bytes||!e.sha256.equals(VerifiedExportBundle.hex(written.digest())))
                     throw new IOException("Export files changed while saving");
-                verifyReadBack(target,e);
+                requireNotCancelled(cancelled);
+                verifyReadBack(target,e,cancelled);
+                requireNotCancelled(cancelled);
                 target.commit();
                 saved.add(target.name()==null?names.get(i):target.name());
             }catch(java.io.InterruptedIOException stop){
@@ -124,11 +128,19 @@ final class MultiFilePublisher {
 
     /** Reads the provider's persisted copy back; zero-length, truncated or altered output fails. */
     static void verifyReadBack(Target target,ExportManifest.Entry e) throws IOException {
+        verifyReadBack(target,e,()->false);
+    }
+    private static void requireNotCancelled(java.util.function.BooleanSupplier cancelled) throws java.io.InterruptedIOException {
+        if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted())
+            throw new java.io.InterruptedIOException("Export cancelled");
+    }
+    private static void verifyReadBack(Target target,ExportManifest.Entry e,java.util.function.BooleanSupplier cancelled) throws IOException {
         MessageDigest saved=VerifiedExportBundle.sha256();long size=0;
         try(InputStream in=target.openInput()){
             if(in==null)throw new ReadBackFailed("Saved file cannot be read back for verification");
             byte[] block=new byte[32768];int n;
             while((n=in.read(block))!=-1){
+                requireNotCancelled(cancelled);
                 size+=n;if(size>e.bytes)throw new ReadBackFailed("Saved file is larger than the verified file");
                 saved.update(block,0,n);
             }

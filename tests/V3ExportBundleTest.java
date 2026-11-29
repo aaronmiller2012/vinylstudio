@@ -75,7 +75,8 @@ public final class V3ExportBundleTest {
     /** Directory-backed destination with injectable provider faults. */
     static final class FakeDestination implements MultiFilePublisher.Destination {
         final File root;long free=-1;int failCreateAt=-1,failWriteAt=-1,truncateAt=-1,nullOutAt=-1,emptyReadAt=-1,corruptAt=-1;
-        int created;final List<File> discarded=new ArrayList<>();
+        int created,committed;final List<File> discarded=new ArrayList<>();
+        int cancelReadAt=-1;boolean cancelRequested;
         FakeDestination(File root){this.root=root;root.mkdirs();}
         @Override public String label(){return "Download/VinylStudio/Test/run";}
         @Override public long freeBytes(){return free;}
@@ -104,8 +105,16 @@ public final class V3ExportBundleTest {
                 @Override public InputStream openInput() throws IOException {
                     if(index==emptyReadAt)return new ByteArrayInputStream(new byte[0]);
                     if(index==corruptAt){byte[] b=read(target);b[b.length/2]^=1;return new ByteArrayInputStream(b);}
+                    if(index==cancelReadAt){
+                        return new FilterInputStream(new FileInputStream(target)){
+                            @Override public int read(byte[] b,int o,int len)throws IOException{
+                                int n=super.read(b,o,len);cancelRequested=true;return n;
+                            }
+                        };
+                    }
                     return new FileInputStream(target);
                 }
+                @Override public void commit(){committed++;}
                 @Override public void discard(){discarded.add(target);target.delete();}
             };
         }
@@ -253,10 +262,14 @@ public final class V3ExportBundleTest {
         FakeDestination refused=new FakeDestination(dir("dl-refuse"));refused.failCreateAt=0;
         o=MultiFilePublisher.publish(bundle,sheets,refused);
         check(!o.complete()&&o.saved.isEmpty(),"provider exception on create: nothing saved, reported");
-        int[] calls={0};
         FakeDestination cancel=new FakeDestination(dir("dl-cancel"));
-        o=MultiFilePublisher.publish(bundle,sheets,cancel,()->calls[0]++>=2);
-        check(o.cancelled&&!o.complete()&&o.saved.size()==1&&cancel.discarded.size()<=1,"cancellation stops publication and discards only the open file");
+        o=MultiFilePublisher.publish(bundle,sheets,cancel,()->cancel.created>=2);
+        check(o.cancelled&&!o.complete()&&o.saved.size()==1&&cancel.discarded.size()==1&&cancel.committed==1,"cancellation stops publication and discards only the open file");
+        FakeDestination cancelRead=new FakeDestination(dir("dl-cancel-read"));cancelRead.cancelReadAt=1;
+        o=MultiFilePublisher.publish(bundle,sheets,cancelRead,()->cancelRead.cancelRequested);
+        check(o.cancelled&&!o.complete()&&o.saved.size()==1&&cancelRead.committed==1&&cancelRead.discarded.size()==1&&
+            new File(cancelRead.root,"L01-Yellow-FFFF00.svg").isFile()&&!new File(cancelRead.root,"L02-Black-000000.svg").exists(),
+            "cancellation during provider read-back cannot publish the uncommitted sheet");
         throwsIo("references cannot be direct-saved",()->{MultiFilePublisher.Outcome r=MultiFilePublisher.publish(bundle,
             Collections.singletonList(bundle.entry(MazeReferenceFiles.SOLUTION)),new FakeDestination(dir("dl-ref")));if(!r.complete())throw new IOException(String.valueOf(r.error));});
 
@@ -277,6 +290,12 @@ public final class V3ExportBundleTest {
         PreparedExport insp=PreparedExport.seal(ib,true,dir("cache"));
         check(!insp.qualified()&&insp.zip()!=null,"inspection-only bundle still makes a review ZIP");
         throwsIo("inspection-only bundle is never sent to Cricut",()->CricutHandoff.plan(insp.bundle,null));
+        FakeDestination blocked=new FakeDestination(dir("dl-inspection"));
+        o=MultiFilePublisher.publish(insp.bundle,insp.bundle.physicalSheets(),blocked);
+        check(!o.complete()&&o.saved.isEmpty()&&blocked.created==0,"inspection-only direct publication refused before creating documents");
+        FakeDestination foreign=new FakeDestination(dir("dl-foreign"));
+        o=MultiFilePublisher.publish(bundle,shared.bundle.physicalSheets(),foreign);
+        check(!o.complete()&&foreign.created==0,"foreign manifest entry refused before creating documents");
 
         // ---------- complexity budget for the combined upload ----------
         StyleKit.Result dense=new StyleKit.Result(101.6f,101.6f);
