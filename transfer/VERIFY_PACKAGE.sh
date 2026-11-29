@@ -24,6 +24,8 @@ NAS_BUILD_SCRIPT="$(source_part BUILD_ON_NAS.sh)" || { echo 'Missing NAS build s
 GRADLE="$(source_part app/build.gradle)" || { echo 'Missing Android build file' >&2; exit 14; }
 README_EMBEDDED="$(source_part README.md)" || { echo 'Missing source README' >&2; exit 14; }
 CI="$(source_part .github/workflows/verify.yml)" || { echo 'Missing source CI' >&2; exit 14; }
+ENGINE_BUILD="$(source_part app/src/main/java/com/halftonestudio/EngineBuild.java)" || { echo 'Missing engine build identity' >&2; exit 14; }
+[[ "$ENGINE_BUILD" == *"static final int CURRENT=$CODE;"* ]] || { echo 'EngineBuild.CURRENT must equal versionCode' >&2; exit 14; }
 EXPECTED_MAPPING="V3-code${CODE}-mapping.txt"
 EXPECTED_DIGEST="V3-code${CODE}-mapping.sha256"
 [[ "$GRADLE" == *"versionCode $CODE;"* && "$GRADLE" == *"versionName '$NAME'"* ]] || { echo 'Gradle version mismatch' >&2; exit 14; }
@@ -64,4 +66,4 @@ bash -n "$BASE/VERIFY_PACKAGE.sh" || exit 14
 grep -Fq "$ARCHIVE" "$BASE/PHONE_BUILD_AND_RECEIVE.sh" || { echo 'Phone source name mismatch' >&2; exit 14; }
 grep -Fq "$APK" "$BASE/PHONE_BUILD_AND_RECEIVE.sh" || { echo 'Phone APK name mismatch' >&2; exit 14; }
 grep -Fq "$APK" "$BASE/PHONE_RECEIVE_ONLY.sh" || { echo 'Receive-only APK mismatch' >&2; exit 14; }
-printf 'PASS V3 Precision: SHA-256, build %s, README, Gradle, R8, CI, phone/NAS metadata\n' "$CODE"
+printf 'PASS V3 Precision: SHA-256, build %s, README, Gradle, engine identity, R8, CI, phone/NAS metadata\n' "$CODE"

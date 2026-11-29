@@ -1,5 +1,7 @@
 ## Build 575 — audit hardening candidate (3.10.2)
 
+- Correct engine identity to build 575 and detect version drift in phone verification and NAS source preflight before expensive builds.
+
 - Includes the project archive checksum, strict JSON/UTF-8 and verified export publication fixes from audit PR #1.
 - TSP ribbon generation and self-intersection repair respect the configured nominal minimum half-width; withhold ribbons when repair stalls at the floor.
 - Executable regressions for TSP width bounds, SVG element limits versus compound subpaths, and physical mat boundaries.

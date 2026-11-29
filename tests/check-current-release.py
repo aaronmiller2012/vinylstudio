@@ -8,6 +8,8 @@ info = json.loads((root / 'tests/release-info.json').read_text())
 gradle = (root / 'app/build.gradle').read_text()
 build = (root / 'BUILD_ON_NAS.sh').read_text()
 assert re.search(r'\bversionCode\s+' + str(info['versionCode']) + r'\b', gradle), 'Gradle versionCode / release-info.json mismatch'
+engine = (root / 'app/src/main/java/com/halftonestudio/EngineBuild.java').read_text()
+assert re.search(r'\bstatic\s+final\s+int\s+CURRENT\s*=\s*' + str(info['versionCode']) + r'\s*;', engine), 'EngineBuild.CURRENT must equal versionCode'
 assert re.search(r'\bversionName\s+[\"\']' + re.escape(info['versionName']) + r'[\"\']', gradle), 'Gradle versionName / release-info.json mismatch'
 assert 'tests/run-v3-milestone-a2-gate.sh' in build, 'A2 geometry regression gate missing from NAS build'
 assert 'tests/run-v3-milestone-a3-b1-gate.sh' in build, 'A3/B1 regression gate missing from NAS build'
