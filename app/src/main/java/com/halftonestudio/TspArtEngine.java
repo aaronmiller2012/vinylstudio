@@ -115,15 +115,20 @@ public final class TspArtEngine {
                 if (check.indeterminate) break; // D11: never accept a ribbon that could not be proven simple
                 ArrayList<int[]> bad = check.pairs;
                 if (bad.isEmpty()) { rb.loops.add(poly); ribbonScale = attempt; break; }
-                // narrow the ribbon around every crossing (map polygon edge -> centre-line point) and try again
+                // Narrow only within the configured minimum; withhold the ribbon if repair stalls.
+                boolean changed = false;
                 for (int[] pr : bad) for (int e : pr) {CancellationCheckpoint.check();
                     int pt = e < m ? e : (e < m + cap ? m - 1 : (e < 2 * m + cap ? m - 1 - (e - m - cap) : 0));
-                    for (int k = Math.max(0, pt - 8); k <= Math.min(m - 1, pt + 8); k++) hs[k] = Math.max(0.02f, hs[k] * (attempt > 20 ? 0.6f : 0.82f));
+                    for (int k = Math.max(0, pt - 8); k <= Math.min(m - 1, pt + 8); k++) {
+                        float next = reducedHalfWidth(hs[k], o.minStrokeMm * 0.5f, attempt > 20 ? 0.6f : 0.82f);
+                        if (next < hs[k]) { hs[k] = next; changed = true; }
+                    }
                 }
+                if (!changed) break;
             }
             if (!rb.loops.isEmpty()) res.layers.add(rb);
         }
-        res.summary = String.format(Locale.US, "TSP art: %d points, tour %.0f -> %.0f mm (%.1f%% shorter), %d 2-opt passes%s", n, t0len, lastStats.finalLength, 100 * (1 - lastStats.finalLength / t0len), passes, o.ribbon ? (ribbonScale < 0 ? ", ribbon NOT emitted (could not remove self-touching)" : ", ribbon ok after " + ribbonScale + " repair passes") : "");
+        res.summary = String.format(Locale.US, "TSP art: %d points, tour %.0f -> %.0f mm (%.1f%% shorter), %d 2-opt passes%s", n, t0len, lastStats.finalLength, 100 * (1 - lastStats.finalLength / t0len), passes, o.ribbon ? (ribbonScale < 0 ? ", ribbon NOT emitted (could not remove self-touching at minimum stroke)" : ", ribbon ok after " + ribbonScale + " repair passes") : "");
         return res;
     }
 
@@ -218,7 +223,12 @@ public final class TspArtEngine {
 
     private static int idxAt(float[] cum, float target) { int lo = 0, hi = cum.length - 1; if (target <= 0) return 0; if (target >= cum[hi]) return hi; while (lo < hi) { int mid = (lo + hi) >>> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; } return lo; }
 
-    /** Half width per point: tone-free, limited by the nearest non-neighbouring part of the line and by local curvature. */
+    /** Crossing repair must not trade away the requested minimum stroke. */
+    static float reducedHalfWidth(float current, float minHalf, float factor) {
+        return Math.max(minHalf, current * factor);
+    }
+
+    /** Half width per point: proximity and curvature, subject to the requested minimum. */
     static float[] ribbonHalfWidths(float[] line, float maxHalf, float minHalf) {
         int m = line.length / 2; float[] cum = new float[m];
         for (int i = 1; i < m; i++) cum[i] = cum[i - 1] + (float) Math.hypot(line[2 * i] - line[2 * i - 2], line[2 * i + 1] - line[2 * i - 1]);
@@ -242,10 +252,10 @@ public final class TspArtEngine {
                 double d1x = px - line[2 * i - 2], d1y = py - line[2 * i - 1], d2x = line[2 * i + 2] - px, d2y = line[2 * i + 3] - py, l1 = Math.hypot(d1x, d1y), l2 = Math.hypot(d2x, d2y);
                 if (l1 > 1e-6 && l2 > 1e-6) { double cs = (d1x * d2x + d1y * d2y) / (l1 * l2); if (cs < 0.9999) { double t = Math.sqrt((1 - cs) / (1 + cs + 1e-9)); h = (float) Math.min(h, 0.8 * Math.min(l1, l2) / (2 * t)); } }
             }
-            hw[i] = Math.max(0.03f, h);
+            hw[i] = Math.max(minHalf, h); // Preserve the requested nominal minimum.
         }
         // light smoothing so width changes gradually
-        float[] o = hw.clone(); for (int it = 0; it < 3; it++) {if(((it)&63)==0)CancellationCheckpoint.check(); float[] t = o.clone(); for (int i = 1; i < m - 1; i++) o[i] = Math.min(t[i], .25f * t[i - 1] + .5f * t[i] + .25f * t[i + 1]); }
+        float[] o = hw.clone(); for (int it = 0; it < 3; it++) {if(((it)&63)==0)CancellationCheckpoint.check(); float[] t = o.clone(); for (int i = 1; i < m - 1; i++) o[i] = Math.max(minHalf, Math.min(t[i], .25f * t[i - 1] + .5f * t[i] + .25f * t[i + 1])); }
         return o;
     }
 }

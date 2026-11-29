@@ -65,6 +65,7 @@ bash tests/run-v3-milestone-a1-gate.sh
 bash tests/run-v3-milestone-a2-gate.sh
 bash tests/run-v3-milestone-a3-b1-gate.sh
 # >>> synced from tests/gates.manifest by scripts/sync-gates.py (do not edit by hand)
+bash tests/run-v3-audit575-gate.sh
 bash tests/run-v3-s573-stabilization-gate.sh
 bash tests/run-v3-export-572-gate.sh
 bash tests/run-v3-m10-gate.sh
@@ -158,7 +159,7 @@ if grep -Eq '^base/lib/[^/]+/[^/]+\.so$' <<< "$BUNDLE_ENTRIES"; then
   [[ -n "${BUNDLETOOL_JAR:-}" ]] || fail 'Native libraries present; run bundletool and verify 16 KB page compatibility before publishing'
   echo 'WARNING: Bundle contains native libraries; 16 KB ELF segment alignment still needs independent verification.' >&2
 fi
-DEST="${VINYL_PLAY_AAB_OUTPUT:-$HOME/Downloads/VinylStudio-v3.10.1-Play573.aab}"
+DEST="${VINYL_PLAY_AAB_OUTPUT:-$HOME/Downloads/VinylStudio-v3.10.2-Play575.aab}"
 MAP_DEST="${DEST%.aab}-mapping.txt"
 mkdir -p -- "$(dirname -- "$DEST")"
 STAGED="$(mktemp "$(dirname -- "$DEST")/.vinyl-play-aab.XXXXXXXX")"

@@ -1,3 +1,11 @@
+## Build 575 — audit hardening candidate (3.10.2)
+
+- Includes the project archive checksum, strict JSON/UTF-8 and verified export publication fixes from audit PR #1.
+- TSP ribbon generation and self-intersection repair respect the configured nominal minimum half-width; withhold ribbons when repair stalls at the floor.
+- Executable regressions for TSP width bounds, SVG element limits versus compound subpaths, and physical mat boundaries.
+- Synchronize version, transfer, mapping and gate metadata. Public baseline 573; local build 574 was unavailable and is not included.
+- Candidate qualification pending. See `docs/AUDIT-575.md`.
+
 ## Build 573 — stabilization sprint (3.10.1)
 
 - Fixed: Stained Glass exports were refused ("Layer 2 has a self-intersecting cut contour, so nothing was exported") for ordinary photographs, uncropped as well as circle-cropped or Snipped (572 open item E1; host: chelsea uncropped 18 crossing panes, coffee 11). Cause: `StyleKit.removeCollinear` tests every vertex against its original neighbours, so small, simple 20–30-point pane contours collapsed into crossing 4–6-point quads. Stained Glass now uses `removeCollinearKeepingSimple`, which keeps the unsimplified contour when simplification would add a crossing. Other callers are unchanged. Golden: 0 drifts.
