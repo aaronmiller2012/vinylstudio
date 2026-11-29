@@ -55,6 +55,12 @@ public final class StageOneInstrumentation extends Instrumentation {
             finish(r.getString("stage1","").startsWith("PASS")?0:-1,r);
             return;
         }
+        // Build 572: `-e vinylExport <styles>` runs the on-device export qualification.
+        if(arguments.getString("vinylExport")!=null){
+            Bundle export=new DeviceExportQualification(this,arguments).run();
+            finish(export.getString("stage1","").startsWith("PASS")?0:-1,export);
+            return;
+        }
         if(arguments.getString("vinylBench")!=null||arguments.getString("startupProbe")!=null){
             Bundle bench=new DeviceBench(this,arguments).run();
             finish(bench.getString("stage1","").startsWith("PASS")?0:-1,bench);

@@ -2,13 +2,13 @@ package com.halftonestudio;
 
 import java.io.IOException;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import java.nio.charset.StandardCharsets;
 
-/** A single output-format boundary shared by standard and specialty styles. */
+/** A single output-format boundary shared by standard and specialty styles.
+ *  Build 572: writes into an {@link ExportEntrySink} with explicit file roles. Only {@link #put}
+ *  can create a physical-sheet role, and only after the final-cut checks below. */
 final class CutSheetZipWriter {
-    private final ZipOutputStream zip;
+    private final ExportEntrySink zip;
     private final OutputDeviceProfile.CutFormat format;
     private double widthMm=-1,heightMm=-1;
     private double[] referenceRootFrame;
@@ -30,12 +30,21 @@ final class CutSheetZipWriter {
     private long combinedChars;
     private String combinedSkipReason;
     static final long MAX_COMBINED_CHARS=24L*1024*1024;
+    /** Conservative Design Space single-upload budget (contours + circles + open paths). */
+    static final long CRICUT_UPLOAD_ELEMENTS=5000L;
+    private long combinedElements;
+    private final java.util.Set<Integer> sheetColors=new java.util.HashSet<>();
+    private int repeatedColor=-1;
+    private int sequence;
     CutSheetZipWriter(ZipOutputStream zip,int deviceId){this(zip,deviceId,0.30f,false);}
     CutSheetZipWriter(ZipOutputStream zip,int deviceId,float minimumMm,boolean approved){
         this(zip,deviceId,minimumMm,-1f,approved);
     }
-    /** Export writer: kept vinyl is held to minimumMm, weeded waste to gapMm. */
     CutSheetZipWriter(ZipOutputStream zip,int deviceId,float minimumMm,float gapMm,boolean approved){
+        this(ExportEntrySink.zip(zip),deviceId,minimumMm,gapMm,approved);
+    }
+    /** Export writer: kept vinyl is held to minimumMm, weeded waste to gapMm. */
+    CutSheetZipWriter(ExportEntrySink zip,int deviceId,float minimumMm,float gapMm,boolean approved){
         this.zip=zip;
         this.minimumGapMm=Float.isFinite(gapMm)&&gapMm>0?gapMm:-1f;this.outputDeviceId=deviceId;this.format=OutputDeviceProfile.byId(deviceId).format;
         this.minimumCutMm=Float.isFinite(minimumMm)&&minimumMm>0?minimumMm:.30f;
@@ -115,7 +124,7 @@ final class CutSheetZipWriter {
         // The conservative count is deliberately by physical contour, not XML
         // path elements. Compound paths may import differently across cutters.
         long elements=(long)report.contours+report.circles+report.openPaths;
-        if(outputDeviceId==OutputDeviceProfile.CRICUT && elements>5000L)
+        if(outputDeviceId==OutputDeviceProfile.CRICUT && elements>CRICUT_UPLOAD_ELEMENTS)
             throw new IOException("Cricut SVG sheet exceeds conservative 5000-contour import budget: "+name+
                 " ("+elements+"). Increase spacing or split the artwork; nothing was removed.");
         // Build 554 advisory weeding estimate from the same final geometry; never blocks export.
@@ -144,13 +153,40 @@ final class CutSheetZipWriter {
                 name,converted.minXmm,converted.maxXmm,converted.minYmm,converted.maxYmm,
                 converted.maxXmm-converted.minXmm,converted.maxYmm-converted.minYmm,
                 converted.closedContours,converted.openPaths));
-            putText(name,converted.dxf);
+            putText(name,roleFor(report),converted.dxf);
         }else{
-            putText(name,svg);
+            putText(name,roleFor(report),svg);
+            combinedElements+=elements;
             retainForCombined(name,svg);
         }
+        sequence++;
+        int color=sheetColor(name,svg);
+        if(!isDxf()&&!sheetColors.add(color)&&repeatedColor<0)repeatedColor=color;
+        zip.describeSheet(name,physicalOrder(name,sequence),color);
         sheets++;return name;
     }
+    /** Open centerlines are pen/engrave toolpaths, never presented as weedable vinyl. */
+    private static ExportFileRole roleFor(FinalCutSheetSafety.Report report){
+        return report.openPaths>0?ExportFileRole.PEN_TOOLPATH:ExportFileRole.CUT_SHEET;
+    }
+    private static final java.util.regex.Pattern ORDER=java.util.regex.Pattern.compile("^L?(\\d{1,3})-");
+    private static final java.util.regex.Pattern NAME_HEX=java.util.regex.Pattern.compile("-([0-9a-fA-F]{6})\\.(?:svg|dxf)$");
+    private static final java.util.regex.Pattern SVG_COLOR=java.util.regex.Pattern.compile("(?:fill|stroke)\\s*=\\s*[\"']#([0-9a-fA-F]{6})[\"']");
+    /** Producers number sheets in physical order (01-, L02-); unnumbered single sheets use write order. */
+    static int physicalOrder(String name,int sequence){
+        java.util.regex.Matcher m=ORDER.matcher(name);
+        return m.find()?Math.max(1,Integer.parseInt(m.group(1))):sequence;
+    }
+    /** The sheet's material color: the producer's hex suffix, else the first fill/stroke color. */
+    static int sheetColor(String name,String svg){
+        java.util.regex.Matcher m=NAME_HEX.matcher(name);
+        if(m.find())return Integer.parseInt(m.group(1),16);
+        m=SVG_COLOR.matcher(svg);
+        return m.find()?Integer.parseInt(m.group(1),16):0;
+    }
+    int sheetCount(){return sheets;}
+    /** Why no single-upload SVG was made, or null when it was (or the export is DXF/single-sheet). */
+    String combinedSkipReason(){return combinedSkipReason;}
     void finish() throws IOException {
         if(sheets<1)throw new IOException("No physical cut sheets exported");
         // A previously unseen final-sheet collision must NOT become a silent
@@ -187,14 +223,14 @@ final class CutSheetZipWriter {
         writeCombinedSvg();
         StringBuilder check=new StringBuilder("sheet,status,closed_contours,circles,open_paths,contacts,narrow,unverified,details\n");
         for(FinalCutSheetSafety.Report report:physicalReports)check.append(report.csv());
-        putText("cut-sheet-safety.csv",check.toString());
-        putText("physical-artboards.csv",artboards.toString());
-        if(outputDeviceId==OutputDeviceProfile.CRICUT)putText(CricutMatPreflight.NOTE_FILE,CricutMatPreflight.note(widthMm,heightMm,selectedMat));
-        putText("cut-complexity.csv",complexity.toString());
+        putText("cut-sheet-safety.csv",ExportFileRole.DIAGNOSTIC,check.toString());
+        putText("physical-artboards.csv",ExportFileRole.DIAGNOSTIC,artboards.toString());
+        if(outputDeviceId==OutputDeviceProfile.CRICUT)putText(CricutMatPreflight.NOTE_FILE,ExportFileRole.DIAGNOSTIC,CricutMatPreflight.note(widthMm,heightMm,selectedMat));
+        putText("cut-complexity.csv",ExportFileRole.DIAGNOSTIC,complexity.toString());
         // An explicitly acknowledged unverified ZIP can be shared for
         // technical diagnosis, but must never be presented as cut-qualified.
         if(reviewApproved&&(sourceFindings||reviewSheetCount()>0))
-            putText("NOT-CUT-QUALIFIED.txt",
+            putText("NOT-CUT-QUALIFIED.txt",ExportFileRole.INSPECTION_NOTICE,
                 "WARNING: CUT GEOMETRY HAS NOT BEEN QUALIFIED.\n"+
                 "Some contours were NOT FULLY INSPECTED, underwidth, or contacted other cuts.\n"+
                 "This ZIP was exported for inspection after its cut-safety warnings\n"+
@@ -217,7 +253,7 @@ final class CutSheetZipWriter {
                 "Open centerlines require pen/engraving tooling; they are not weedable vinyl ribbons.\n"+
                 "No machine is controlled. Check blade settings and scrap-test before cutting.\n",
                 widthMm,heightMm,widthMm/25.4,heightMm/25.4,sheets,closedContours,openPaths,vertices);
-            putText("dimensions-dxf.txt",info+"\nPER-FILE PHYSICAL CUT GEOMETRY BOUNDS:\n"+geometrySizes);
+            putText("dimensions-dxf.txt",ExportFileRole.DIAGNOSTIC,info+"\nPER-FILE PHYSICAL CUT GEOMETRY BOUNDS:\n"+geometrySizes);
         }
     }
     private void retainForCombined(String name,String svg){
@@ -236,6 +272,19 @@ final class CutSheetZipWriter {
     private void writeCombinedSvg() throws IOException {
         if(isDxf()||sheets<2)return;
         String combined=null;
+        if(combinedSkipReason==null&&repeatedColor>=0){
+            // Design Space separates an upload by color and cuts each color on one mat, so two
+            // distinct physical layers of one color would land on the same mat.
+            combinedSheets.clear();
+            combinedSkipReason=String.format(Locale.US,"Two layers share the color #%06X; Design Space would put them on one mat.",repeatedColor);
+        }
+        if(combinedSkipReason==null&&outputDeviceId==OutputDeviceProfile.CRICUT&&combinedElements>CRICUT_UPLOAD_ELEMENTS){
+            // Each sheet passed the per-sheet budget; the single upload must pass it as a whole.
+            // Nothing is packed into compound paths to evade the limit.
+            combinedSheets.clear();
+            combinedSkipReason="The layers together hold "+combinedElements+" cut shapes; Design Space's conservative "+
+                "single-upload budget is "+CRICUT_UPLOAD_ELEMENTS+".";
+        }
         if(combinedSkipReason==null){
             try{
                 combined=CombinedLayerSvg.merge(combinedSheets);
@@ -253,13 +302,12 @@ final class CutSheetZipWriter {
             }
         }
         combinedSheets.clear();
-        if(combined!=null)putText(CombinedLayerSvg.FILENAME,combined);
-        else putText(CombinedLayerSvg.SKIPPED_NOTE,
+        if(combined!=null)putText(CombinedLayerSvg.FILENAME,ExportFileRole.COMBINED_CUT_SVG,combined);
+        else putText(CombinedLayerSvg.SKIPPED_NOTE,ExportFileRole.DIAGNOSTIC,
             "No single-upload SVG was made for this export.\n"+combinedSkipReason+"\n"+
             "Upload the separate layer SVGs instead, or lower Level of detail and export again.\n");
     }
-    private void putText(String name,String content)throws IOException{
-        zip.putNextEntry(new ZipEntry(name));
-        zip.write(content.getBytes(StandardCharsets.UTF_8));zip.closeEntry();
+    private void putText(String name,ExportFileRole role,String content)throws IOException{
+        zip.putText(name,role,content);
     }
 }

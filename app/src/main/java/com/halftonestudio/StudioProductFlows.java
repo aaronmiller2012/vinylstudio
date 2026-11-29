@@ -76,118 +76,19 @@ final class StudioProductFlows {
         host.importSharedPhoto(shared);
     }
 
-    // ---- Share out ------------------------------------------------------------------
+    // ---- Verified export for the project library -------------------------------------
 
-    /** After a verified cut ZIP is saved, offer to send its SVG/DXF sheets to a cutter app.
-     * Sheets are read back from the document just written, so what is shared is
-     * byte-identical to what was verified and saved. */
-    void offerShareCutSheets(Uri written){
-        final Context app=activity.getApplicationContext();
-        if(!host.scheduleDiskJob(()->{
-            final SharedExportFiles.CutShare cutShare;
-            try(InputStream in=activity.getContentResolver().openInputStream(written)){
-                if(in==null)throw new IOException("Saved ZIP unavailable");
-                cutShare=SharedExportFiles.extractCutShare(in,SharedExportProvider.root(app));
-            }catch(IOException|RuntimeException error){
-                android.util.Log.w("VinylShare","Cut sheets not offered for sharing",error);return;
-            }
-            if(cutShare.reviewOnly()){
-                host.postUi(()->{
-                    if(!host.alive())return;
-                    new AlertDialog.Builder(activity).setTitle(R.string.share_review_only_title)
-                        .setMessage(activity.getString(R.string.share_review_only_message)+reportSummary(cutShare.matNote))
-                        .setNegativeButton(R.string.action_done,null)
-                        .setPositiveButton(R.string.action_share_review_zip,(d,w)->shareReviewZip(written)).show();
-                });
-                return;
-            }
-            String weed=null;
-            try(InputStream in=activity.getContentResolver().openInputStream(written)){
-                weed=in==null?null:WeedDifficulty.hardest(SharedExportFiles.readTextEntry(in,"cut-complexity.csv"));
-            }catch(IOException|RuntimeException ignored){/* advisory only */}
-            final String hardest=weed;
-            final ArrayList<Uri> uris=new ArrayList<>();
-            Uri combinedUri=null;
-            try{
-                for(File sheet:cutShare.sheets){
-                    Uri uri=SharedExportProvider.uriFor(app,sheet);
-                    // Build 556: the all-layers SVG is offered on its own, never mixed
-                    // into the separate sheets (that would duplicate every layer).
-                    if(CombinedLayerSvg.FILENAME.equals(sheet.getName()))combinedUri=uri;
-                    else uris.add(uri);
-                }
-            }catch(IOException error){android.util.Log.w("VinylShare","Share URI unavailable",error);return;}
-            final Uri combined=combinedUri;
-            host.postUi(()->{
-                if(!host.alive())return;
-                String weedLine=(hardest==null?"":"\n\n"+activity.getString(R.string.weed_hardest_sheet,hardest))+reportSummary(cutShare.matNote);
-                AlertDialog.Builder dialog=new AlertDialog.Builder(activity).setTitle(R.string.share_cut_sheets_title)
-                    .setNegativeButton(R.string.action_done,null);
-                if(combined!=null){
-                    dialog.setMessage(activity.getString(R.string.share_combined_message,uris.size())+weedLine)
-                        .setPositiveButton(R.string.action_send_one_svg,(d,w)->shareCombinedSvg(combined))
-                        .setNeutralButton(R.string.action_separate_sheets,(d,w)->shareCutSheets(uris));
-                }else{
-                    dialog.setMessage(activity.getString(R.string.share_cut_sheets_message,uris.size())+weedLine)
-                        .setPositiveButton(R.string.action_share_sheets,(d,w)->shareCutSheets(uris));
-                }
-                dialog.show();
-            });
-        }))android.util.Log.w("VinylShare","Disk queue busy; share offer skipped");
-    }
-
-    private static String reportSummary(String report){
-        if(report==null||report.trim().isEmpty())return "";
-        return "\n\n"+report.substring(0,Math.min(report.length(),2048));
-    }
-
-    /** Share the original review ZIP, retaining the warning and all diagnostic files. */
-    private void shareReviewZip(Uri written){
-        Intent send=new Intent(Intent.ACTION_SEND).setType("application/zip");
-        send.putExtra(Intent.EXTRA_STREAM,written);
-        send.setClipData(ClipData.newRawUri("Review ZIP",written));
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{activity.startActivity(Intent.createChooser(send,activity.getString(R.string.action_share_review_zip)));}
-        catch(ActivityNotFoundException|SecurityException none){host.toast(activity.getString(R.string.share_review_zip_unavailable));}
-    }
-
-    /** One SVG with every layer: a single Design Space upload instead of one per color.
-     *  ACTION_SEND of one image/svg+xml file reaches Design Space when it accepts shares,
-     *  and otherwise Files / Drive, from which Design Space's Upload can open it. */
-    private void shareCombinedSvg(Uri combined){
-        Intent send=new Intent(Intent.ACTION_SEND).setType("image/svg+xml");
-        send.putExtra(Intent.EXTRA_STREAM,combined);
-        send.setClipData(ClipData.newRawUri(CombinedLayerSvg.FILENAME,combined));
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{activity.startActivity(Intent.createChooser(send,activity.getString(R.string.share_combined_chooser)));}
-        catch(ActivityNotFoundException none){host.toast(activity.getString(R.string.share_no_receiver));}
-    }
-
-    private void shareCutSheets(ArrayList<Uri> uris){
-        if(uris.isEmpty())return;
-        boolean allSvg=true;
-        for(Uri u:uris)if(!u.getLastPathSegment().toLowerCase(Locale.ROOT).endsWith(".svg"))allSvg=false;
-        Intent send=new Intent(uris.size()==1?Intent.ACTION_SEND:Intent.ACTION_SEND_MULTIPLE);
-        send.setType(allSvg?"image/svg+xml":"*/*");
-        if(uris.size()==1)send.putExtra(Intent.EXTRA_STREAM,uris.get(0));
-        else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);
-        ClipData clip=ClipData.newRawUri("Cut sheets",uris.get(0));
-        for(int i=1;i<uris.size();i++)clip.addItem(new ClipData.Item(uris.get(i)));
-        send.setClipData(clip);
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{activity.startActivity(Intent.createChooser(send,activity.getString(R.string.share_cut_sheets_chooser)));}
-        catch(ActivityNotFoundException none){host.toast(activity.getString(R.string.share_no_receiver));}
-    }
-
-    /** Keep the verified cut ZIP just saved so a library save of this exact edit can carry it.
-     * {@code current} is false when the artwork changed while the ZIP was being written. */
-    void rememberVerifiedExport(Uri written,boolean current){
+    /** Build 572: keep the verified export just published (cut ZIP, saved SVGs/DXFs or a Cricut
+     *  handoff) so a library save of this exact edit can carry it. It is the same sealed bundle
+     *  every destination used, never a re-read of a user document. {@code current} is false when
+     *  the artwork changed while the files were being written. */
+    void rememberVerifiedBundle(VerifiedExportBundle bundle,boolean current){
         final java.io.File files=activity.getFilesDir();
         final long edit=host.editRevision();
         final String token=host.photoToken();
         host.scheduleDiskJob(()->{
             if(!current){LastVerifiedExport.clear(files);return;}
-            try{LastVerifiedExport.store(files,activity.getContentResolver().openInputStream(written),edit,token);}
+            try{LastVerifiedExport.storeBundle(files,bundle,edit,token);}
             catch(IOException|RuntimeException error){
                 LastVerifiedExport.clear(files);
                 android.util.Log.w("VinylShare","Verified export not kept for the project",error);

@@ -7,7 +7,7 @@ assembly=s.split('private AssemblyGuideDocument.Document buildAssemblyGuideDocum
 for marker in ('guide.pathMetrics(1.0,vectors.fills[index],vectors.strokes[index])','guide.pathMetrics(layout.widthMm/(double)specialty.width,specialty.layers[index])','guide.pathMetrics(layout.widthMm/(double)result.width,vectors.layers[index])','guide.pathMetrics(width/(double)sourceW,line)'):
     assert marker in assembly,marker
 assert assembly.count('guide.standardMetrics(java.util.Collections.singletonList(base.shape))')==4
-assert 'ready.diagnostic?ProjectReviewProgress.DIAGNOSTIC_ZIP:ProjectReviewProgress.CUT_ZIP' in s
+assert 'qualified?ProjectReviewProgress.CUT_ZIP:ProjectReviewProgress.DIAGNOSTIC_ZIP' in s
 assert 'guide.plan.referenceOnly?ProjectReviewProgress.REFERENCE_PDF:ProjectReviewProgress.ASSEMBLY_PDF' in s
 assert 'projectReviewProgress.record(reviewToken,ProjectReviewProgress.CUT_ZIP)' in s
 assert 'check.setEnabled(photo!=null&&(i==0||finalReady))' in s

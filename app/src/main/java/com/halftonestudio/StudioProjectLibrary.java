@@ -379,10 +379,8 @@ final class StudioProjectLibrary {
     static boolean validExportedCuts(File zip){
         if(zip==null||!zip.isFile()||zip.length()==0||zip.length()>MAX_EXPORTED_CUTS_BYTES)return false;
         try(ZipFile z=new ZipFile(zip)){
-            Enumeration<? extends ZipEntry> e=z.entries();
-            while(e.hasMoreElements())if(SharedExportFiles.isCutSheet(e.nextElement().getName()))return true;
+            return SharedExportFiles.holdsPhysicalSheets(z);
         }catch(IOException|RuntimeException unreadable){return false;}
-        return false;
     }
     /** Cut sheets exactly as last verified and exported for this saved revision, or null. */
     synchronized File exportedCuts(String id){

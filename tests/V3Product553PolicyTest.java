@@ -27,13 +27,15 @@ public final class V3Product553PolicyTest {
         java.io.File root=java.nio.file.Files.createTempDirectory("vinyl-553-share-").toFile();
         try{
             java.util.List<java.io.File> sheets=SharedExportFiles.extractCutSheets(zip(new String[][]{
-                {"sheets/01 Black.svg","<svg/>"},{"other/01 Black.svg","<svg id='b'/>"},{"02 Cyan.dxf","0\nEOF"},
-                {"README.txt","x"},{"preview.png","x"},{"../../evil.svg","<svg/>"}}),root);
-            check(sheets.size()==4,"only SVG/DXF sheets extracted: "+sheets.size());
+                {"01 Black.svg","<svg/>"},{"01 black.svg","<svg id='b'/>"},{"02 Cyan.dxf","0\nEOF"},
+                {"README.txt","x"},{"preview.png","x"},{"../../evil.svg","<svg/>"},{"sheets/03 Red.svg","<svg/>"}}),root);
+            // 572: nested and traversal members are never physical sheets (they were flattened and shared
+            // before, which would have shared maze-reference/ puzzle and solution SVGs as cut files).
+            check(sheets.size()==3,"only top-level SVG/DXF sheets extracted: "+sheets.size());
             java.util.Set<String> names=new java.util.HashSet<>();for(java.io.File f:sheets){names.add(f.getName());
                 check(f.getParentFile().getParentFile().getCanonicalFile().equals(root.getCanonicalFile()),"extracted outside share folder");}
-            check(names.contains("01 Black.svg")&&names.contains("01 Black-2.svg"),"duplicate names disambiguated: "+names);
-            check(names.contains("evil.svg"),"traversal entry flattened, not followed");
+            check(names.contains("01 Black.svg")&&names.contains("01 black-2.svg"),"duplicate names disambiguated: "+names);
+            check(!names.contains("evil.svg")&&!names.contains("03 Red.svg"),"traversal and nested entries are not shared: "+names);
             check(!new java.io.File(root.getParentFile(),"evil.svg").exists(),"zip-slip write");
             String rel=SharedExportFiles.relativePath(root,sheets.get(0));
             check(SharedExportFiles.resolve(root,rel.split("/")).equals(sheets.get(0).getCanonicalFile()),"round trip");

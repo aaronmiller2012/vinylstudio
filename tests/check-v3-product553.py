@@ -36,7 +36,9 @@ flows=(src/'StudioProductFlows.java').read_text()
 assert 'productFlows.maybeShowBackupReminder(entries.size())' in s and 'productFlows.recordLibraryBackup();' in s
 assert 'BackupReminderPolicy.PREF_LAST_BACKUP,System.currentTimeMillis()' in flows
 assert 'out.put(EngineBuild.KEY,EngineBuild.CURRENT)' in s and 'productFlows.maybeShowEngineChangeNotice(projectEngineBuild,currentLibraryId)' in s
-assert s.count('productFlows.offerShareCutSheets(uri)')==2 and 'if(!ready.diagnostic)productFlows.offerShareCutSheets(uri);' in s, 'diagnostic ZIPs must never be offered as cut files'
+# 572: diagnostic (inspection-only) exports are never offered as cut files: only the review ZIP can be
+# saved, and only qualified exports are kept for the library. Behaviour: V3ExportBundleTest.
+assert 'if(destination!=DEST_ZIP&&!ready.qualified())' in s and 'if(qualified)productFlows.rememberVerifiedBundle(' in s, 'diagnostic ZIPs must never be offered as cut files'
 assert 'productFlows.acceptSharedImage(getIntent())' in s and 'protected void onNewIntent(Intent intent)' in s
 assert 'requestProjectSwitch(()->{cancelStartupRestore();beginPhotoImport(uri);},"the shared photo")' in s, 'shares honor unsaved-changes protection'
 restore=s.split('private void restoreLocal(){',1)[1].split('/** Keep editor and draft payloads',1)[0]

@@ -1,3 +1,18 @@
+## Build 572 — export repair, direct SVG saving and Cricut handoff (3.10.0)
+
+- Fixed: all eight portrait maze styles failed to export (`Unsafe cut ZIP member`). StudioActivity wrote `maze-reference/…` folder members that `StagedCutZip` correctly rejects. Reproduced on the host for 8/8 mazes and on the test tablet with build 571. References are now flat `REFERENCE-maze-*.svg` files with explicit roles; archive validation was not weakened.
+- Fixed: the legacy circular Maze put its combined preview SVG through the cut-sheet writer, so a preview was counted and shared as a cut sheet. It is now a presentation file.
+- New export architecture: one sealed, disk-backed `VerifiedExportBundle` per artwork snapshot, with an explicit role for every file in `export-manifest.csv` (first ZIP member: size and SHA-256 per file). Physical-sheet roles can only come from `CutSheetZipWriter.put` after the final-cut checks. Legacy archives are classified conservatively. SVG references no longer trip the DXF mixed-format check. `layer-manifest.csv` is unchanged.
+- Export page: Send to Cricut / Save SVGs / Save cut ZIP (Cricut); Save DXFs or Save SVGs / Share cutting files / Save cut ZIP (other cutters). Less frequent actions moved to "More export options". A live export state line (tap to cancel).
+- Save SVGs/DXFs: all enabled layers in one operation, named `L01-<Color>-<HEX>` (`-pen` for pen/engrave toolpaths), saved to `Download/VinylStudio/<Project>/<Style date time>/` via MediaStore (no permission) or a remembered SAF folder (required on Android 8–9). Each file is read back and SHA-256-verified. Only the failed incomplete file is removed. Partial saves are reported ("One of two files was saved…"). Low space is refused up front.
+- Send to Cricut: saves first, then opens Design Space with the Browse files steps. It uses the single-upload SVG when it qualifies, otherwise the ordered separate layers, never both. Direct share is used only if Design Space ever declares an SVG share target. DXF and inspection-only exports are refused with the reason.
+- Single-upload SVG: omitted (with a note) when the layers together exceed the 5,000-element budget, or when two layers share a color (Design Space would put them on one mat).
+- The same verified bundle feeds the ZIP, direct files, sharing and the project library. Choosing another destination reuses it without re-rendering. Any geometry, size, palette, mark, cut-setting or profile change discards it.
+- Specific failure headlines (layer complexity, mat, space, storage permission, artwork changed, ZIP verification) and Copy details diagnostics without private paths.
+- New gates/tests: `run-v3-export-572-gate.sh` (release gate): `Build570MazeZipRegressionTest`, `V3ExportBundleTest` (84 checks), `ExportQualificationMatrix` (all selectable styles × Cricut SVG / Silhouette DXF / generic SVG). On-device `DeviceExportQualification` (`-e vinylExport all`).
+- Five source-text checks rewritten to the new call sites, with behavioral equivalents named.
+- Not yet verified as a Design Space import (sign-in required) or physical cut.
+
 ## Build 571 — M10 geometry milestone (3.9.0)
 
 - Source-level cut conditioning (`CutMaskConditioner`): the 570 close → open order is kept, then bounded pinch merging (chord, corner-contact and influence-zone tests) removes the slivers and X-pinches behind ~90% of the organic-style findings. Camo ×4, Text, Banknote, Truchet, Low Poly, Glass: zero findings at 4–6 in on the test photos; Quilling, Marbled Ink, Quilled Marbling, Poster: a handful at most.

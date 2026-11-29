@@ -3,6 +3,7 @@
 # Gradle hostRegression task must all run every entry. Edit this file, then run
 #   python3 scripts/sync-gates.py
 # tests/check-gate-manifest.py fails any build whose pipelines drift from this list.
+tests/run-v3-export-572-gate.sh
 tests/run-v3-m10-gate.sh
 tests/run-v3-maze-engine-gate.sh
 tests/run-v3-m8-geometry-gate.sh

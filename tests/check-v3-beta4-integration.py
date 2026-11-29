@@ -7,7 +7,8 @@ meta=json.loads((r/'tests/release-info.json').read_text())
 assert meta['versionCode']>=455
 assert re.fullmatch(r'VinylHalftoneStudio-v' + re.escape(meta['versionName']) + r'-[A-Za-z0-9][A-Za-z0-9._-]*\.apk', meta['apk']), 'APK name must match active version, not a legacy Beta label'
 source=(r/'app/src/main/java/com/halftonestudio/StudioActivity.java').read_text()
-assert source.count('new CutSheetZipWriter(zip,targetForThisExport,')==3 and source.count('new CutSheetZipWriter(zip,target,')==1
+# 572: the suite route's writer lives in SuiteExportWriter (same final-sheet writer, host-tested).
+assert source.count('new CutSheetZipWriter(zip,targetForThisExport,')==2 and source.count('new CutSheetZipWriter(zip,target,')==1 and 'new CutSheetZipWriter(zip,p.device,' in (r/'app/src/main/java/com/halftonestudio/SuiteExportWriter.java').read_text()
 assert (r/'app/src/main/java/com/halftonestudio/FinalCutSheetSafety.java').exists()
 assert 'FinalCutSheetSafety.Report report=FinalCutSheetSafety.inspect' in (r/'app/src/main/java/com/halftonestudio/CutSheetZipWriter.java').read_text()
 assert 'PhotoRevisionStore.commit' in (r/'tests/V3Beta4ProcessDeathTest.java').read_text()

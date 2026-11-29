@@ -15,19 +15,17 @@ for producer in ('exportNewStyle','exportAlternate','exportSilhouetteOnly'):
 # directly that EACH producer hands its verified stage to the shared specialty publisher.
 for producer in ('exportNewStyle','exportAlternate','exportSilhouetteOnly'):
     start=s.rindex('private void '+producer+'(');finish=s.find('\n    private void ',start+20)
-    assert 'offerPreparedSpecialtyZip(verified,' in s[start:finish], 'Missing staged specialty handoff in '+producer
+    # 572: each producer seals a verified export bundle and hands it to the shared delivery path.
+    assert 'PreparedExport.seal(stage,' in s[start:finish] and 'offerPreparedSpecialtyBundle(verified,' in s[start:finish], 'Missing staged specialty handoff in '+producer
 assert 'stage.verify();' in s[s.index('private void publishStagedCutZip'):s.index('private void exportNewStyle')]
-specialty=s[s.index('private void publishPreparedSpecialtyZip'):s.index('private void requestAlternateExport')]
-assert 'publishStagedCutZip(ready,uri)' in specialty
-assert 'ready.close();' in specialty
-assert 'discardFailedStandardDocument(uri)' in specialty
-standard=s[s.index('private void publishPreparedStandardCutZip'):s.index('private void writeProject')]
-assert 'publishStagedCutZip(ready.stage,uri)' in standard
-assert 'ready.close();' in standard
-assert 'discardFailedStandardDocument(uri)' in standard
+# 572: one ZIP publisher for every style family (the ZIP is a publication of the sealed bundle).
+zip=s[s.index('private void publishPendingZip'):s.index('// ---- individual files')]
+assert 'publishStagedCutZip(zip,uri)' in zip
+assert 'ready.releaseZip();' in zip
+assert 'discardFailedStandardDocument(uri)' in zip
+assert 'PreparedExport.seal(stage,stageZip,getCacheDir(),critical,narrow,unverified)' in s
 assert 'stage.verifyPublishedCopy(saved)' in s[s.index('private void publishStagedCutZip'):s.index('private void exportNewStyle')]
-assert 'else if(req==EXPORT)publishPreparedStandardCutZip(uri)' in s
-assert 'else if(req==ALTERNATE_EXPORT)publishPreparedSpecialtyZip(uri)' in s
+assert 'else if(req==EXPORT||req==ALTERNATE_EXPORT)publishPendingZip(uri);' in s
 for name in ('exportAssemblyGuide','exportArtworkDocument'):
     needle='private void '+name+'('
     start=s.index(needle);finish=s.find('\n    private ',start+len(needle))

@@ -10,7 +10,7 @@ javac -J-Xmx700m -nowarn -sourcepath app/src/main/java:tests -d "$T" \
     tests/{V3Product553LibraryTest,StudioProjectLibraryTest}.java 2>&1 | { grep -v '^Note:' || true; }
 java -ea -cp "$T" com.halftonestudio.V3Product553LibraryTest
 java -ea -cp "$T" com.halftonestudio.StudioProjectLibraryTest
-javac -nowarn -d "$T" "$D"/{BackupReminderPolicy,SharedExportFiles,EngineBuild,PhotoPairToken,PhotoRevisionStore}.java \
+javac -nowarn -sourcepath app/src/main/java -d "$T" "$D"/{BackupReminderPolicy,SharedExportFiles,EngineBuild,PhotoPairToken,PhotoRevisionStore}.java \
     tests/V3Product553PolicyTest.java 2>&1 | { grep -v '^Note:' || true; }
 java -ea -cp "$T" com.halftonestudio.V3Product553PolicyTest
 javac -d "$T" tests/ParseJavaSource.java

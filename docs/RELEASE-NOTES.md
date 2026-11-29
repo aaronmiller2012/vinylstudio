@@ -2,6 +2,28 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 572 (3.10.0) — export repair, direct SVG saving and Cricut handoff
+
+Fixes the 570/571 defect that stopped every portrait maze from exporting ("Unsafe cut ZIP member":
+the maze puzzle/solution files were written into a folder the fail-closed ZIP verifier correctly rejects).
+Exports are rebuilt around one verified, disk-backed bundle with an explicit role for every file, so maze
+references, previews and reports can never be counted, saved or shared as cutting sheets. The cutting
+files are now the product; the ZIP is just one destination.
+
+* **Send to Cricut** (primary on the Cricut profile) saves the single-upload SVG, or the ordered layer
+  SVGs when one file is not suitable, to `Download/VinylStudio/<Project>/<run>/` and opens Design Space
+  with the Upload → Browse files steps. Design Space 6.86.1 for Android declares no share or open target
+  for SVG (inspected on the test tablet), so VinylStudio never claims a file was imported.
+* **Save SVGs / Save DXFs** saves every enabled layer in one step (`L01-Yellow-FFFF00.svg`, …) through
+  MediaStore Downloads (Android 10+) or a remembered folder, with no storage permission. Every file is
+  read back and SHA-256-checked; partial saves are reported exactly; nothing is ever overwritten.
+* **Save cut ZIP** and **Share cutting files** publish the same verified bytes; nothing is re-rendered
+  per destination. Export states, specific failure messages and copyable diagnostics.
+
+See `docs/engineering/EXPORT-572-architecture.md` and `docs/engineering/EXPORT-572-report.md`.
+Host-gated, device-tested on the SM-T510 (storage publication for every style). Not yet verified as a
+Design Space import (needs sign-in) or a physical cut.
+
 ## Build 571 (3.9.0) — M10 geometry milestone
 
 Cut sheets are made cuttable at the source instead of repaired afterwards. A new mask conditioner

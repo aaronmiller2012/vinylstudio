@@ -15,11 +15,12 @@ prov=(src/'SharedExportProvider.java').read_text()
 assert writer.count('finish(zip,manifest);')==2 and 'ProjectManifest.ENTRY' in writer
 assert 'if(manifest!=null)manifest.verify(digests);' in lib
 # Kept cut sheets: keyed to the exact edit, carried by library save, recoverable from the gallery.
-assert s.count('productFlows.rememberVerifiedExport(uri,')==2
+# 572: the library keeps the verified bundle after the cut ZIP or a direct save (never a re-read document).
+assert s.count('productFlows.rememberVerifiedBundle(')==2
 assert 'LastVerifiedExport.matching(getFilesDir(),savedRevision,savedPhotoToken)' in s and '},exportedCuts);' in s
 assert 'req==EXPORT_ORIGINAL_CUTS' in s and 'projectLibrary.exportedCuts(id)' in s
 # Weed score reaches the CSV and the post-export dialog.
-assert 'weed_score,weed_rating' in zipw and 'WeedDifficulty.score(' in zipw and 'WeedDifficulty.hardest(' in flows
+assert 'weed_score,weed_rating' in zipw and 'WeedDifficulty.score(' in zipw and 'WeedDifficulty.hardest(' in (Path(__file__).resolve().parents[1]/'app/src/main/java/com/halftonestudio/StudioActivity.java').read_text()
 # Camera: dedicated request, no-data result handled first, write only into camera-* targets.
 assert s.index('if(req==CAPTURE_PHOTO){')<s.index('if(result!=RESULT_OK||data==null||data.getData()==null){')
 assert 'STATE_PENDING_CAMERA' in s and 'SharedExportFiles.isCameraCapture(uri.getPathSegments())' in prov

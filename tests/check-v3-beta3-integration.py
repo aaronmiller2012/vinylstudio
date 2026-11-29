@@ -17,13 +17,15 @@ request=source.split('private void requestExport(){',1)[1].split('@Override prot
 assert 'beginPreparedStandardCutZip()' in request, 'Standard export must prepare before Save picker'
 assert 'ACTION_CREATE_DOCUMENT' not in request, 'No user destination before preparation'
 prepare=source.split('private PreparedStandardCutZip prepareStandardCutZip(',1)[1].split('private void writeProject(',1)[0]
-assert prepare.index('stage.verify();') < prepare.index('return new PreparedStandardCutZip'), 'ZIP must verify before picker'
+# 572: the standard export seals a verified bundle (and, for the ZIP destination, a verified staged
+# ZIP) before returning; the picker opens only from the delivery path. Behaviour: V3ExportBundleTest.
+assert prepare.index('PreparedExport.seal(stage,stageZip,') < prepare.index('return new PreparedStandardCutZip'), 'ZIP must verify before picker'
 # Build 560: the selected Cricut mat is captured with the device and passed in, never read live.
-assert 'prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot)' in source
-assert 'final String mat=selectedCricutMat();' in source.split('private void beginPreparedStandardCutZip(){',1)[1].split('private void openPreparedStandardCutPicker',1)[0]
+assert 'prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot,stageZip)' in source
+assert 'final String mat=selectedCricutMat();' in source.split('private void beginPreparedStandardCutZip(){',1)[1].split('private PreparedStandardCutZip prepareStandardCutZip(',1)[0]
 assert 'final String projectSettingsSnapshot=toJson(captured.settings).toString();' in source
 picker=source.split('@Override protected void onActivityResult',1)[1].split('private void exportSilhouetteOnly',1)[0]
-assert 'publishPreparedStandardCutZip(uri)' in picker, 'Selected URI must receive verified stage'
+assert 'publishPendingZip(uri)' in picker, 'Selected URI must receive verified stage'
 assert 'exportZip(uri,true,result)' not in source, 'Legacy unsafe direct export must remain retired'
 assert 'ProjectSaveGate.begin()' in source
 assert 'ProjectSourceSnapshot.capture(' in source

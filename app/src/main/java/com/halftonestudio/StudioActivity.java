@@ -44,7 +44,7 @@ public class StudioActivity extends Activity {
                 dialog.dismiss();setToolInternal(7);
             }).setNegativeButton("Cancel",null).show();
     }
-    private void writeOutputHandoff(ZipOutputStream zip,int deviceId) throws IOException {
+    private void writeOutputHandoff(ExportEntrySink zip,int deviceId) throws IOException {
         putZip(zip,"output-target.txt",OutputDeviceProfile.handoffText(deviceId));
     }
     private Bitmap photo,originalPhoto;
@@ -2816,21 +2816,50 @@ public class StudioActivity extends Activity {
                 12,issue==null?0xff90E5BB:0xffFFC39E,true));
         }else a.addView(text("Final render pending — export is disabled until the current artwork is ready.",12,0xffFFC39E,true));
         final OutputDeviceProfile.Profile target=OutputDeviceProfile.byId(outputDeviceId);
-        if(target.svgCutZip){
-            action(a,includeSourcePhotoInCutZip?"Include photo in CUT ZIP: ON":"Include photo in CUT ZIP: OFF",()->{
-                includeSourcePhotoInCutZip=!includeSourcePhotoInCutZip;setToolInternal(7);
-            });
-        }
         action(a,"Output: "+target.name,this::chooseOutputDevice);
         a.addView(text(target.summary,12,MUTED,false));
-        action(a,target.svgCutZip?"Export cut ZIP":"Export printable PDF",this::requestExport);
-        action(a,"Export composite PNG image",()->requestArtworkDocument(false));
-        action(a,"Export composite PDF document",()->requestArtworkDocument(true));
-        action(a,"Export assembly guide PDF",this::requestAssemblyGuide);
-        a.addView(text("PNG and PDF show the finished composite, not calibrated Print Then Cut sheets. " +
-            "Cutter ZIPs retain separate physical layers. DXF import requires checking physical size. No output target changes your cut paths or machine settings.",12,MUTED,false));
-        action(a,"Save to project library",this::saveCurrentProject);
-        action(a,"Back up editable project as ZIP",()->chooseProject(true));
+        // Build 572: the verified cutting files are the product; the ZIP is one destination.
+        if(target.svgCutZip){
+            boolean dxf=target.format==OutputDeviceProfile.CutFormat.DXF_R13;
+            if(target.id==OutputDeviceProfile.CRICUT){
+                primaryAction(a,getString(R.string.export_send_to_cricut),()->exportTo(DEST_CRICUT));
+                action(a,getString(R.string.export_save_svgs),()->exportTo(DEST_FILES));
+            }else{
+                primaryAction(a,getString(dxf?R.string.export_save_dxfs:R.string.export_save_svgs),()->exportTo(DEST_FILES));
+                action(a,getString(R.string.export_share_cutting_files),()->exportTo(DEST_SHARE));
+            }
+            action(a,getString(R.string.export_save_cut_zip),()->exportTo(DEST_ZIP));
+            exportStateLine=text(exportStateText(),12,ACCENT,true);
+            exportStateLine.setOnClickListener(v->cancelExport());
+            a.addView(exportStateLine);
+            a.addView(text(getString(R.string.export_files_location,exportFolderLabel()),12,MUTED,false));
+        }else{
+            exportStateLine=null;
+            action(a,"Export printable PDF",this::requestExport);
+        }
+        LinearLayout more=group();section(more,"More export options");
+        if(target.svgCutZip){
+            if(target.id==OutputDeviceProfile.CRICUT)
+                action(more,getString(R.string.export_share_svgs_other),()->exportTo(DEST_SHARE));
+            action(more,getString(R.string.export_location_action,exportFolderLabel()),this::chooseSaveLocation);
+            action(more,includeSourcePhotoInCutZip?"Include photo in CUT ZIP: ON":"Include photo in CUT ZIP: OFF",()->{
+                includeSourcePhotoInCutZip=!includeSourcePhotoInCutZip;invalidateToolPanels();setToolInternal(7);
+            });
+        }
+        action(more,"Export composite PNG image",()->requestArtworkDocument(false));
+        action(more,"Export composite PDF document",()->requestArtworkDocument(true));
+        action(more,"Export assembly guide PDF",this::requestAssemblyGuide);
+        more.addView(text("PNG and PDF show the finished composite, not calibrated Print Then Cut sheets. " +
+            "Cutting files keep separate physical layers. DXF import requires checking physical size. No output target changes your cut paths or machine settings.",12,MUTED,false));
+        action(more,"Save to project library",this::saveCurrentProject);
+        action(more,"Back up editable project as ZIP",()->chooseProject(true));
+    }
+    /** The one filled button of a card: the main action for the selected cutter. */
+    private TextView primaryAction(LinearLayout parent,String name,Runnable click){
+        TextView t=action(parent,name,click);
+        t.setTextColor(StudioTheme.BG);
+        t.setBackground(ripple(outlined(StudioTheme.ACCENT,StudioTheme.ACCENT,StudioTheme.R_PILL),StudioTheme.R_PILL));
+        return t;
     }
 
     /** RC129: one searchable, responsive art-style picker for every existing engine. */
@@ -5848,73 +5877,461 @@ public class StudioActivity extends Activity {
             "All SVGs must retain identical physical dimensions.\n",
             w,h,w/25.4f,h/25.4f,layers,w*h*layers/100f);
     }
-    /** Specialty/new-style archives are staged BEFORE Android creates a file.
-     * This closes the same empty-ZIP failure that was repaired for standard
-     * halftones in Beta 24. One prepared archive owns its immutable render token.
-     */
-    private StagedCutZip preparedSpecialtyCutZip;
-    private int preparedSpecialtyGeneration=-1,preparedSpecialtyDevice=-1;
-    private AutoSilhouetteUnderlay.Output preparedSpecialtyBase;
+    // ======================= Build 572: verified export delivery =======================
+    // Every destination publishes the SAME sealed VerifiedExportBundle. Geometry is prepared,
+    // serialized and validated once per artwork snapshot; destinations never re-render.
+    static final int DEST_ZIP=0,DEST_FILES=1,DEST_CRICUT=2,DEST_SHARE=3;
+    /** Destination chosen on the Export page for the export being prepared. */
+    private int exportDestination=DEST_ZIP;
+    /** The adopted export and the exact snapshot it was prepared from (UI thread). */
+    private PreparedExport exportReady;
+    private Object[] exportReadyKey;
+    /** Snapshot captured when the current preparation was requested. */
+    private Object[] exportProducingKey;
+    /** The export whose verified ZIP is waiting for the Android Save picker. */
+    private PreparedExport pendingZipExport;
+    /** Exports replaced while a delivery job still read them; closed when it finishes. */
+    private final List<PreparedExport> retiredExports=new ArrayList<>();
+    private boolean exportDelivering;
+    private volatile boolean exportCancelRequested;
+    private ExportState exportState=ExportState.READY;
+    private String exportStateDetail="";
+    private TextView exportStateLine;
+    private String lastExportDiagnostics;
+    private int pendingFolderDestination=-1;
+    private static final int EXPORT_FOLDER=119;
+    private static final String PREF_EXPORT_TREE="exportTreeUri",PREF_EXPORT_TREE_LABEL="exportTreeLabel";
+
+    /** Everything an export depends on. Display-only changes are not part of it; every geometry,
+     *  palette, size, crop, Snip or style change produces a new render generation or result. */
+    private Object[] exportSnapshotKey(){
+        boolean alt=alternateActive();
+        return new Object[]{alt,alt?(Object)alternateReadyGeneration:(Object)latest,alt?alternateGeneration:serial,
+            outputDeviceId,selectedCricutMat(),currentUnderlay(),silhouetteOnly(),includeSourcePhotoInCutZip,
+            settings.registration,settings.markStyle,settings.markSizeMm,settings.registrationClearanceMm,
+            settings.minimumMm,settings.bridgeMm,Arrays.deepToString(settings.marks),settings.widthMm,settings.circleCrop,
+            alt&&newStyleActive()?newStyleId:-1,continuousStyle};
+    }
+    /** A specialty export is preparing its bundle (UI thread). */
     private boolean preparingSpecialtyCutZip;
-    private void discardPreparedSpecialtyCutZip(){
-        StagedCutZip old=preparedSpecialtyCutZip;
-        preparedSpecialtyCutZip=null;preparedSpecialtyGeneration=-1;
-        preparedSpecialtyBase=null;preparedSpecialtyDevice=-1;
-        if(old!=null)old.close();
+    private boolean exportBusy(){return preparingSpecialtyCutZip||preparingStandardCutZip||exportDelivering;}
+    private boolean exportCurrent(PreparedExport ready){
+        return ready!=null&&ready==exportReady&&!ready.bundle.closed()&&Arrays.deepEquals(exportReadyKey,exportSnapshotKey())&&
+            (alternateActive()?specialtyFinalReady():standardFinalReady());
     }
-    private boolean specialtyPreparedStillCurrent(){
-        return preparedSpecialtyCutZip!=null&&alternateActive()&&specialtyFinalReady()&&
-            preparedSpecialtyGeneration==alternateGeneration&&
-            preparedSpecialtyGeneration==alternateReadyGeneration&&
-            preparedSpecialtyDevice==outputDeviceId&&preparedSpecialtyBase==currentUnderlay();
+    private void setExportState(ExportState state,String detail){
+        exportState=state;exportStateDetail=detail==null?"":detail;
+        if(exportStateLine!=null)exportStateLine.setText(exportStateText());
     }
-    /** Only called on UI thread; stage has passed CRC and member validation. */
-    private void offerPreparedSpecialtyZip(StagedCutZip complete,int generation,int device,
-                                          AutoSilhouetteUnderlay.Output base,String label){
+    private String exportStateText(){
+        if(preparingSpecialtyCutZip||preparingStandardCutZip)return ExportState.PREPARING.label+"  · tap to cancel";
+        String s=exportState.label+(exportStateDetail.isEmpty()?"":" · "+exportStateDetail);
+        return exportState.busy?s+"  · tap to cancel":s;
+    }
+    private void cancelExport(){
+        if(!exportBusy())return;
+        exportCancelRequested=true;
+        setExportState(ExportState.CANCELLED,"stopping…");
+    }
+    /** Called when an export preparation ended without a bundle (cancelled or superseded). */
+    private void exportPreparationStopped(){
+        lastExportResultForTest="CANCELLED "+(exportCancelRequested?"by user":"superseded");
+        setExportState(exportCancelRequested?ExportState.CANCELLED:ExportState.READY,exportCancelRequested?"":"artwork changed");
+    }
+    /** Export page entry point: reuse the verified bundle for this exact snapshot, else prepare it. */
+    private void exportTo(int destination){
+        if(exportBusy()){toast(getString(R.string.export_in_progress));return;}
+        exportDestination=destination;exportCancelRequested=false;lastExportDiagnostics=null;
+        if(exportCurrent(exportReady)){deliverExport(exportReady,destination);return;}
+        discardPreparedExport();
+        exportProducingKey=exportSnapshotKey();
+        requestExport();
+        if(exportStateLine!=null)exportStateLine.setText(exportStateText());
+    }
+    private void discardPreparedExport(){
+        PreparedExport old=exportReady;
+        exportReady=null;exportReadyKey=null;
+        if(pendingZipExport==old)pendingZipExport=null;
+        if(old!=null){if(exportDelivering)retiredExports.add(old);else old.close();}
+    }
+    private void closeRetiredExports(){
+        if(exportDelivering)return;
+        for(PreparedExport old:retiredExports)old.close();
+        retiredExports.clear();
+    }
+    private void discardPreparedSpecialtyCutZip(){discardPreparedExport();}
+    private void discardPreparedStandardCutZip(){discardPreparedExport();}
+
+    /** UI thread. The specialty producers (suite, specialty, base-only) hand over their sealed export. */
+    private void offerPreparedSpecialtyBundle(PreparedExport ready,int generation,int device,AutoSilhouetteUnderlay.Output base){
         preparingSpecialtyCutZip=false;
         if(isFinishing()||isDestroyed()||!alternateActive()||!specialtyFinalReady()||
                 generation!=alternateGeneration||generation!=alternateReadyGeneration||
-                outputDeviceId!=device||base!=currentUnderlay()){
-            complete.close();return; // Superseded preview: no stale error dialog.
+                outputDeviceId!=device||base!=currentUnderlay()||
+                !Arrays.deepEquals(exportProducingKey,exportSnapshotKey())){
+            ready.close();
+            lastExportResultForTest="CANCELLED stale";
+            if(!isFinishing())setExportState(ExportState.CANCELLED,"artwork changed during export · export again");
+            return; // Superseded preview: no stale error dialog.
         }
-        discardPreparedSpecialtyCutZip();
-        preparedSpecialtyCutZip=complete;preparedSpecialtyGeneration=generation;
-        preparedSpecialtyDevice=device;preparedSpecialtyBase=base;
-        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");
-        i.putExtra(Intent.EXTRA_TITLE,ExportFileNames.cutZip(projectLabel,label));
-        try{startActivityForResult(i,ALTERNATE_EXPORT);}
-        catch(RuntimeException failure){
-            discardPreparedSpecialtyCutZip();
-            showStandardExportError(friendlyFailure(failure,"Android file picker unavailable"));
-        }
+        adoptExport(ready);
     }
-    private void publishPreparedSpecialtyZip(Uri uri){
-        final StagedCutZip ready=preparedSpecialtyCutZip;
-        final long reviewToken=projectReviewProgress.revision();
-        if(!specialtyPreparedStillCurrent()){
-            discardPreparedSpecialtyCutZip();discardFailedStandardDocument(uri);
-            showStandardExportError("Specialty artwork changed before saving. Export again.");return;
+    private void adoptExport(PreparedExport ready){
+        if(exportCancelRequested){ready.close();setExportState(ExportState.CANCELLED,"");return;}
+        discardPreparedExport();
+        exportReady=ready;exportReadyKey=exportProducingKey;
+        setExportState(ExportState.READY,ready.qualified()?MultiFilePublisher.count(ready.sheets(),"verified sheet"):"inspection-only");
+        deliverExport(ready,exportDestination);
+    }
+    private String exportKind(PreparedExport ready){return ready.bundle.dxf()?"DXF":"SVG";}
+
+    private void deliverExport(PreparedExport ready,int destination){
+        if(destination!=DEST_ZIP&&!ready.qualified()){
+            setExportState(ExportState.NEEDS_ATTENTION,"inspection-only");
+            showExportDialog(new AlertDialog.Builder(this).setTitle(R.string.export_inspection_only_title)
+                .setMessage(R.string.export_inspection_only_message)
+                .setNegativeButton(R.string.action_cancel,null)
+                .setPositiveButton(R.string.ui_save_inspection_zip,(d,w)->{exportDestination=DEST_ZIP;deliverExport(ready,DEST_ZIP);}),
+                "INSPECTION_ONLY "+ready.critical+"/"+ready.narrow+"/"+ready.unverified);
+            return;
         }
-        // Transfer stage ownership to the background write before another
-        // UI export can replace the pending file.
-        preparedSpecialtyCutZip=null;preparedSpecialtyGeneration=-1;
-        preparedSpecialtyBase=null;preparedSpecialtyDevice=-1;
+        if(destination==DEST_ZIP)offerExportZip(ready);
+        else if(destination==DEST_FILES)saveExportFiles(ready,ready.bundle.physicalSheets(),null);
+        else if(destination==DEST_CRICUT)sendExportToCricut(ready);
+        else shareExportFiles(ready);
+    }
+
+    // ---- cut ZIP (one publication of the bundle) ----
+    private void offerExportZip(PreparedExport ready){
+        exportDelivering=true;setExportState(ExportState.VALIDATING,"cut ZIP");
         if(!scheduleDiskJob(()->{
             Exception failure=null;
-            try{publishStagedCutZip(ready,uri);}
-            catch(Exception e){failure=e;discardFailedStandardDocument(uri);}
-            finally{ready.close();}
+            try{ready.stageZip(getCacheDir());}catch(Exception e){failure=e;}
             final Exception error=failure;
             postUi(()->{
-                if(error!=null)showStandardExportError(friendlyFailure(error,"Specialty ZIP save failed"));
-                else {projectReviewProgress.record(reviewToken,ProjectReviewProgress.CUT_ZIP);toast(getString(R.string.ui_verified_specialty_zip_written));productFlows.offerShareCutSheets(uri);
-                    productFlows.rememberVerifiedExport(uri,projectReviewProgress.revision()==reviewToken);}
+                exportDelivering=false;closeRetiredExports();
+                if(error!=null){showExportFailure(ExportFailureText.Stage.ZIP,error,"ZIP verification failed");return;}
+                if(!exportCurrent(ready)){ready.releaseZip();setExportState(ExportState.CANCELLED,"artwork changed during export · export again");return;}
+                pendingZipExport=ready;
+                setExportState(ExportState.READY,"choose where to save the ZIP");
+                Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");
+                i.putExtra(Intent.EXTRA_TITLE,ExportFileNames.cutZip(projectLabel,currentStyleName()));
+                try{startActivityForResult(i,EXPORT);}
+                catch(RuntimeException pickerFailure){
+                    pendingZipExport=null;ready.releaseZip();
+                    showExportFailure(ExportFailureText.Stage.SAVE,pickerFailure,"Android file picker unavailable");
+                }
             });
-        })){
-            ready.close();discardFailedStandardDocument(uri);
-            showStandardExportError("Cannot start the specialty ZIP save job");
+        }))exportDelivering=false;
+    }
+    private void publishPendingZip(Uri uri){
+        final PreparedExport ready=pendingZipExport;pendingZipExport=null;
+        final StagedCutZip zip=ready==null?null:ready.zip();
+        if(zip==null||!exportCurrent(ready)){
+            if(ready!=null)ready.releaseZip();
+            discardFailedStandardDocument(uri);
+            showStandardExportError(getString(R.string.export_changed_before_save));return;
         }
+        final long reviewToken=projectReviewProgress.revision();
+        final boolean qualified=ready.qualified();
+        exportDelivering=true;setExportState(ExportState.SAVING,"cut ZIP");
+        if(!scheduleDiskJob(()->{
+            Exception failure=null;
+            try{publishStagedCutZip(zip,uri);}
+            catch(Exception e){failure=e;discardFailedStandardDocument(uri);}
+            finally{ready.releaseZip();}
+            final Exception error=failure;
+            postUi(()->{
+                exportDelivering=false;closeRetiredExports();
+                if(error!=null){showExportFailure(ExportFailureText.Stage.SAVE,error,"Unable to write cut ZIP");return;}
+                projectReviewProgress.record(reviewToken,qualified?ProjectReviewProgress.CUT_ZIP:ProjectReviewProgress.DIAGNOSTIC_ZIP);
+                setExportState(ExportState.SAVED,qualified?"cut ZIP · "+MultiFilePublisher.count(ready.sheets(),"sheet"):"inspection ZIP · NOT CUT QUALIFIED");
+                toast(qualified?getString(R.string.export_zip_saved):getString(R.string.export_inspection_zip_saved));
+                if(qualified)productFlows.rememberVerifiedBundle(ready.bundle,projectReviewProgress.revision()==reviewToken);
+            });
+        })){exportDelivering=false;ready.releaseZip();discardFailedStandardDocument(uri);}
+    }
+
+    // ---- individual files (Save SVGs / DXFs; Send to Cricut saves first) ----
+    private Uri rememberedExportTree(){
+        String saved=getPreferences(MODE_PRIVATE).getString(PREF_EXPORT_TREE,null);
+        if(saved==null)return null;
+        Uri tree=Uri.parse(saved);
+        for(UriPermission p:getContentResolver().getPersistedUriPermissions())
+            if(p.getUri().equals(tree)&&p.isWritePermission())return tree;
+        // The grant was revoked or the folder was removed: fall back to Downloads.
+        getPreferences(MODE_PRIVATE).edit().remove(PREF_EXPORT_TREE).remove(PREF_EXPORT_TREE_LABEL).apply();
+        return null;
+    }
+    private String exportFolderLabel(){
+        Uri tree=rememberedExportTree();
+        if(tree!=null)return getPreferences(MODE_PRIVATE).getString(PREF_EXPORT_TREE_LABEL,"Chosen folder");
+        return AndroidExportDestinations.mediaStoreAvailable()?"Download/"+ExportFolders.APP_FOLDER:"Not chosen";
+    }
+    /** Null when a folder must be chosen first (Android 8–9 without a remembered folder). */
+    private MultiFilePublisher.Destination exportFileDestination(){
+        String project=ExportFolders.project(projectLabel);
+        String run=ExportFolders.run(currentStyleName(),System.currentTimeMillis());
+        Uri tree=rememberedExportTree();
+        if(tree!=null)return AndroidExportDestinations.tree(this,tree,
+            getPreferences(MODE_PRIVATE).getString(PREF_EXPORT_TREE_LABEL,"Chosen folder"),project,run);
+        if(AndroidExportDestinations.mediaStoreAvailable())return AndroidExportDestinations.downloads(this,project,run);
+        return null;
+    }
+    /** Android 11+ cannot grant the Downloads root; the picker offers any folder the user may choose. */
+    private void chooseExportFolder(int continueWith){
+        pendingFolderDestination=continueWith;
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try{startActivityForResult(i,EXPORT_FOLDER);}
+        catch(RuntimeException none){pendingFolderDestination=-1;toast(getString(R.string.export_folder_picker_unavailable));}
+    }
+    private void adoptExportFolder(Uri tree,int flags){
+        final int next=pendingFolderDestination;pendingFolderDestination=-1;
+        try{getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}
+        catch(SecurityException refused){toast(getString(R.string.export_folder_not_writable));return;}
+        String label;
+        try{String id=android.provider.DocumentsContract.getTreeDocumentId(tree);
+            label=id.substring(id.indexOf(':')+1);if(label.isEmpty())label=id;}
+        catch(RuntimeException unknown){label="Chosen folder";}
+        // Release a previously remembered folder; only one export folder is kept.
+        String old=getPreferences(MODE_PRIVATE).getString(PREF_EXPORT_TREE,null);
+        if(old!=null&&!old.equals(tree.toString()))try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(RuntimeException ignored){}
+        getPreferences(MODE_PRIVATE).edit().putString(PREF_EXPORT_TREE,tree.toString()).putString(PREF_EXPORT_TREE_LABEL,label).apply();
+        invalidateToolPanels();if(tool==7)setToolInternal(7);
+        if(next>=0&&exportCurrent(exportReady))deliverExport(exportReady,next);
+    }
+    private void useDownloadsFolder(){
+        String old=getPreferences(MODE_PRIVATE).getString(PREF_EXPORT_TREE,null);
+        if(old!=null)try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(RuntimeException ignored){}
+        getPreferences(MODE_PRIVATE).edit().remove(PREF_EXPORT_TREE).remove(PREF_EXPORT_TREE_LABEL).apply();
+        invalidateToolPanels();if(tool==7)setToolInternal(7);
+    }
+    private void chooseSaveLocation(){
+        if(!AndroidExportDestinations.mediaStoreAvailable()){chooseExportFolder(-1);return;}
+        new AlertDialog.Builder(this).setTitle(R.string.export_location_title)
+            .setItems(new String[]{getString(R.string.export_location_downloads),getString(R.string.export_location_choose)},(d,which)->{
+                if(which==0)useDownloadsFolder();else chooseExportFolder(-1);
+            }).show();
+    }
+    private void saveExportFiles(PreparedExport ready,List<ExportManifest.Entry> files,CricutHandoff.Plan cricut){
+        final MultiFilePublisher.Destination destination=exportFileDestination();
+        if(destination==null){chooseExportFolder(exportDestination);return;}
+        final String kind=exportKind(ready);
+        final long reviewToken=projectReviewProgress.revision();
+        exportDelivering=true;exportCancelRequested=false;
+        setExportState(ExportState.SAVING,MultiFilePublisher.count(files.size(),kind));
+        if(!scheduleDiskJob(()->{
+            MultiFilePublisher.Outcome outcome=MultiFilePublisher.publish(ready.bundle,files,destination,()->exportCancelRequested);
+            postUi(()->onExportFilesSaved(ready,outcome,kind,cricut,reviewToken));
+        })){exportDelivering=false;setExportState(ExportState.FAILED,"storage queue busy");}
+    }
+    private void onExportFilesSaved(PreparedExport ready,MultiFilePublisher.Outcome outcome,String kind,
+                                    CricutHandoff.Plan cricut,long reviewToken){
+        exportDelivering=false;closeRetiredExports();
+        String message=outcome.message(kind);
+        if(!outcome.complete()){
+            if(outcome.cancelled&&outcome.saved.isEmpty()){setExportState(ExportState.CANCELLED,"");toast(message);return;}
+            lastExportDiagnostics=ExportFailureText.diagnostics(ExportFailureText.Stage.SAVE,outcome.error,exportStyleId(),
+                currentStyleName(),outputDeviceId,selectedCricutMat(),
+                "destination: "+(rememberedExportTree()!=null?"chosen folder":"MediaStore Downloads")+
+                "\nsaved: "+outcome.saved.size()+"/"+outcome.requested.size()+"\nfailed_file: "+outcome.failedFile);
+            android.util.Log.e("VinylExport","Direct save incomplete: "+message,outcome.error);
+            setExportState(outcome.partial()?ExportState.NEEDS_ATTENTION:ExportState.FAILED,message);
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+                .setTitle(outcome.partial()?R.string.export_partial_title:R.string.export_files_failed_title)
+                .setMessage(message).setPositiveButton(R.string.action_ok,null)
+                .setNeutralButton(R.string.export_copy_details,(d,w)->copyExportDiagnostics());
+            if(rememberedExportTree()!=null)dialog.setNegativeButton(R.string.export_location_downloads,(d,w)->useDownloadsFolder());
+            showExportDialog(dialog,(outcome.partial()?"PARTIAL ":"FAILED ")+message);
+            return;
+        }
+        lastExportSavedForTest=new ArrayList<>(outcome.saved);
+        projectReviewProgress.record(reviewToken,ProjectReviewProgress.CUT_ZIP);
+        productFlows.rememberVerifiedBundle(ready.bundle,projectReviewProgress.revision()==reviewToken);
+        if(cricut!=null){finishCricutHandoff(ready,outcome,cricut);return;}
+        setExportState(ExportState.SAVED,MultiFilePublisher.count(outcome.saved.size(),kind)+" · "+outcome.destination);
+        AlertDialog.Builder done=new AlertDialog.Builder(this).setTitle(R.string.export_files_saved_title)
+            .setMessage(message+(ready.bundle.hasPenToolpaths()?"\n\n"+getString(R.string.export_pen_note):"")+exportAdvisories(ready))
+            .setPositiveButton(R.string.action_done,null);
+        if(rememberedExportTree()==null&&AndroidExportDestinations.mediaStoreAvailable())
+            done.setNeutralButton(R.string.export_open_downloads,(d,w)->openDownloads());
+        if(outputDeviceId==OutputDeviceProfile.CRICUT&&cutterAppInstalled(CricutHandoff.DESIGN_SPACE_PACKAGE))
+            done.setNegativeButton(R.string.export_open_design_space,(d,w)->launchCutterApp(CricutHandoff.DESIGN_SPACE_PACKAGE));
+        showExportDialog(done,"SAVED "+outcome.saved.size()+" "+kind+" "+outcome.destination);
+    }
+    /** Material advisories carried by the verified export: hardest sheet to weed and the mat note. */
+    private String exportAdvisories(PreparedExport ready){
+        StringBuilder s=new StringBuilder();
+        try{
+            String weed=WeedDifficulty.hardest(ready.bundle.text("cut-complexity.csv"));
+            if(weed!=null)s.append("\n\n").append(getString(R.string.export_weed_hardest,weed));
+            String mat=ready.bundle.text(CricutMatPreflight.NOTE_FILE);
+            if(mat!=null&&!mat.trim().isEmpty())s.append("\n\n").append(mat.trim());
+        }catch(IOException|RuntimeException advisoryOnly){/* advisories never block the result */}
+        return s.toString();
+    }
+    private void openDownloads(){
+        try{startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+        catch(RuntimeException none){toast(getString(R.string.export_downloads_unavailable));}
+    }
+    private boolean cutterAppInstalled(String pkg){
+        try{getPackageManager().getPackageInfo(pkg,0);return true;}
+        catch(android.content.pm.PackageManager.NameNotFoundException absent){return false;}
+    }
+    private void launchCutterApp(String pkg){
+        Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
+        if(launch==null){toast(getString(R.string.export_cutter_not_installed));return;}
+        try{startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+        catch(RuntimeException failure){showExportFailure(ExportFailureText.Stage.HANDOFF,failure,"Design Space could not be opened");}
+    }
+
+    // ---- Send to Cricut: the shortest supported route ----
+    private void sendExportToCricut(PreparedExport ready){
+        final CricutHandoff.Plan plan;
+        try{plan=CricutHandoff.plan(ready.bundle,ready.bundle.text(CombinedLayerSvg.SKIPPED_NOTE));}
+        catch(IOException|IllegalStateException refused){
+            setExportState(ExportState.NEEDS_ATTENTION,refused.getMessage());
+            showExportDialog(new AlertDialog.Builder(this).setTitle(R.string.export_cricut_title).setMessage(refused.getMessage())
+                .setPositiveButton(R.string.action_ok,null),"CRICUT_REFUSED "+refused.getMessage());
+            return;
+        }
+        // Always save first: the files stay available in Downloads whatever Design Space does.
+        saveExportFiles(ready,plan.files,plan);
+    }
+    /** An explicit SEND to Design Space, only if the installed app declares a matching share target. */
+    private Intent designSpaceShareIntent(int files){
+        Intent probe=new Intent(files==1?Intent.ACTION_SEND:Intent.ACTION_SEND_MULTIPLE).setType("image/svg+xml")
+            .setPackage(CricutHandoff.DESIGN_SPACE_PACKAGE);
+        List<android.content.pm.ResolveInfo> targets;
+        try{targets=getPackageManager().queryIntentActivities(probe,0);}catch(RuntimeException unknown){return null;}
+        return targets==null||targets.isEmpty()?null:probe;
+    }
+    private void finishCricutHandoff(PreparedExport ready,MultiFilePublisher.Outcome outcome,CricutHandoff.Plan plan){
+        final String steps=CricutHandoff.instructions(plan,outcome.destination,settings.registration)+exportAdvisories(ready);
+        final boolean installed=cutterAppInstalled(CricutHandoff.DESIGN_SPACE_PACKAGE);
+        final Intent direct=installed?designSpaceShareIntent(plan.files.size()):null;
+        setExportState(ExportState.SAVED,MultiFilePublisher.count(outcome.saved.size(),"SVG")+" saved for Design Space");
+        if(direct!=null){
+            final Context app=getApplicationContext();
+            exportDelivering=true;
+            if(scheduleDiskJob(()->{
+                ArrayList<Uri> uris=new ArrayList<>();Exception failure=null;
+                try{for(File f:SharedExportFiles.shareBundleFiles(ready.bundle,plan.files,SharedExportProvider.root(app)))
+                    uris.add(SharedExportProvider.uriFor(app,f));}
+                catch(Exception e){failure=e;}
+                final Exception error=failure;
+                postUi(()->{
+                    exportDelivering=false;closeRetiredExports();
+                    if(error!=null){showCricutSteps(steps,installed,getString(R.string.export_cricut_direct_failed));return;}
+                    if(uris.size()==1)direct.putExtra(Intent.EXTRA_STREAM,uris.get(0));
+                    else direct.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);
+                    ClipData clip=ClipData.newRawUri("VinylStudio SVG",uris.get(0));
+                    for(int i=1;i<uris.size();i++)clip.addItem(new ClipData.Item(uris.get(i)));
+                    direct.setClipData(clip);direct.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try{startActivity(direct);
+                        // Android only reports that the app opened, never that it imported the file.
+                        setExportState(ExportState.SAVED,getString(R.string.export_cricut_sent_state));
+                        lastExportResultForTest="CRICUT_SENT "+uris.size();
+                        toast(getString(R.string.export_cricut_sent,outcome.destination));
+                    }catch(RuntimeException refused){showCricutSteps(steps,installed,getString(R.string.export_cricut_direct_failed));}
+                });
+            }))return;
+            exportDelivering=false;
+        }
+        showCricutSteps(steps,installed,null);
+    }
+    private void showCricutSteps(String steps,boolean installed,String prefix){
+        String message=(prefix==null?"":prefix+"\n\n")+(installed?"":getString(R.string.export_cricut_not_installed)+"\n\n")+steps;
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(R.string.export_cricut_title).setMessage(message);
+        if(installed)dialog.setPositiveButton(R.string.export_open_design_space,(d,w)->launchCutterApp(CricutHandoff.DESIGN_SPACE_PACKAGE))
+            .setNegativeButton(R.string.action_done,null);
+        else dialog.setPositiveButton(R.string.action_done,null);
+        if(rememberedExportTree()==null&&AndroidExportDestinations.mediaStoreAvailable())
+            dialog.setNeutralButton(R.string.export_open_downloads,(d,w)->openDownloads());
+        showExportDialog(dialog,"CRICUT_STEPS installed="+installed+(prefix==null?"":" direct_failed")+" | "+steps.replace('\n',' '));
+    }
+
+    // ---- Share cutting files (any compatible cutter app) ----
+    private void shareExportFiles(PreparedExport ready){
+        final List<ExportManifest.Entry> files=ready.bundle.physicalSheets();
+        final Context app=getApplicationContext();
+        final boolean dxf=ready.bundle.dxf();
+        exportDelivering=true;setExportState(ExportState.SAVING,"preparing share");
+        if(!scheduleDiskJob(()->{
+            ArrayList<Uri> uris=new ArrayList<>();Exception failure=null;
+            try{for(File f:SharedExportFiles.shareBundleFiles(ready.bundle,files,SharedExportProvider.root(app)))uris.add(SharedExportProvider.uriFor(app,f));}
+            catch(Exception e){failure=e;}
+            final Exception error=failure;
+            postUi(()->{
+                exportDelivering=false;closeRetiredExports();
+                if(error!=null){showExportFailure(ExportFailureText.Stage.HANDOFF,error,"Cutting files could not be prepared for sharing");return;}
+                Intent send=new Intent(uris.size()==1?Intent.ACTION_SEND:Intent.ACTION_SEND_MULTIPLE);
+                send.setType(dxf?"image/vnd.dxf":"image/svg+xml");
+                if(uris.size()==1)send.putExtra(Intent.EXTRA_STREAM,uris.get(0));
+                else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);
+                ClipData clip=ClipData.newRawUri("Cut sheets",uris.get(0));
+                for(int i=1;i<uris.size();i++)clip.addItem(new ClipData.Item(uris.get(i)));
+                send.setClipData(clip);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser=Intent.createChooser(send,getString(R.string.share_cut_sheets_chooser));
+                // VinylStudio itself accepts shared images; never offer it as the cutter.
+                chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,new ComponentName[]{new ComponentName(this,StudioActivity.class)});
+                try{startActivity(chooser);setExportState(ExportState.READY,getString(R.string.export_share_opened));}
+                catch(RuntimeException none){showExportFailure(ExportFailureText.Stage.HANDOFF,none,"No app can receive these cutting files");}
+            });
+        }))exportDelivering=false;
+    }
+
+    // ---- failures ----
+    private int exportStyleId(){return newStyleActive()?newStyleId:alternateActive()?-2:-1;}
+    private void showExportFailure(ExportFailureText.Stage stage,Throwable error,String fallback){
+        android.util.Log.e("VinylExport","Export failed at "+stage,error);
+        lastExportDiagnostics=ExportFailureText.diagnostics(stage,error,exportStyleId(),currentStyleName(),outputDeviceId,selectedCricutMat(),
+            exportReady==null?null:"bundle_sheets: "+exportReady.sheets()+"\nbundle_bytes: "+exportReady.bundle.totalBytes());
+        String headline=ExportFailureText.headline(stage,error);
+        String detail=friendlyFailure(error,fallback);
+        setExportState(ExportState.FAILED,headline);
+        showStandardExportError(headline+(detail==null||detail.equals(headline)?"":"\n\n"+detail));
+    }
+    // ---- Build 572 instrumentation hooks (device export qualification) ----
+    private boolean suppressExportDialogsForTest;
+    private String lastExportResultForTest="";
+    private List<String> lastExportSavedForTest=Collections.emptyList();
+    /** Result dialogs go through here so device qualification can record instead of blocking. */
+    private void showExportDialog(AlertDialog.Builder dialog,String result){
+        lastExportResultForTest=result;
+        if(suppressExportDialogsForTest)return;
+        dialog.show();
+    }
+    /** As the Export page buttons, with the warning reviews accepted ("Export with warning"). */
+    void exportToForTest(int destination){
+        suppressExportDialogsForTest=true;lastExportResultForTest="";lastExportSavedForTest=Collections.emptyList();
+        if(exportBusy()){lastExportResultForTest="BUSY";return;}
+        exportDestination=destination;exportCancelRequested=false;lastExportDiagnostics=null;
+        if(exportCurrent(exportReady)){deliverExport(exportReady,destination);return;}
+        discardPreparedExport();exportProducingKey=exportSnapshotKey();
+        if(alternateActive()){
+            if(!specialtyFinalReady()){lastExportResultForTest="NOT_READY";return;}
+            alternateExportToken=alternateReadyGeneration;alternateExportWidthMm=settings.widthMm;
+            if(newStyleActive())exportNewStyle(null,true,alternateGeneration,newStyleResult);
+            else if(silhouetteOnly()&&currentUnderlay()!=null)exportSilhouetteOnly(null,currentUnderlay(),true);
+            else exportAlternate(null,true,alternateReadyGeneration);
+        }else beginPreparedStandardCutZip();
+        if(!exportBusy()&&lastExportResultForTest.isEmpty())lastExportResultForTest="NOT_STARTED "+exportStateText();
+    }
+    boolean exportBusyForTest(){return exportBusy();}
+    String exportResultForTest(){return lastExportResultForTest;}
+    List<String> exportSavedForTest(){return new ArrayList<>(lastExportSavedForTest);}
+    String exportStateForTest(){return exportState.name()+"|"+exportStateDetail;}
+    void discardExportForTest(){discardPreparedExport();}
+    private void copyExportDiagnostics(){
+        if(lastExportDiagnostics==null)return;
+        ClipboardManager clip=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        if(clip!=null){clip.setPrimaryClip(ClipData.newPlainText("VinylStudio export diagnostics",lastExportDiagnostics));
+            toast(getString(R.string.export_details_copied));}
     }
     private void requestAlternateExport(){
         if(!alternateActive()||photo==null){toast(getString(R.string.ui_choose_a_specialty_style_and_import));return;}
@@ -5944,7 +6361,7 @@ public class StudioActivity extends Activity {
                 }
             }catch(RuntimeException error){toast("Registration check: "+friendlyFailure(error,"Registration marks need adjustment"));return;}
         }
-        if(preparingSpecialtyCutZip||preparedSpecialtyCutZip!=null){
+        if(preparingSpecialtyCutZip||exportDelivering){
             toast(getString(R.string.ui_finish_or_cancel_the_current_specialty));return;
         }
         alternateExportToken=alternateReadyGeneration;
@@ -5955,8 +6372,14 @@ public class StudioActivity extends Activity {
         else if(silhouetteOnly()&&currentUnderlay()!=null)exportSilhouetteOnly(null,currentUnderlay());
         else exportAlternate(null);
     }
-    private static void putZip(ZipOutputStream out,String filename,String text) throws IOException{
-        out.putNextEntry(new ZipEntry(filename));out.write(text.getBytes(StandardCharsets.UTF_8));out.closeEntry();
+    /** Auxiliary export text (reports, README); never a cutting role (build 572). */
+    private static void putZip(ExportEntrySink out,String filename,String text) throws IOException{
+        out.putText(filename,ExportFileRole.auxiliary(filename),text);
+    }
+    /** Explicit role, required for any SVG that is not a physical cut sheet. */
+    private static void putZip(ExportEntrySink out,String filename,ExportFileRole role,String text) throws IOException{
+        if(role.cutting())throw new IOException("Cutting files are written only through CutSheetZipWriter");
+        out.putText(filename,role,text);
     }
     private static String safeName(String raw){
         String cleaned=(raw==null?"layer":raw).replaceAll("[^A-Za-z0-9_-]","-").toLowerCase(Locale.US);
@@ -5973,13 +6396,9 @@ public class StudioActivity extends Activity {
         if(index>=0&&index<settings.layers.size())return settings.layers.get(index).name;
         return "Tone Layer "+(index+1);
     }
-    private static void putJpeg(ZipOutputStream zip,String name,Bitmap bitmap) throws IOException{
+    private static void putJpeg(ExportEntrySink zip,String name,Bitmap bitmap) throws IOException{
         if(bitmap==null)return;
-        zip.putNextEntry(new ZipEntry(name));bitmap.compress(Bitmap.CompressFormat.JPEG,92,zip);zip.closeEntry();
-    }
-    private static void putPng(ZipOutputStream zip,String name,Bitmap bitmap) throws IOException{
-        if(bitmap==null)return;
-        zip.putNextEntry(new ZipEntry(name));bitmap.compress(Bitmap.CompressFormat.PNG,100,zip);zip.closeEntry();
+        try(OutputStream out=zip.open(name,ExportFileRole.auxiliary(name))){bitmap.compress(Bitmap.CompressFormat.JPEG,92,out);}
     }
     private static AutoSilhouetteUnderlay.Output makeNewStyleUnderlay(VinylEngine.Settings settings,
             int[] px,int w,int h,int color){
@@ -6195,8 +6614,9 @@ public class StudioActivity extends Activity {
         if(matPreflightRefused())return;
         if(readyCut==null)cancelNewStyleCutPreparation(); // this export prepares and publishes it
         preparingSpecialtyCutZip=true;
+        final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleCutPreparationJob(()->{
-            StagedCutZip stage=null;
+            VerifiedExportBundle.Builder stage=null;
             try{
                 // Physical cut preparation runs here, off the render loop, on
                 // a copy: only sheets the export inspector would flag change.
@@ -6238,81 +6658,28 @@ public class StudioActivity extends Activity {
                     });
                     return;
                 }
-                stage=new StagedCutZip(getCacheDir());
-                try(OutputStream stream=stage.openStream()){
-                    if(stream==null)throw new IOException("Cannot open export destination");
+                stage=VerifiedExportBundle.builder(getCacheDir());
+                {
                     if(token!=alternateGeneration)throw new java.util.concurrent.CancellationException("Superseded export");
-                    try(ZipOutputStream zip=new ZipOutputStream(stream)){
-                    final CutSheetZipWriter cuts=new CutSheetZipWriter(zip,targetForThisExport,minCut,minGap,acknowledgedCutSafety).selectMat(matForThisExport);
-                    // A reviewed SOURCE preflight warning remains unqualified even
-                    // when the final-sheet geometry has no additional findings.
-                    cuts.noteSourceFindings(cutReview.requiresConfirmation());
-                    StringBuilder manifest=new StringBuilder("order,file,color_hex,closed_cuts,pen_paths,registration_marks\n");
-                    int exported=0;
-                    final AutoSilhouetteUnderlay.Output base=capturedBase;
-                    if(base!=null){String svg=base.svg();CutSvgCompatibility.verify(svg,targetForThisExport);
-                        cuts.put(autoBaseFilename(base),svg);
-                        manifest.append("1,").append(autoBaseFilename(base)).append(',').append(colorHex(base.color))
-                            .append(',').append(base.cutContours()).append(",0,").append(marks?4:0).append('\n');
-                        exported++;
-                    }
-                    for(int i=0;i<cut.layers.size();i++){
-                        if(token!=alternateGeneration||Thread.currentThread().isInterrupted())throw new CancellationException();
-                        StyleKit.Layer layer=cut.layers.get(i);
-                        if(layer.loops.isEmpty()&&layer.lines.isEmpty())continue;
-                        if(targetForThisExport==OutputDeviceProfile.CRICUT && layer.loops.size()+layer.lines.size()+(marks?4:0)>5000)
-                            throw new IOException("Too many paths in layer "+(i+1)+"; reduce Detail");
-                        int physicalSlot=NewStyleColorSlots.slot(style,layer.name,i);
-                        String filename=String.format(Locale.US,"L%02d-%s-%06x.svg",physicalSlot+(base==null?1:2),safeName(layer.name),layer.color&0xffffff);
-                        String svg=NewStyleExport.layerSvg(cut,i,marks,markStyle,markSize,clearance,manualMarks,minCut,circleCrop);
-                        CutSvgCompatibility.verify(svg,targetForThisExport);
-                        if(layer.lines.isEmpty())SpecialtyCutSafety.validateVinylRibbonSvg(svg,targetForThisExport);
-                        cuts.put(filename,svg);
-                        manifest.append(physicalSlot+(base==null?1:2)).append(',').append(filename).append(',').append(colorHex(layer.color)).append(',')
-                            .append(layer.loops.size()).append(',').append(layer.lines.size()).append(',').append(marks?4:0).append('\n');
-                        exported++;
-                    }
-                    if(exported==0)throw new IOException("Style contains no exportable geometry");
-                    if(VinylStyleSuite.isMaze(style)){
-                        putZip(zip,"maze-reference/puzzle.svg",PortraitMazeSuiteAdapter.puzzleSvg(cut,false,mazeMountingColor));
-                        putZip(zip,"maze-reference/solution.svg",PortraitMazeSuiteAdapter.puzzleSvg(cut,true,mazeMountingColor));
-                        putZip(zip,"maze-reference/verification.txt",cut.maze.report()+"\nPresentation SVGs are NOT cutter sheets.\n");
-                    }
-                    putZip(zip,"layer-manifest.csv",cuts.manifest(manifest.toString()));
-                    if(includeSource)putJpeg(zip,"source-photo.jpg",originalPhoto==null?photo:originalPhoto);
-                    StringBuilder review=new StringBuilder("physical_layer,x_mm,y_mm,warning\n");
-                    for(StyleCutGeometryPreflight.Warning warning:geometryWarnings){
-                        int slot=NewStyleColorSlots.slot(style,cut.layers.get(warning.layer).name,warning.layer);
-                        // Match layer-manifest physical numbering when the base
-                        // silhouette occupies the first vinyl sheet.
-                        review.append(slot+(base==null?1:2)).append(',').append(warning.xMm).append(',')
-                            .append(warning.yMm).append(',').append(warning.reason).append('\n');
-                    }
-                    if(geometryWarnings.size()>=500)
-                        review.append("0,0,0,Warning report limit reached; remaining cut safety is not verified\n");
-                    if(baseUnverified)
-                        review.append("1,0,0,Solid Snip base contour requires independent physical review\n");
-                    putZip(zip,"cut-safety-review.csv",review.toString());
-                    // M4: what cut prep removed, per sheet (net), so nothing is silently dropped.
-                    if(cutStage!=null)putZip(zip,"cut-prep-changes.csv",cutStage.repair.csv(cut));
-                    String repairNote=cutStage==null?"":cutStage.repairSentence();
-                    putZip(zip,"README.txt",VinylStyleSuite.NAMES[style]+"\n"+cut.summary+"\n"+
-                        (repairNote.isEmpty()?"":repairNote+" See cut-prep-changes.csv.\n")+
-                        "Each file is a separate physical layer. Filled outlines are blade cuts; open lines are for pen/engrave only. "+
-                        "Keep all files at the stated SVG physical scale and Attach their registration marks in Design Space. "+
-                        "For Stained Glass, apply lead underlay first, then numbered glass color layers. "+
-                        "Apply every style's sheets in file-number order, L01 at the bottom; Torn-Paper Collage and Marquetry "+
-                        "pieces deliberately extend under the next sheets, so order matters. "+
-                        "Inspect narrow tips and test-cut before applying.\n");
-                    cuts.finish();writeOutputHandoff(zip,targetForThisExport);
-                    zip.finish();
+                    {final ExportEntrySink zip=stage;
+                    // Build 572: the same assembly host tests run (SuiteExportWriter).
+                    SuiteExportWriter.Params params=new SuiteExportWriter.Params();
+                    params.style=style;params.device=targetForThisExport;params.mat=matForThisExport;
+                    params.minCut=minCut;params.minGap=minGap;params.acknowledged=acknowledgedCutSafety;
+                    params.sourceFindings=cutReview.requiresConfirmation();
+                    params.marks=marks;params.markStyle=markStyle;params.markSize=markSize;params.clearance=clearance;
+                    params.manualMarks=manualMarks;params.circleCrop=circleCrop;params.mazeMountingColor=mazeMountingColor;
+                    params.cut=cut;params.cutStage=cutStage;params.base=capturedBase;params.geometryWarnings=geometryWarnings;
+                    final Bitmap sourceBitmap=originalPhoto==null?photo:originalPhoto;
+                    if(includeSource&&sourceBitmap!=null)params.sourcePhoto=out->sourceBitmap.compress(Bitmap.CompressFormat.JPEG,92,out);
+                    params.cancelled=()->token!=alternateGeneration||exportCancelRequested;
+                    SuiteExportWriter.write(zip,params);
                     }
                     if(token!=alternateGeneration)throw new java.util.concurrent.CancellationException("Superseded export");
-                    // Main-thread offerPreparedSpecialtyZip validates result/base/device again.
+                    // Main-thread offerPreparedSpecialtyBundle validates result/base/device again.
                 }
-                stage.verify();
-                final StagedCutZip verified=stage;stage=null;
-                postUi(()->offerPreparedSpecialtyZip(verified,token,targetForThisExport,capturedBase,currentStyleName()));
+                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());stage=null;
+                postUi(()->offerPreparedSpecialtyBundle(verified,token,targetForThisExport,capturedBase));
             }catch(FinalCutReviewRequired unverified){
                 if(stage!=null)stage.close();
                 postUi(()->{
@@ -6327,16 +6694,16 @@ public class StudioActivity extends Activity {
                 });
             }catch(java.util.concurrent.CancellationException superseded){
                 if(stage!=null)stage.close();
-                postUi(()->{preparingSpecialtyCutZip=false;});
+                postUi(()->{preparingSpecialtyCutZip=false;exportPreparationStopped();});
             }catch(OutOfMemoryError oom){
                 if(stage!=null)stage.close();
-                postUi(()->{preparingSpecialtyCutZip=false;showStandardExportError("Insufficient memory preparing style ZIP");});
+                postUi(()->{preparingSpecialtyCutZip=false;showExportFailure(ExportFailureText.Stage.PREPARE,oom,"Insufficient memory preparing the cutting files");});
             }catch(Exception error){
                 if(stage!=null)stage.close();
                 android.util.Log.e("VinylNewStyles","Export failed",error);
                 postUi(()->{preparingSpecialtyCutZip=false;
                     if(token==alternateGeneration&&!isFinishing()&&!isDestroyed())
-                        showStandardExportError(friendlyFailure(error,"Unable to prepare cut sheets"));});
+                        showExportFailure(ExportFailureText.Stage.PREPARE,error,"Unable to prepare cut sheets");});
             }
         }))preparingSpecialtyCutZip=false;
     }
@@ -6492,14 +6859,14 @@ public class StudioActivity extends Activity {
         }
         if(matPreflightRefused())return;
         preparingSpecialtyCutZip=true;
+        final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleCutPreparationJob(()->{
-            StagedCutZip stage=null;
+            VerifiedExportBundle.Builder stage=null;
             try{
-                stage=new StagedCutZip(getCacheDir());
-                try(OutputStream stream=stage.openStream()){
-                if(stream==null)throw new IOException("Cannot open export destination");
+                stage=VerifiedExportBundle.builder(getCacheDir());
+                {
                 if(renderToken!=alternateGeneration)throw new IOException("Artwork changed; regenerate export");
-                try(ZipOutputStream zip=new ZipOutputStream(stream)){
+                {final ExportEntrySink zip=stage;
                     final CutSheetZipWriter cuts=new CutSheetZipWriter(zip,targetForThisExport,minimumCutMm,
                         StyleCutGeometryPreflight.exportGapMm(minimumGapMm,minimumCutMm),reviewed).selectMat(matForThisExport);
                     final AutoSilhouetteUnderlay.Output base=capturedBase;
@@ -6621,7 +6988,8 @@ public class StudioActivity extends Activity {
                         SpecialtyCutSafety.validateLayerSvg(combined,targetForThisExport);
                         cuts.put("maze-walls.svg",walls);
                         cuts.put("maze-solution.svg",solution);
-                        cuts.put("maze-combined-preview.svg",combined);
+                        // Build 572: a preview is never a cut sheet (it was put as one before).
+                        putZip(zip,"maze-combined-preview.svg",ExportFileRole.PRESENTATION,combined);
                         putZip(zip,"README.txt",maze.summary()+"\nOne solvable route. Maze wall SVG has multiple open contours; only the solution SVG is a single open stroke. Pen/engraving only, not closed cuttable vinyl. Included JPEG shows the full preview.\n");
                     }else if(style==ContinuousLineModes.LineStyle.SPIRAL){
                         if(exportedSpiral==null||exportedSpiral.draft)throw new IOException("Final spiral cut geometry unavailable");
@@ -6680,14 +7048,12 @@ public class StudioActivity extends Activity {
                         putZip(zip,"README.txt",layers.status()+"\nCut and apply the base first; add overlays in file-number order. Cut support regions may overlap across DIFFERENT vinyl colors, but there are no intentionally overlapping contours within a single color. All registration marks share physical coordinates. Preview represents the actual stacked masks. Inspect thin features and test cut before production.\n");
                     } else throw new IOException("Artwork has not generated");
                     cuts.finish();writeOutputHandoff(zip,targetForThisExport);
-                    zip.finish();
                 }
                 if(renderToken!=alternateGeneration)throw new java.util.concurrent.CancellationException("Superseded export");
                 // Final underlay/readiness check runs on the UI thread when the stage is offered.
-                } // Flush and close the staged output stream before CRC verification.
-                stage.verify();
-                final StagedCutZip verified=stage;stage=null;
-                postUi(()->offerPreparedSpecialtyZip(verified,renderToken,targetForThisExport,capturedBase,currentStyleName()));
+                }
+                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());stage=null;
+                postUi(()->offerPreparedSpecialtyBundle(verified,renderToken,targetForThisExport,capturedBase));
             }catch(FinalCutReviewRequired unverified){
                 if(stage!=null)stage.close();
                 postUi(()->{
@@ -6702,15 +7068,15 @@ public class StudioActivity extends Activity {
                 });
             }catch(java.util.concurrent.CancellationException superseded){
                 if(stage!=null)stage.close();
-                postUi(()->{preparingSpecialtyCutZip=false;});
+                postUi(()->{preparingSpecialtyCutZip=false;exportPreparationStopped();});
             }catch(OutOfMemoryError oom){
                 if(stage!=null)stage.close();
-                postUi(()->{preparingSpecialtyCutZip=false;showStandardExportError("Insufficient memory preparing specialty ZIP");});
+                postUi(()->{preparingSpecialtyCutZip=false;showExportFailure(ExportFailureText.Stage.PREPARE,oom,"Insufficient memory preparing the cutting files");});
             }catch(Exception e){
                 if(stage!=null)stage.close();
                 postUi(()->{preparingSpecialtyCutZip=false;
                     if(renderToken==alternateGeneration&&!isFinishing()&&!isDestroyed())
-                        showStandardExportError(friendlyFailure(e,"Unable to prepare this style"));});
+                        showExportFailure(ExportFailureText.Stage.PREPARE,e,"Unable to prepare this style");});
             }
         }))preparingSpecialtyCutZip=false;
     }
@@ -9954,16 +10320,21 @@ public class StudioActivity extends Activity {
         }
         if(result!=RESULT_OK||data==null||data.getData()==null){
             if(req==EXPORT_LIBRARY_ITEM)pendingLibraryExport.clear();
-            if(req==EXPORT)discardPreparedStandardCutZip();
-            if(req==ALTERNATE_EXPORT)discardPreparedSpecialtyCutZip();
+            if(req==EXPORT||req==ALTERNATE_EXPORT){
+                // Picker cancelled: keep the verified bundle for another destination, drop the ZIP copy.
+                PreparedExport waiting=pendingZipExport;pendingZipExport=null;
+                if(waiting!=null)waiting.releaseZip();
+                setExportState(ExportState.CANCELLED,"");
+            }
+            if(req==EXPORT_FOLDER)pendingFolderDestination=-1;
             if(result==RESULT_OK&&(data==null||data.getData()==null))
                 toast(getString(R.string.ui_the_selected_file_was_not_returned));
             return;
         }
         Uri uri=data.getData();
         if(!DocumentAccess.isContentUri(uri)) {
-            if(req==EXPORT)discardPreparedStandardCutZip();
-            if(req==ALTERNATE_EXPORT)discardPreparedSpecialtyCutZip();
+            if(req==EXPORT||req==ALTERNATE_EXPORT){PreparedExport waiting=pendingZipExport;pendingZipExport=null;if(waiting!=null)waiting.releaseZip();}
+            if(req==EXPORT_FOLDER)pendingFolderDestination=-1;
             toast(getString(R.string.ui_select_a_document_using_the_android));return;
         }
         if(req==IMPORT){
@@ -9973,7 +10344,9 @@ public class StudioActivity extends Activity {
         else if(req==EXPORT_PNG||req==EXPORT_PDF)exportArtworkDocument(uri,req==EXPORT_PDF);
         else if(req==EXPORT_ASSEMBLY_GUIDE)exportAssemblyGuide(uri);
         else if(req==EXPORT_CALIBRATION_SVG||req==EXPORT_CALIBRATION_DXF)exportMaterialCalibration(uri,req==EXPORT_CALIBRATION_DXF);
-        else if(req==EXPORT)publishPreparedStandardCutZip(uri);else if(req==ALTERNATE_EXPORT)publishPreparedSpecialtyZip(uri);else if(req==SAVE_PROJECT){
+        else if(req==EXPORT||req==ALTERNATE_EXPORT)publishPendingZip(uri);
+        else if(req==EXPORT_FOLDER)adoptExportFolder(uri,data.getFlags());
+        else if(req==SAVE_PROJECT){
             DocumentAccess.releaseUnusedProjectGrants(getContentResolver(),getPreferences(MODE_PRIVATE).getString("recentProjectUris",""));
             boolean persistable=DocumentAccess.persist(getContentResolver(),uri,data.getFlags(),true);
             writeProject(uri,persistable);
@@ -10099,13 +10472,13 @@ public class StudioActivity extends Activity {
         preparingSpecialtyCutZip=true;
         final float minimumCutMm=settings.minimumMm,minimumGapMm=settings.bridgeMm;
         final int renderToken=alternateReadyGeneration;
+        final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleDiskJob(()->{
-            StagedCutZip stage=null;
+            VerifiedExportBundle.Builder stage=null;
             try{
-                stage=new StagedCutZip(getCacheDir());
-                try(OutputStream os=stage.openStream()){
-                if(os==null)throw new IOException("No output stream");
-                try(ZipOutputStream zip=new ZipOutputStream(os)){
+                stage=VerifiedExportBundle.builder(getCacheDir());
+                {
+                {final ExportEntrySink zip=stage;
                     final CutSheetZipWriter cuts=new CutSheetZipWriter(zip,targetForThisExport,minimumCutMm,
                         StyleCutGeometryPreflight.exportGapMm(minimumGapMm,minimumCutMm),acknowledged).selectMat(matForThisExport);
                     String svg=base.svg();CutSvgCompatibility.verify(svg,targetForThisExport);
@@ -10117,66 +10490,53 @@ public class StudioActivity extends Activity {
                         "Registration geometry is included only if enabled in the project.\n"+
                         "Your other detail layers are preserved in the project but not exported in this mode.\n");
                     cuts.finish();writeOutputHandoff(zip,targetForThisExport);
-                    zip.finish();
                 }
                 if(base!=currentUnderlay()||(alternateActive()?!specialtyFinalReady():!standardFinalReady()))
                     throw new IOException("Solid base changed before export publication");
-                } // Close the staged stream before checking ZIP CRCs.
-                stage.verify();
-                final StagedCutZip verified=stage;stage=null;
-                postUi(()->offerPreparedSpecialtyZip(verified,renderToken,targetForThisExport,base,currentStyleName()));
+                }
+                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());stage=null;
+                postUi(()->offerPreparedSpecialtyBundle(verified,renderToken,targetForThisExport,base));
             }catch(OutOfMemoryError oom){
                 if(stage!=null)stage.close();
-                postUi(()->{preparingSpecialtyCutZip=false;showStandardExportError("Insufficient memory preparing base ZIP");});
+                postUi(()->{preparingSpecialtyCutZip=false;showExportFailure(ExportFailureText.Stage.PREPARE,oom,"Insufficient memory preparing the base sheet");});
             }catch(Exception ex){
                 if(stage!=null)stage.close();
-                postUi(()->{preparingSpecialtyCutZip=false;showStandardExportError(friendlyFailure(ex,"Unable to prepare base sheet"));});
+                postUi(()->{preparingSpecialtyCutZip=false;showExportFailure(ExportFailureText.Stage.PREPARE,ex,"Unable to prepare base sheet");});
             }
         }))preparingSpecialtyCutZip=false;
     }
-    /** Standard SVG ZIP export is prepared and CRC-verified BEFORE asking Android
-     * to create a document. SAF creates the destination immediately when the
-     * picker returns; a later safety failure used to leave a 0-byte ZIP.
-     */
+    /** Standard export: the bundle is prepared and verified BEFORE any document exists. */
     private static final class PreparedStandardCutZip implements AutoCloseable {
-        final StagedCutZip stage;
+        final PreparedExport export;
         final VinylEngine.Result result;
         final AutoSilhouetteUnderlay.Output base;
         final int deviceId, sheets, critical, narrow, unverified;
         final boolean baseOnly,diagnostic;
-        /** Selected Cricut mat this ZIP was checked against (null for other cutters' legacy path). */
+        /** Selected Cricut mat this export was checked against (null for other cutters' legacy path). */
         final String mat;
-        PreparedStandardCutZip(StagedCutZip stage,VinylEngine.Result result,
+        PreparedStandardCutZip(PreparedExport export,VinylEngine.Result result,
                 AutoSilhouetteUnderlay.Output base,int deviceId,int sheets,
                 int critical,int narrow,int unverified,boolean baseOnly,String mat){
             this.baseOnly=baseOnly;this.mat=mat;
-            this.stage=stage;this.result=result;this.base=base;this.deviceId=deviceId;
+            this.export=export;this.result=result;this.base=base;this.deviceId=deviceId;
             this.sheets=sheets;this.critical=critical;this.narrow=narrow;this.unverified=unverified;
             diagnostic=critical+narrow+unverified>0;
         }
-        @Override public void close(){stage.close();}
+        @Override public void close(){export.close();}
     }
-    // Accessed on the UI thread; the background worker retains its own stage
-    // until a UI callback accepts ownership, so a failed preparation cannot
-    // publish a document or race a second export.
-    private PreparedStandardCutZip preparedStandardCutZip;
     private boolean preparingStandardCutZip;
-    private void discardPreparedStandardCutZip(){
-        PreparedStandardCutZip old=preparedStandardCutZip;
-        preparedStandardCutZip=null;
-        if(old!=null)old.close();
-    }
     private boolean stillCurrent(PreparedStandardCutZip prep){
         return prep!=null&&prep.result==latest&&prep.base==currentUnderlay()&&
             prep.deviceId==outputDeviceId&&prep.baseOnly==(silhouetteOnly()&&prep.base!=null)&&
             java.util.Objects.equals(prep.mat,selectedCricutMat())&&
-            standardFinalReady()&&!alternateActive();
+            standardFinalReady()&&!alternateActive()&&Arrays.deepEquals(exportProducingKey,exportSnapshotKey());
     }
     private void showStandardExportError(String message){
-        status.setText(R.string.status_export_failed_details);
-        new AlertDialog.Builder(this).setTitle(getString(R.string.ui_svg_zip_export_failed))
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(getString(R.string.ui_svg_zip_export_failed))
             .setMessage(message+"\n\nNo cut file was published. The artwork and all settings remain unchanged.")
-            .setPositiveButton("OK",null).show();
+            .setPositiveButton("OK",null);
+        if(lastExportDiagnostics!=null)dialog.setNeutralButton(R.string.export_copy_details,(d,w)->copyExportDiagnostics());
+        showExportDialog(dialog,"ERROR "+message.replace('\n',' '));
     }
     /** An ACTION_CREATE_DOCUMENT result is always a *new* document. Delete
      * only that result on failed publication; never touch an existing project.
@@ -10196,20 +10556,20 @@ public class StudioActivity extends Activity {
         if(preparingStandardCutZip){toast(getString(R.string.ui_cut_zip_preparation_is_already_running));return;}
         if(!standardFinalReady()||latest==null){toast(getString(R.string.ui_finish_rendering_before_export));return;}
         if(matPreflightRefused())return;
-        discardPreparedStandardCutZip();
         preparingStandardCutZip=true;
-        status.setText(R.string.status_checking_cut_sheets);
+        setExportState(ExportState.PREPARING,"");
         final VinylEngine.Result captured=latest;
         final AutoSilhouetteUnderlay.Output base=currentUnderlay();
         final int device=outputDeviceId;
         final String mat=selectedCricutMat();
         final boolean sourcePhoto=includeSourcePhotoInCutZip;
         final boolean baseOnly=silhouetteOnly()&&base!=null;
+        final boolean stageZip=exportDestination==DEST_ZIP;
         final String projectSettingsSnapshot=toJson(captured.settings).toString();
         final Bitmap exportPhoto=originalPhoto==null?photo:originalPhoto;
         if(!scheduleCutPreparationJob(()->{
             PreparedStandardCutZip completed=null;Exception failure=null;
-            try{completed=prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot);}
+            try{completed=prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot,stageZip);}
             catch(OutOfMemoryError oom){failure=new IOException("Insufficient memory preparing the export. Try disabling source photo inclusion.",oom);}
             catch(Exception ex){failure=ex;}
             final PreparedStandardCutZip ready=completed;
@@ -10217,26 +10577,27 @@ public class StudioActivity extends Activity {
             if(!postUi(()->{
                 preparingStandardCutZip=false;
                 if(problem!=null){
-                    android.util.Log.e("VinylCutExport","Standard cut ZIP preparation failed",problem);
-                    showStandardExportError(friendlyFailure(problem,"Unable to prepare cut ZIP"));
+                    showExportFailure(ExportFailureText.Stage.PREPARE,problem,"Unable to prepare cut sheets");
                     return;
                 }
                 if(!stillCurrent(ready)){
-                    ready.close();toast(getString(R.string.ui_artwork_changed_while_preparing_export_export));return;
+                    ready.close();setExportState(ExportState.CANCELLED,"artwork changed during export · export again");
+                    toast(getString(R.string.ui_artwork_changed_while_preparing_export_export));return;
                 }
-                preparedStandardCutZip=ready;
+                if(ready.diagnostic&&suppressExportDialogsForTest){adoptExport(ready.export);return;}
                 if(ready.diagnostic){
+                    setExportState(ExportState.NEEDS_ATTENTION,"inspection-only");
                     String reason="Cut inspection found "+ready.critical+" contacts/invalid contours, "+
                         ready.narrow+" narrow features and "+ready.unverified+" incomplete checks.\n\n"+
-                        "This ZIP is for INSPECTION ONLY; do not send it to a cutter. " +
-                        "The ZIP contains cut-sheet-safety.csv and NOT-CUT-QUALIFIED.txt.";
+                        "These files are for INSPECTION ONLY; do not send them to a cutter. " +
+                        "Only the cut ZIP can be saved; it contains cut-sheet-safety.csv and NOT-CUT-QUALIFIED.txt.";
                     new AlertDialog.Builder(this).setTitle(getString(R.string.ui_cut_geometry_needs_review))
                         .setMessage(reason)
-                        .setNegativeButton("Cancel",(d,w)->discardPreparedStandardCutZip())
-                        .setOnCancelListener(d->discardPreparedStandardCutZip())
-                        .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->openPreparedStandardCutPicker(ready))
+                        .setNegativeButton("Cancel",(d,w)->ready.close())
+                        .setOnCancelListener(d->ready.close())
+                        .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->{exportDestination=DEST_ZIP;adoptExport(ready.export);})
                         .show();
-                }else openPreparedStandardCutPicker(ready);
+                }else adoptExport(ready.export);
             })){
                 if(ready!=null)ready.close();
             }
@@ -10244,64 +10605,13 @@ public class StudioActivity extends Activity {
             preparingStandardCutZip=false;
         }
     }
-    private void openPreparedStandardCutPicker(PreparedStandardCutZip ready){
-        if(!stillCurrent(ready)||ready!=preparedStandardCutZip){
-            discardPreparedStandardCutZip();toast(getString(R.string.ui_artwork_changed_before_save_export_again));return;
-        }
-        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/zip");
-        i.putExtra(Intent.EXTRA_TITLE,ExportFileNames.cutZip(projectLabel,currentStyleName()));
-        try{startActivityForResult(i,EXPORT);}
-        catch(RuntimeException pickerFailure){
-            discardPreparedStandardCutZip();
-            showStandardExportError(friendlyFailure(pickerFailure,"Android document picker is unavailable"));
-        }
-    }
-    private void publishPreparedStandardCutZip(Uri uri){
-        final PreparedStandardCutZip ready=preparedStandardCutZip;
-        preparedStandardCutZip=null;
-        if(!stillCurrent(ready)){
-            if(ready!=null)ready.close();
-            discardFailedStandardDocument(uri);
-            showStandardExportError("Artwork or cutting settings changed. Reopen Export and save again.");
-            return;
-        }
-        final long reviewToken=projectReviewProgress.revision();
-        status.setText(R.string.status_writing_verified_zip);
-        if(!scheduleDiskJob(()->{
-            Exception failure=null;
-            try{
-                if(!stillCurrent(ready))throw new IOException("Artwork changed before ZIP publication");
-                publishStagedCutZip(ready.stage,uri);
-            }catch(Exception ex){failure=ex;discardFailedStandardDocument(uri);}
-            finally{ready.close();}
-            final Exception error=failure;
-            postUi(()->{
-                if(error!=null){
-                    android.util.Log.e("VinylCutExport","SAF cut ZIP publication failed",error);
-                    showStandardExportError(friendlyFailure(error,"Unable to write cut ZIP")+
-                        "\nThe newly-created document was deleted where supported by Android.");
-                }else{
-                    projectReviewProgress.record(reviewToken,ready.diagnostic?ProjectReviewProgress.DIAGNOSTIC_ZIP:ProjectReviewProgress.CUT_ZIP);
-                    status.setText(ready.diagnostic?"Diagnostic ZIP saved · NOT CUT QUALIFIED":
-                        "Export complete · "+ready.sheets+" SVG/DXF sheets");
-                    toast(ready.diagnostic?"Inspection ZIP written · NOT CUT QUALIFIED":"SVG/DXF ZIP written");
-                    if(!ready.diagnostic)productFlows.offerShareCutSheets(uri);
-                    productFlows.rememberVerifiedExport(uri,!ready.diagnostic&&projectReviewProgress.revision()==reviewToken);
-                }
-            });
-        })){
-            ready.close();discardFailedStandardDocument(uri);
-        }
-    }
     /** Heavy geometry scan and ZIP creation must finish before SAF picker.
      * On any failure no new user-facing document exists at all.
      */
     private PreparedStandardCutZip prepareStandardCutZip(VinylEngine.Result result,
             AutoSilhouetteUnderlay.Output base,int target,String mat,boolean includeSource,Bitmap photoForZip,
-            boolean baseOnly,String projectSettingsSnapshot) throws IOException {
-        StagedCutZip stage=new StagedCutZip(getCacheDir());
+            boolean baseOnly,String projectSettingsSnapshot,boolean stageZip) throws IOException {
+        VerifiedExportBundle.Builder stage=VerifiedExportBundle.builder(getCacheDir());
         try{
             java.util.List<StyleCutGeometryPreflight.Warning> warnings=baseOnly?
                 java.util.Collections.emptyList():
@@ -10314,7 +10624,7 @@ public class StudioActivity extends Activity {
             if(!baseOnly&&lineReview.selfIntersections>0)
                 throw new IOException("Line ribbons contain "+lineReview.selfIntersections+" crossings; increase spacing or simplify detail");
             int sheets=0,critical=review.critical,narrow=review.narrow,unverified=review.unverified;
-            try(OutputStream os=stage.openStream();ZipOutputStream zip=new ZipOutputStream(os)){
+            {final ExportEntrySink zip=stage;
                 CutSheetZipWriter cuts=new CutSheetZipWriter(zip,target,result.settings.minimumMm,
                     StyleCutGeometryPreflight.exportGapMm(result.settings.bridgeMm,result.settings.minimumMm),true).selectMat(mat);
                 cuts.noteSourceFindings(review.total()>0);
@@ -10374,10 +10684,10 @@ public class StudioActivity extends Activity {
                 critical+=cuts.criticalFindingCount();
                 narrow+=cuts.narrowFindingCount();
                 unverified+=cuts.unknownFindingCount();
-                cuts.finish();writeOutputHandoff(zip,target);zip.finish();
+                cuts.finish();writeOutputHandoff(zip,target);
             }
-            stage.verify();
-            return new PreparedStandardCutZip(stage,result,base,target,sheets,critical,narrow,unverified,baseOnly,mat);
+            PreparedExport sealed=PreparedExport.seal(stage,stageZip,getCacheDir(),critical,narrow,unverified);
+            return new PreparedStandardCutZip(sealed,result,base,target,sheets,critical,narrow,unverified,baseOnly,mat);
         }catch(IOException|RuntimeException|Error ex){stage.close();throw ex;}
     }
     private void writeProject(Uri uri,boolean persistable){

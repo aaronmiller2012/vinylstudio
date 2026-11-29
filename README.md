@@ -1,10 +1,10 @@
 # VinylStudio
 
-**Current build:** versionName 3.9.0, versionCode 571, APK `VinylHalftoneStudio-v3.9.0-Product571.apk`.
+**Current build:** versionName 3.10.0, versionCode 572, APK `VinylHalftoneStudio-v3.10.0-Product572.apk`.
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 571 (3.9.0) M10 geometry milestone: host-gated (93 gates), unit-tested and measured on an Android tablet (all-styles benchmark; device regression suite passes). It has not been qualified in Cricut Design Space, Silhouette Studio or on a physical cutter. The debug APK is a development build.
+> **Status:** build 572 (3.10.0) export repair: host-gated (94 gates), unit-tested, and export storage tested on an Android tablet for every style. It has not been qualified in Cricut Design Space, Silhouette Studio or on a physical cutter. The debug APK is a development build.
 
 ## Features
 
@@ -12,7 +12,7 @@ VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut s
 - 100+ style tiles, including eight portrait maze styles that generate inside crops, circles and Snips, each a verified perfect maze: CMYK/spot halftones, line art, engraving, linocut, tessellations, layered cells, Prismatic ribbons, organic flow and more.
 - Photo-derived palettes (OKLab analysis) mapped to physical vinyl colors.
 - Cut-safety preflight against the material's minimum cut width and weed gap; unverified sheets need explicit review.
-- Verified cut ZIP export (SVG and DXF R13), registration marks, and mat-fit checks that refuse exports that do not fit.
+- One verified export bundle: Send to Cricut, Save SVGs / Save DXFs (one file per layer, read back and checksum-checked), cut ZIP (SVG and DXF R13) and Share, all from the same bytes; registration marks, and mat-fit checks that refuse exports that do not fit.
 - No network access, no analytics, no accounts. Projects stay on the device.
 
 ## Requirements

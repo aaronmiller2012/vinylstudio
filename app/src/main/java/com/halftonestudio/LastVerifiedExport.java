@@ -44,6 +44,18 @@ final class LastVerifiedExport {
         try(FileOutputStream out=new FileOutputStream(new File(dir,META))){key.store(out,"VinylStudio verified export key");out.getFD().sync();}
     }
 
+    /** Build 572: store the verified bundle's cut ZIP (written straight from the bundle). */
+    static void storeBundle(File filesDir,VerifiedExportBundle bundle,long editRevision,String photoToken) throws IOException {
+        File dir=new File(filesDir,DIR);
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create export snapshot folder");
+        if(bundle.totalBytes()>StudioProjectLibrary.MAX_EXPORTED_CUTS_BYTES)throw new IOException("Cut export too large to keep with the project");
+        File staged=new File(dir,ZIP+".bundle");
+        try{
+            try(FileOutputStream out=new FileOutputStream(staged)){bundle.writeZip(out);out.getFD().sync();}
+            try(InputStream in=new FileInputStream(staged)){store(filesDir,in,editRevision,photoToken);}
+        }finally{staged.delete();}
+    }
+
     /** The stored cut ZIP if it was exported from exactly this editor state, else null. */
     static File matching(File filesDir,long editRevision,String photoToken){
         File dir=new File(filesDir,DIR),zip=new File(dir,ZIP),meta=new File(dir,META);

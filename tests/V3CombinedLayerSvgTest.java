@@ -82,10 +82,10 @@ public final class V3CombinedLayerSvgTest {
         ByteArrayOutputStream z=new ByteArrayOutputStream();
         try(ZipOutputStream out=new ZipOutputStream(z)){for(Map.Entry<String,String> e:cricut.entrySet()){out.putNextEntry(new ZipEntry(e.getKey()));out.write(e.getValue().getBytes(StandardCharsets.UTF_8));out.closeEntry();}}
         File root=java.nio.file.Files.createTempDirectory("combined-share").toFile();
-        boolean found=false;
-        for(File f:SharedExportFiles.extractCutSheets(new ByteArrayInputStream(z.toByteArray()),root))
-            found|=CombinedLayerSvg.FILENAME.equals(f.getName());
-        check(found,"share extraction renamed or dropped the combined SVG");
+        // 572: the combined file is kept apart from the separate sheets so they are never shared together.
+        SharedExportFiles.CutShare share=SharedExportFiles.extractCutShare(new ByteArrayInputStream(z.toByteArray()),root);
+        boolean mixed=false;for(File f:share.sheets)mixed|=CombinedLayerSvg.FILENAME.equals(f.getName());
+        check(share.combined!=null&&CombinedLayerSvg.FILENAME.equals(share.combined.getName())&&!mixed,"share extraction renamed, dropped or mixed the combined SVG");
         System.out.println("PASS combined one-upload SVG: frame, groups, colors, marks, ids, limits, DXF exclusion, share extraction");
     }
 }

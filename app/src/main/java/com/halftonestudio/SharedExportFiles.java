@@ -22,10 +22,14 @@ final class SharedExportFiles {
     static final int MAX_REPORT_BYTES=256*1024;
     static final String UNQUALIFIED="NOT-CUT-QUALIFIED.txt", MAT_NOTE="CRICUT-MAT.txt";
     static final class CutShare {
+        /** Physical sheets only (bottom-to-top as archived); never references or previews. */
         final List<File> sheets;
+        /** The single-upload SVG, kept apart so it is never shared together with the sheets. */
+        final File combined;
         final String warning,matNote;
-        CutShare(List<File> sheets,String warning,String matNote){
-            this.sheets=sheets;this.warning=warning;this.matNote=matNote;
+        CutShare(List<File> sheets,String warning,String matNote){this(sheets,null,warning,matNote);}
+        CutShare(List<File> sheets,File combined,String warning,String matNote){
+            this.sheets=sheets;this.combined=combined;this.warning=warning;this.matNote=matNote;
         }
         boolean reviewOnly(){return warning!=null;}
     }
@@ -62,9 +66,54 @@ final class SharedExportFiles {
         return target;
     }
 
+    /** Legacy (pre-572, no role manifest) classification only. New exports carry explicit roles:
+     *  a file extension alone never makes a preview or maze reference a cutting sheet. */
     static boolean isCutSheet(String name){
-        String n=name==null?"":name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".svg")||n.endsWith(".dxf");
+        return ExportFileRole.legacy(name).physicalSheet();
+    }
+
+    /** True when the archive holds at least one physical sheet, judged by its role manifest
+     *  when present (build 572+) and by the conservative legacy rules otherwise. */
+    static boolean holdsPhysicalSheets(java.util.zip.ZipFile zip) throws IOException {
+        java.util.zip.ZipEntry m=zip.getEntry(ExportManifest.FILENAME);
+        if(m!=null){
+            try(InputStream in=zip.getInputStream(m)){
+                ExportManifest roles=ExportManifest.parse(StagedCutZip.readBounded(in,ExportManifest.MAX_BYTES));
+                for(ExportManifest.Entry e:roles.physicalSheets())if(zip.getEntry(e.name)!=null&&e.bytes>0)return true;
+                return false;
+            }
+        }
+        java.util.Enumeration<? extends java.util.zip.ZipEntry> all=zip.entries();
+        while(all.hasMoreElements())if(isCutSheet(all.nextElement().getName()))return true;
+        return false;
+    }
+
+    /** Copies selected files of a sealed bundle into a fresh share folder under their published
+     *  names (L01-Yellow-FFFF00.svg), proving each copy byte-identical. Nothing kept on failure. */
+    static List<File> shareBundleFiles(VerifiedExportBundle bundle,List<ExportManifest.Entry> files,File root) throws IOException {
+        if(files==null||files.isEmpty())throw new IOException("Nothing to share");
+        for(ExportManifest.Entry e:files)if(!e.role.cutting())throw new IOException("Only cutting files can be shared to a cutter: "+e.name);
+        if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create share folder");
+        prune(root,System.currentTimeMillis());
+        File share=new File(root,UUID.randomUUID().toString());
+        if(!share.mkdirs())throw new IOException("Cannot create share folder");
+        List<File> out=new ArrayList<>();Set<String> used=new HashSet<>();boolean ok=false;
+        try{
+            byte[] buffer=new byte[32768];
+            for(ExportManifest.Entry e:files){
+                File target=new File(share,flatName(VerifiedExportBundle.publishedName(e),used));
+                try(InputStream in=bundle.open(e);FileOutputStream stream=new FileOutputStream(target)){
+                    int n;while((n=in.read(buffer))!=-1){
+                        if(Thread.currentThread().isInterrupted())throw new IOException("Share preparation cancelled");
+                        stream.write(buffer,0,n);
+                    }
+                }
+                if(target.length()!=e.bytes||!e.sha256.equals(VerifiedExportBundle.sha256(target)))
+                    throw new IOException("Share copy differs from the verified export: "+e.name);
+                out.add(target);
+            }
+            ok=true;return out;
+        }finally{if(!ok)deleteTree(share);}
     }
 
     /** A single safe path segment; never empty, dot-only, or containing separators. */
@@ -119,16 +168,32 @@ final class SharedExportFiles {
         File share=new File(root,UUID.randomUUID().toString());
         if(!share.mkdirs())throw new IOException("Cannot create share folder");
         List<File> sheets=new ArrayList<>();
+        File combined=null;
         Set<String> used=new HashSet<>();
         boolean ok=false;long total=0;byte[] buffer=new byte[32768];
         String warning=null,matNote=null;
+        ExportManifest roles=null;boolean first=true;
         try(ZipInputStream zip=new ZipInputStream(zipBytes)){
             ZipEntry entry;
             while((entry=zip.getNextEntry())!=null){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Share preparation cancelled");
+                boolean wasFirst=first;first=false;
                 if(entry.isDirectory())continue;
+                // Build 572: the role manifest is the first member of new archives; when present it is
+                // authoritative and nothing unlisted is ever treated as a sheet.
+                if(ExportManifest.FILENAME.equals(entry.getName())){
+                    if(!wasFirst||roles!=null)throw new IOException("Export manifest must be the first ZIP member");
+                    roles=ExportManifest.parse(StagedCutZip.readBounded(zip,ExportManifest.MAX_BYTES));
+                    continue;
+                }
                 String normalized=entry.getName().replace('\\','/');
                 String name=normalized.substring(normalized.lastIndexOf('/')+1);
+                ExportFileRole role;
+                if(roles!=null){
+                    ExportManifest.Entry listed=roles.get(entry.getName());
+                    if(listed==null)throw new IOException("ZIP member is not listed in the export manifest");
+                    role=listed.role;
+                }else role=ExportFileRole.legacy(entry.getName());
                 if(UNQUALIFIED.equalsIgnoreCase(name)||MAT_NOTE.equalsIgnoreCase(name)){
                     boolean isWarning=UNQUALIFIED.equalsIgnoreCase(name);
                     if(isWarning?warning!=null:matNote!=null)throw new IOException("Duplicate cut safety report");
@@ -144,7 +209,8 @@ final class SharedExportFiles {
                     if(isWarning)warning=value;else matNote=value;
                     continue;
                 }
-                if(!isCutSheet(entry.getName()))continue;
+                if(!role.cutting())continue;
+                if(role==ExportFileRole.COMBINED_CUT_SVG&&combined!=null)throw new IOException("Duplicate single-upload SVG");
                 if(sheets.size()>=MAX_SHEETS)throw new IOException("Too many cut sheets to share");
                 File out=new File(share,flatName(entry.getName(),used));
                 long size=0;
@@ -158,11 +224,11 @@ final class SharedExportFiles {
                     }
                 }
                 if(size==0)throw new IOException("Empty cut sheet in export");
-                sheets.add(out);
+                if(role==ExportFileRole.COMBINED_CUT_SVG)combined=out;else sheets.add(out);
             }
             if(sheets.isEmpty())throw new IOException("Export has no SVG or DXF sheets");
             ok=true;
-            return new CutShare(sheets,warning,matNote);
+            return new CutShare(sheets,combined,warning,matNote);
         }finally{if(!ok)deleteTree(share);}
     }
 
