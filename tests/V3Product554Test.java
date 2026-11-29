@@ -36,6 +36,33 @@ public final class V3Product554Test {
     private static boolean verifies(File zip){
         try{StudioProjectLibrary.verifyProjectArchive(zip);return true;}catch(IOException e){return false;}
     }
+    private static void checkReaders(File zip,File dir,boolean expected) throws Exception {
+        try(ZipInputStream in=new ZipInputStream(new FileInputStream(zip))){
+            boolean accepted;
+            try{ProjectArchiveReader.read(in);accepted=true;}catch(IOException invalid){accepted=false;}
+            check(accepted==expected,"in-memory reader integrity: "+zip.getName());
+        }
+        File scratch=new File(dir,"scratch");
+        check(scratch.mkdir()||scratch.isDirectory(),"scratch directory");
+        try(ZipInputStream in=new ZipInputStream(new FileInputStream(zip))){
+            boolean accepted;
+            try(ProjectArchiveReader.StagedProject project=ProjectArchiveReader.readToFiles(in,scratch)){
+                accepted=true;
+            }catch(IOException invalid){accepted=false;}
+            check(accepted==expected,"staged reader integrity: "+zip.getName());
+        }
+        check(scratch.list().length==0,"staged reader leaked files: "+zip.getName());
+    }
+    private static void strictSettings() throws Exception {
+        for(String bad:new String[]{"{\"n\":1\u0662}","{\"n\":1.\u0662}","{\"n\":1e\u0662}","{\"s\":\"\\u\uFF11abc\"}"}){
+            try{JsonSyntaxVerifier.requireObject(bad.getBytes(StandardCharsets.UTF_8));throw new AssertionError("accepted invalid JSON "+bad);}
+            catch(IOException expected){}
+        }
+        byte[] badUtf8=new byte[]{123,34,115,34,58,34,(byte)0xc3,34,125};
+        try{JsonSyntaxVerifier.requireObject(badUtf8);throw new AssertionError("accepted malformed UTF-8");}
+        catch(IOException expected){}
+        JsonSyntaxVerifier.requireObject("{\"s\":\"caf\u00e9\",\"n\":-1.25e+3}".getBytes(StandardCharsets.UTF_8));
+    }
     private static void deleteTree(File f){File[] c=f.listFiles();if(c!=null)for(File x:c)deleteTree(x);f.delete();}
 
     static void projectFormat2() throws Exception {
@@ -55,6 +82,15 @@ public final class V3Product554Test {
             check(verifies(legacy),"format-1 project without manifest stays valid");
             File legacyExtra=new File(dir,"legacy2.zip");Files.copy(legacy.toPath(),legacyExtra.toPath());rewrite(legacyExtra,null,null,false,new String[]{"notes.txt","hi"});
             check(verifies(legacyExtra),"format-1 tolerance for small unknown entries is unchanged");
+            checkReaders(zip,dir,true);checkReaders(a,dir,false);
+            checkReaders(b,dir,false);checkReaders(c,dir,false);
+            checkReaders(legacy,dir,true);checkReaders(legacyExtra,dir,true);
+            File malformed=new File(dir,"malformed.zip");Files.copy(zip.toPath(),malformed.toPath());
+            rewrite(malformed,ProjectManifest.ENTRY,"{}".getBytes(StandardCharsets.UTF_8),false,null);
+            checkReaders(malformed,dir,false);
+            String oversizedVersion="{\"format\":999999999999,\"engineBuild\":1,\"entries\":{}}";
+            try{ProjectManifest.parse(oversizedVersion.getBytes(StandardCharsets.UTF_8));throw new AssertionError("accepted oversized manifest version");}
+            catch(IOException expected){};
             for(String bad:new String[]{"{}","{\"format\":1,\"engineBuild\":1,\"entries\":{}}","{\"format\":2,\"engineBuild\":1,\"entries\":{\"a\":{\"sha256\":\"zz\",\"bytes\":1}}}"}){
                 try{ProjectManifest.parse(bad.getBytes(StandardCharsets.UTF_8));throw new AssertionError("accepted "+bad);}catch(IOException expected){}
             }
@@ -115,7 +151,7 @@ public final class V3Product554Test {
     }
 
     public static void main(String[] args) throws Exception {
-        projectFormat2();keptCutSheets();weed();cameraPolicy();
+        strictSettings();projectFormat2();keptCutSheets();weed();cameraPolicy();
         System.out.println("PASS 554 project format 2 manifest, kept cut sheets, weed score and camera write policy");
     }
 }

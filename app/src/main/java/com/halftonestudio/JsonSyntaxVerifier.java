@@ -10,7 +10,14 @@ import java.nio.charset.StandardCharsets;
 final class JsonSyntaxVerifier {
     private final String text;
     private int pos;
-    private JsonSyntaxVerifier(byte[] bytes){text=new String(bytes,StandardCharsets.UTF_8);}
+    private JsonSyntaxVerifier(byte[] bytes) throws IOException {
+        text=StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+    }
+    private static boolean digit(char c){return c>='0'&&c<='9';}
+    private static boolean hex(char c){return digit(c)||(c>='a'&&c<='f')||(c>='A'&&c<='F');}
     static void requireObject(byte[] bytes) throws IOException {
         if(bytes==null||bytes.length==0||bytes.length>ProjectArchiveReader.MAX_SETTINGS_ENTRY)
             throw new IOException("Missing or oversized project settings");
@@ -34,7 +41,7 @@ final class JsonSyntaxVerifier {
                 char e=text.charAt(pos++);
                 if("\"\\/bfnrt".indexOf(e)>=0)continue;
                 if(e!='u'||pos+4>text.length())throw invalid();
-                for(int i=0;i<4;i++)if(Character.digit(text.charAt(pos++),16)<0)throw invalid();
+                for(int i=0;i<4;i++)if(!hex(text.charAt(pos++)))throw invalid();
             }
         }throw invalid();
     }
@@ -43,10 +50,10 @@ final class JsonSyntaxVerifier {
         if(peek('-'))pos++;
         if(peek('0'))pos++;
         else {if(pos>=text.length()||text.charAt(pos)<'1'||text.charAt(pos)>'9')throw invalid();
-            while(pos<text.length()&&Character.isDigit(text.charAt(pos)))pos++;}
-        if(peek('.')){pos++;int p=pos;while(pos<text.length()&&Character.isDigit(text.charAt(pos)))pos++;if(p==pos)throw invalid();}
+            while(pos<text.length()&&digit(text.charAt(pos)))pos++;}
+        if(peek('.')){pos++;int p=pos;while(pos<text.length()&&digit(text.charAt(pos)))pos++;if(p==pos)throw invalid();}
         if(peek('e')||peek('E')){pos++;if(peek('-')||peek('+'))pos++;int p=pos;
-            while(pos<text.length()&&Character.isDigit(text.charAt(pos)))pos++;if(p==pos)throw invalid();}
+            while(pos<text.length()&&digit(text.charAt(pos)))pos++;if(p==pos)throw invalid();}
         if(begin==pos)throw invalid();
     }
     private void value(int depth)throws IOException {

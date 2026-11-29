@@ -4,6 +4,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.security.MessageDigest;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -56,6 +59,19 @@ public final class ProjectArchiveReader {
         }
         void requireComplete() throws IOException {
             if(!photo||!settings)throw new IOException("Missing project photo or settings");
+        }
+    }
+    /** Shared streaming checksum policy for both direct readers. Legacy projects
+     * without a manifest remain readable. No additional image copies are retained. */
+    private static final class Integrity {
+        private final Map<String,ProjectManifest.Digest> actual=new LinkedHashMap<>();
+        private ProjectManifest manifest;
+        void finish(String name,MessageDigest digest,long size,byte[] manifestBytes) throws IOException {
+            if(ProjectManifest.ENTRY.equals(name))manifest=ProjectManifest.parse(manifestBytes);
+            else actual.put(name,new ProjectManifest.Digest(ProjectManifest.hex(digest.digest()),size));
+        }
+        void verify() throws IOException {
+            if(manifest!=null)manifest.verify(actual);
         }
     }
     public static final class ProjectEntries {
@@ -141,6 +157,7 @@ public final class ProjectArchiveReader {
         String photoFormat=null,originalFormat=null;
         long total=0;
         EntryPolicy policy=new EntryPolicy();
+        Integrity integrity=new Integrity();
         byte[] buffer=new byte[32768];
         try {
             ZipEntry entry;
@@ -155,7 +172,9 @@ public final class ProjectArchiveReader {
                 if(entry.getSize()>limit)throw new IOException("Project entry exceeds size limit");
                 java.io.File staged=null;
                 java.io.OutputStream output=null;
-                java.io.ByteArrayOutputStream mem=(isSettings||isSource)?new java.io.ByteArrayOutputStream():null;
+                boolean isManifest=ProjectManifest.ENTRY.equals(name);
+                MessageDigest digest=ProjectManifest.sha256();
+                java.io.ByteArrayOutputStream mem=(isSettings||isSource||isManifest)?new java.io.ByteArrayOutputStream():null;
                 StreamImageCheck check=(isPhoto||isOriginal)?new StreamImageCheck(name):null;
                 try {
                     if(check!=null){
@@ -173,10 +192,12 @@ public final class ProjectArchiveReader {
                         entryBytes+=n;total+=n;
                         if(entryBytes>limit||total>MAX_UNCOMPRESSED)
                             throw new IOException("Project archive exceeds decompression limits");
+                        digest.update(buffer,0,n);
                         if(output!=null)output.write(buffer,0,n);
                         if(mem!=null)mem.write(buffer,0,n);
                         if(check!=null)check.accept(buffer,n);
                     }
+                    integrity.finish(name,digest,entryBytes,isManifest?mem.toByteArray():null);
                     if(output!=null){output.close();output=null;}
                     if(check!=null){
                         String format=check.finish(name);
@@ -192,6 +213,7 @@ public final class ProjectArchiveReader {
                 zip.closeEntry();
             }
             policy.requireComplete();
+            integrity.verify();
             JsonSyntaxVerifier.requireObject(settings);
             return new StagedProject(photo,original,settings,nativeSource,photoFormat,originalFormat);
         }catch(IOException|RuntimeException|Error error){
@@ -203,6 +225,7 @@ public final class ProjectArchiveReader {
         if(zip==null)throw new IOException("Missing project input stream");
         byte[] photo=null,original=null,settings=null,nativeSource=null;
         long total=0;EntryPolicy policy=new EntryPolicy();
+        Integrity integrity=new Integrity();
         byte[] chunk=new byte[8192];ZipEntry entry;
         while((entry=zip.getNextEntry())!=null) {
             EntryPolicy.EntryInfo info=policy.accept(entry.getName());
@@ -213,15 +236,19 @@ public final class ProjectArchiveReader {
             // Every entry, including unknown entries, is streamed and counted.
             // This prevents a small compressed ZIP from expanding without bound.
             if(entry.getSize()>limit && entry.getSize()>=0)throw new IOException("Oversized ZIP entry: "+name);
-            ChunkCollector buffer=(isPhoto||isOriginal||isSettings||isSource)?new ChunkCollector():null;
+            boolean isManifest=ProjectManifest.ENTRY.equals(name);
+            MessageDigest digest=ProjectManifest.sha256();
+            ChunkCollector buffer=(isPhoto||isOriginal||isSettings||isSource||isManifest)?new ChunkCollector():null;
             long bytes=0;int n;
             while((n=zip.read(chunk))!=-1) {
                 if(Thread.currentThread().isInterrupted())throw new IOException("Project verification canceled");
                 bytes+=n;total+=n;
                 if(bytes>limit||total>MAX_UNCOMPRESSED)
                     throw new IOException("Project ZIP exceeds size limit");
+                digest.update(chunk,0,n);
                 if(buffer!=null)buffer.write(chunk,0,n);
             }
+            integrity.finish(name,digest,bytes,isManifest?buffer.finish():null);
             if(isPhoto) {if(photo!=null)throw new IOException("Multiple photo entries");photo=buffer.finish();}
             if(isOriginal) {if(original!=null)throw new IOException("Multiple original entries");original=buffer.finish();}
             if(isSettings)settings=buffer.finish();
@@ -229,6 +256,7 @@ public final class ProjectArchiveReader {
             zip.closeEntry();
         }
         policy.requireComplete();
+        integrity.verify();
         // This legacy in-memory path is also used for verifying freshly
         // written projects. Never accept an archive with malformed settings
         // merely because ZIP entries and CRCs were intact.

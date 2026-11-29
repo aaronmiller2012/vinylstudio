@@ -72,11 +72,14 @@ final class ProjectManifest {
     }
 
     static ProjectManifest parse(byte[] json) throws IOException {
-        if(json.length>MAX_BYTES)throw new IOException("Project manifest too large");
+        if(json==null||json.length>MAX_BYTES)throw new IOException("Project manifest missing or too large");
+        JsonSyntaxVerifier.requireObject(json);
         String s=new String(json,StandardCharsets.UTF_8).trim();
         Matcher head=HEAD.matcher(s);
         if(!head.matches())throw new IOException("Malformed project manifest");
-        int format=Integer.parseInt(head.group(1));
+        final int format,engineBuild;
+        try{format=Integer.parseInt(head.group(1));engineBuild=Integer.parseInt(head.group(2));}
+        catch(NumberFormatException invalid){throw new IOException("Project manifest version out of range",invalid);}
         if(format<2)throw new IOException("Unsupported project manifest format");
         LinkedHashMap<String,Digest> rows=new LinkedHashMap<>();
         String body=head.group(3);
@@ -89,7 +92,7 @@ final class ProjectManifest {
             if(at<body.length()){if(body.charAt(at)!=',')throw new IOException("Malformed project manifest");at++;}
         }
         if(rows.isEmpty())throw new IOException("Empty project manifest");
-        return new ProjectManifest(format,Integer.parseInt(head.group(2)),rows);
+        return new ProjectManifest(format,engineBuild,rows);
     }
 
     /** Exact match: every listed entry present with identical digest, nothing unlisted. */
