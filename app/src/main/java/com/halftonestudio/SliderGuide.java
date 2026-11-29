@@ -510,6 +510,18 @@ final class SliderGuide {
             null,
             "difficulty");
 
+        add("Maze cell spacing. Higher values pack more, smaller maze cells into the artwork, so the photograph shows more detail; the smallest spacing is set by the passage width and the material's minimum wall.",
+            "Finer spacing: more cells, sharper eyes, mouth and edges, a longer and harder maze, and many more cut details.",
+            "Coarser spacing: fewer, larger cells; a bolder, simpler maze with a wider tonal range in the shadows.",
+            "Every spacing keeps the material's minimum wall and the passage width; finer mazes take longer to cut and to weed.",
+            "Start high for portraits at 6 in and larger; lower it for 2–4 in artwork or when you want a maze that is easy to solve.",
+            "spacing · finer at higher detail");
+        add("How strongly the maze follows local photographic contrast and facial features (edges, eyes, mouth, hair line).",
+            "More: features and edges are emphasised; walls line up with photographic edges and the face reads more clearly.",
+            "Less: smoother, flatter tones and a more uniform maze texture.",
+            null,
+            "Raise it for low-contrast or dim photos; lower it for already harsh, high-contrast images.",
+            "photo contrast · facial detail");
         add("Minimum requested width of the open maze passages, measured in millimeters at the selected artwork size.",
             "Wider passages make the maze easier to trace and may reduce the number of cells and photographic detail.",
             "Narrower passages can fit more cells and finer detail, but are harder to trace.",

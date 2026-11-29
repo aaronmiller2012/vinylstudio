@@ -2,6 +2,16 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 570 (3.8.0) — maze-engine milestone
+
+The eight maze styles are rebuilt as genuinely different engines that generate inside the artwork:
+crops, circles, multiple Snips, holes, separate regions and transparent silhouettes are supported
+(the old "Maze needs a rectangular crop" refusal is gone). Tone-driven passage widths, edge-aware
+walls and adaptive cells give clearly more photographic detail; every component is a verified
+perfect maze with marked start and finish openings; solution preview stays out of cut files;
+individual thumbnails from the real engines. See `docs/engineering/M9-570-mazes.md` and ADR-0007.
+Host-gated only; not yet measured on a device, in cutter software or on a physical cut.
+
 ## Build 569 (3.7.0) — M8 geometry and manufacturing candidate
 
 Integrates the portrait maze family (builds 567–568) with the M7 device-engineering line and the M8

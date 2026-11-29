@@ -45,7 +45,7 @@ final class NewStyleGeometryMemo {
             f(a.trioSpacingMm,b.trioSpacingMm)&&a.trioOrganic==b.trioOrganic&&a.prismaticIrregularity==b.prismaticIrregularity&&
             a.prismaticRoundness==b.prismaticRoundness&&a.prismaticFeature==b.prismaticFeature&&a.prismaticTone==b.prismaticTone&&
             a.leadColor==b.leadColor&&a.paper==b.paper&&Objects.equals(a.words,b.words)&&Arrays.equals(a.palette,b.palette)&&Arrays.equals(a.allowed,b.allowed)&&
-            a.popPoster==null&&b.popPoster==null;
+            a.mazeContrast==b.mazeContrast&&a.mazeMarkers==b.mazeMarkers&&a.popPoster==null&&b.popPoster==null;
     }
     private static StyleKit.Result copy(StyleKit.Result r){
         StyleKit.Result out=new StyleKit.Result(r.widthMm,r.heightMm);out.paperArgb=r.paperArgb;out.summary=r.summary;

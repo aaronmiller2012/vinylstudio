@@ -1,22 +1,26 @@
 package com.halftonestudio;
 
-/** A no-cut inset is a material/layout setting, not a crop mask.
- * Keep it for all other styles; a perfect rectangular maze must extend
- * to the artwork boundary at its entrance and exit. Outside material
- * spacing remains independently controlled. Do not mutate saved settings.
+/** Input contract for the photographic maze styles (build 570).
+ *
+ * <p>Root cause of the historic "Maze needs a rectangular/opaque crop" refusal (567–569): the editor
+ * turned the default 5 mm no-cut inset and every pixel with alpha &lt; 128 into "not allowed" pixels,
+ * and the maze engine refused ANY not-allowed pixel because it could only generate a rectangular
+ * puzzle and clipping would cut through passages. A freshly captured, uncropped photo therefore failed
+ * because of the inset alone. 568 removed the inset for mazes and 569 ignored alpha, but circle crops
+ * and Snips were still refused by design.
+ *
+ * <p>Since 570 the engines generate the maze INSIDE the artwork domain, so the domain is the ordinary
+ * one: crop ∧ Snip ∧ alpha ≥ 128. Transparent pixels are not artwork (never black or white tone).
+ * The no-cut inset remains a material/layout setting that mazes ignore, so the entrance and exit
+ * reach the artwork edge; outside material spacing is unaffected. Saved settings are never mutated.
  */
 final class MazeInputPolicy {
     private MazeInputPolicy(){}
     static float effectiveInsetMm(boolean portraitMaze,float savedInsetMm){
         return portraitMaze?0f:savedInsetMm;
     }
-    /** Pixel eligibility for the specialty mask. Mazes ignore alpha: transparent pixels are light
-     * tone (no crop). Other styles keep alpha >= 128 as the cut footprint. */
+    /** Pixel eligibility for the artwork domain: identical for every style (alpha ≥ 128 is artwork). */
     static boolean allowsPixel(boolean portraitMaze,int argb){
-        return portraitMaze||(argb>>>24)>=128;
-    }
-    static void requireRectangle(boolean circular,boolean snipped){
-        if(circular)throw new IllegalArgumentException("Maze needs a rectangular crop. Turn off circle crop.");
-        if(snipped)throw new IllegalArgumentException("Maze needs an uncut rectangle. Remove the Snip before rendering.");
+        return (argb>>>24)>=128;
     }
 }

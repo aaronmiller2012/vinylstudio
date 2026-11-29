@@ -1,7 +1,7 @@
 {
-  "version": "3.7.0",
-  "versionCode": 569,
-  "versionName": "3.7.0",
-  "apk": "VinylHalftoneStudio-v3.7.0-Product569.apk",
-  "gate": "tests/run-v3-m8-geometry-gate.sh"
+  "version": "3.8.0",
+  "versionCode": 570,
+  "versionName": "3.8.0",
+  "apk": "VinylHalftoneStudio-v3.8.0-Product570.apk",
+  "gate": "tests/run-v3-maze-engine-gate.sh"
 }

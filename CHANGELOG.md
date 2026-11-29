@@ -1,3 +1,14 @@
+## Build 570 — maze-engine milestone (3.8.0)
+
+- Root cause of "Maze needs a rectangular/opaque crop": the default 5 mm inset and alpha < 128 pixels were treated as a crop and the rectangle-only engine refused any cropped pixel. Mazes now generate inside the crop/circle/Snip/alpha domain; transparent pixels are not artwork.
+- Eight distinct engines (IDs unchanged): Portrait (edge-aware grid), Organic (growing-tree on adaptive cells), Hidden (solution draws the portrait), Geometric (edge-aware recursive division), Contour (isophote flow routing), Voronoi (irregular cells), Vortex (polar rings, centre finish), Multilayer (rounded walls over a domain-shaped base).
+- Mask-aware photo analysis, tone-driven passage width linear in L*, local-contrast / facial-detail control; multiscale tone similarity up from 0.59–0.76 to 0.69–0.92 (Voronoi 0.59 → 0.52).
+- One distance-field cut-geometry path with clearance constraints; zero shared cut-inspector findings at 2–11 in; start funnel / finish notch / centre chamber markers; solution is preview/reference only.
+- New controls: Spacing first, passage width, photo contrast, start/finish marker size; long problem messages wrap.
+- Thumbnails drawn by each real engine on one reference photograph.
+- New release gate `run-v3-maze-engine-gate.sh`; golden signatures re-recorded for styles 53–60 only.
+- Not device-, Design Space- or cut-qualified.
+
 ## Build 569 — M8 geometry and manufacturing candidate (3.7.0)
 
 - Portrait maze family from builds 567–568 (eight maze styles) integrated with the M7 line; a rectangular photo with transparent areas is no longer rejected as a crop.

@@ -109,6 +109,8 @@ public final class VinylStyleSuite {
         public int prismaticIrregularity=43, prismaticRoundness=52, prismaticFeature=76, prismaticTone=65;
         public String words="VINYL STUDIO";
         public boolean[] allowed=null;
+        /** Maze styles (build 570): local-contrast / feature emphasis 0..100 and start/finish marker size 0..3. */
+        public int mazeContrast=60,mazeMarkers=2;
         public PopPosterEngine.Options popPoster=null;
         public Config copy(){Config c=new Config(); c.style=style;c.variant=variant;c.detail=detail;
             c.colorCount=colorCount;c.motifFamily=motifFamily;c.draft=draft;c.widthMm=widthMm;c.leadMm=leadMm;c.weightMm=weightMm;
@@ -118,7 +120,7 @@ public final class VinylStyleSuite {
             c.prismaticIrregularity=prismaticIrregularity;c.prismaticRoundness=prismaticRoundness;
             c.prismaticFeature=prismaticFeature;c.prismaticTone=prismaticTone;c.palette=palette==null?null:palette.clone();
             c.leadColor=leadColor;c.paper=paper;c.words=words;c.allowed=allowed==null?null:allowed.clone();
-            c.popPoster=popPoster==null?null:popPoster.copy();
+            c.popPoster=popPoster==null?null:popPoster.copy();c.mazeContrast=mazeContrast;c.mazeMarkers=mazeMarkers;
             return c;}
     }
     public static StyleKit.Result generate(int[] pixels,int width,int height,Config c){

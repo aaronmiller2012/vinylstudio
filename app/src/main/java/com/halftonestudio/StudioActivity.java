@@ -840,6 +840,10 @@ public class StudioActivity extends Activity {
     private boolean mazePortraitMode=false;
     private int mazeGrid=54, mazeDifficulty=1;
     private boolean mazeShowSolution=true;
+    /** Build 570 maze styles: feature/local-contrast emphasis (0..100) and start/finish marker size (0..3),
+     * saved with the project. The solution overlay is preview-only and never part of cut layers. */
+    private int mazeContrast=60,mazeMarkerSize=2;
+    private boolean mazeSuiteSolution=false;
     private volatile MazePortraitEngine.Result mazeResult=null;
     private int continuousDensity=65, tonalLayerCount=5, tonalBlur=1;
     /** Each 2..8-layer stencil configuration remembers its own 0..100 detail. */
@@ -1247,7 +1251,12 @@ public class StudioActivity extends Activity {
         CharSequence text=status.getText();
         long ms=StatusLinePolicy.displayMs(text);
         if(ms<0||canvasFullscreen){status.setVisibility(View.GONE);return;}
-        status.setTextColor(StatusLinePolicy.classify(text)==StatusLinePolicy.Kind.PROBLEM?0xffFFD093:MUTED);
+        boolean problem=StatusLinePolicy.classify(text)==StatusLinePolicy.Kind.PROBLEM;
+        status.setTextColor(problem?0xffFFD093:MUTED);
+        // Problems wrap (up to 3 lines, tap for the full text); routine progress stays one line.
+        status.setSingleLine(!problem);if(problem)status.setMaxLines(3);
+        android.view.ViewGroup.LayoutParams lp=status.getLayoutParams();
+        if(lp!=null){int want=problem?-2:dp(18);if(lp.height!=want){lp.height=want;status.setLayoutParams(lp);}}
         status.setVisibility(View.VISIBLE);
         if(ms>0)handler.postDelayed(hideStatusLine,ms);
     }
@@ -3124,10 +3133,6 @@ public class StudioActivity extends Activity {
                 "Symbols follow the photograph's color regions and important edges.":
                 (newStyleVariant==2?"Opaque vinyl color plates contain cut-out, readable words. The Snip background shows through the letters.":
                  "Complete cuttable words build image detail over the solid Snip background."),13,MUTED,false));
-        if(VinylStyleSuite.isMaze(newStyleId)){
-            slider(host,"Passage width · mm",newStyleWeightMm,.8f,1.5f,.1f,v->{newStyleWeightMm=v;requestAlternate();});
-            host.addView(text("One verified route · rectangular crop without Snip · puzzle and solution included in cut ZIP",12,MUTED,false));
-        }
         if(VinylStyleSuite.isPrismaticFamily(newStyleId)){
             // First control is always Spacing for this style. All controls directly
             // affect vector geometry (no hidden Advanced drawer or dead sliders).
@@ -3142,9 +3147,11 @@ public class StudioActivity extends Activity {
         }
         slider(host,VinylStyleSuite.isPrismaticFamily(newStyleId)?"Ribbon density / detail":
             newStyleId==VinylStyleSuite.TESSELLATION_MOTIF?"Tile spacing · finer at higher detail":
+            VinylStyleSuite.isMaze(newStyleId)?"Spacing · finer at higher detail":
             newStyleId==VinylStyleSuite.GLASS?"Pane detail":"Detail",newStyleDetail,0,100,5,v->{
             newStyleDetail=Math.round(v);requestAlternate();
         });
+        if(VinylStyleSuite.isMaze(newStyleId))mazeControls(host);
         if(VinylStyleSuite.isPopPoster(newStyleId)){popPosterControls(host);return;}
         if(VinylStyleSuite.isPrismaticFamily(newStyleId)){
             slider(host,"Tonal balance · dark / light",prismaticTone,0,100,5,v->{
@@ -3836,11 +3843,27 @@ public class StudioActivity extends Activity {
         }
         for(int id=VinylStyleSuite.PORTRAIT_MAZE;id<=VinylStyleSuite.MULTILAYER_MAZE;id++){
             final int style=id;
-            addPickerChoice(out,arts,VinylStyleSuite.NAMES[id],"Verified single-solution maze",StudioThumbnailRegistry.newStyle(id),
+            addPickerChoice(out,arts,VinylStyleSuite.NAMES[id],MazeStyleNotes.picker(id),StudioThumbnailRegistry.newStyle(id),
                 newStyleActive()&&newStyleId==style,()->{dialog.dismiss();activateNewStyle(style);});
         }
         return out;
     }
+    /** Maze controls (570). Spacing (Detail) is first; every control changes the cut geometry or the
+     * preview, and the physical floors come from the selected material, never from these sliders. */
+    private void mazeControls(LinearLayout host){
+        VinylStyleSuite.Config probe=new VinylStyleSuite.Config();probe.weightMm=newStyleWeightMm;
+        probe.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,settings.minimumMm);
+        float floor=Math.max(.8f,probe.gapMm);
+        slider(host,"Passage width · mm",Math.max(floor,newStyleWeightMm),floor,Math.max(floor+.7f,1.5f),.1f,v->{newStyleWeightMm=v;requestAlternate();});
+        slider(host,"Photo contrast · facial detail",mazeContrast,0,100,5,v->{mazeContrast=Math.round(v);requestAlternate();});
+        action(host,"Start / finish markers: "+MAZE_MARKERS[mazeMarkerSize]+"  ›",()->{
+            checkpoint();mazeMarkerSize=(mazeMarkerSize+1)%MAZE_MARKERS.length;setToolInternal(1);requestAlternate();});
+        action(host,mazeSuiteSolution?"Hide solution preview":"Show solution preview",()->{
+            mazeSuiteSolution=!mazeSuiteSolution;artwork.invalidate();setToolInternal(1);});
+        host.addView(text(MazeStyleNotes.note(newStyleId),12,MUTED,false));
+        host.addView(text("Follows the crop, circle and Snips · entrance and exit open to the outer edge · each separate Snip region gets its own maze · solution is preview / reference only, never cut",12,MUTED,false));
+    }
+    static final String[] MAZE_MARKERS={"Plain openings","Small","Standard","Large"};
     static String prismaticStyleNote(int style){
         switch(style){
             case VinylStyleSuite.PRISMATIC_CONTOUR_FLOW:return "Diagonal ribbons gently steered along facial contours";
@@ -5224,6 +5247,7 @@ public class StudioActivity extends Activity {
         config.prismaticRoundness=prismaticRoundness;
         config.prismaticFeature=prismaticFeature;config.prismaticTone=prismaticTone;
         config.minimumMm=settings.minimumMm;config.paper=settings.separationBackground; // D5: not the mounting surface
+        config.mazeContrast=mazeContrast;config.mazeMarkers=mazeMarkerSize;
         // M4 gap contract: design to the same weed gap the cut-ready stage and export enforce.
         config.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,settings.minimumMm);
         config.leadColor=newStyleColors[0];config.words=newStyleWords;
@@ -5300,7 +5324,6 @@ public class StudioActivity extends Activity {
                     " generation="+token+" elapsedMs="+
                     (android.os.SystemClock.elapsedRealtime()-renderStart));
                 final boolean portraitMaze=VinylStyleSuite.isMaze(config.style);
-                if(portraitMaze)MazeInputPolicy.requireRectangle(circular,snips!=null&&!snips.isEmpty());
                 SpecialtyPrepared prep;
                 android.os.Trace.beginSection("VinylStudio.NewStylePrepare");
                 try{prep=specialtyPrepared(revision,source,snips,fillMode,circular,draft,adjustments);}
@@ -8277,7 +8300,7 @@ public class StudioActivity extends Activity {
     private void boundaryPanel(){
         LinearLayout a=group();
         if(newStyleActive()&&VinylStyleSuite.isMaze(newStyleId))
-            a.addView(text("Maze fills the rectangular crop so both entrances stay open. Use outside material space for handling.",12,MUTED,false));
+            a.addView(text("Maze follows the crop and Snips and opens to the outer edge, so no inset is applied. Use outside material space for handling.",12,MUTED,false));
         else slider(a,"No-cut inset · mm",settings.marginMm,0,15,.25f,v->settings.marginMm=v);
         slider(a,"Outside material space · mm",settings.outerSpacingMm,0,30,.5f,v->settings.outerSpacingMm=v);
         a.addView(text(settings.circleCrop?"Inset follows circular crop · no extra outline cut":"Inset follows rectangular crop · no extra outline cut",12,ACCENT,false));
@@ -10827,7 +10850,7 @@ public class StudioActivity extends Activity {
         out.put("tonalDetailByCount",tonalDetailJson);
         out.put("continuousDensity",continuousDensity);
         out.put("mazePortraitMode",mazePortraitMode);out.put("mazeGrid",mazeGrid);
-        out.put("mazeDifficulty",mazeDifficulty);
+        out.put("mazeDifficulty",mazeDifficulty);out.put("mazeContrast",mazeContrast);out.put("mazeMarkerSize",mazeMarkerSize);
         out.put("tessellationMode",tessellationMode);out.put("tessellationStyle",tessellationStyle);
         out.put("stippleOverlap",stippleSettings.overlap);out.put("stippleAssignment",stippleSettings.assignment);
         out.put("stippleShape",stippleSettings.shape);
@@ -11353,6 +11376,9 @@ public class StudioActivity extends Activity {
         curveMinGapMm=(float)Math.max(.3,Math.min(1.5,json.optDouble("curveMinGapMm",.45)));
         mazeGrid=Math.max(20,Math.min(100,json.optInt("mazeGrid",54)));
         mazeDifficulty=Math.max(0,Math.min(3,json.optInt("mazeDifficulty",1)));
+        // 570: absent in older projects → defaults (no migration needed; geometry is regenerated from settings).
+        mazeContrast=Math.max(0,Math.min(100,json.optInt("mazeContrast",60)));
+        mazeMarkerSize=Math.max(0,Math.min(3,json.optInt("mazeMarkerSize",2)));
         continuousStrokeMm=(float)Math.max(.10,Math.min(1.5,json.optDouble("singleLineStrokeMm",.35)));
         Arrays.fill(tonalColorOverrides,0);JSONArray overrides=json.optJSONArray("tonalColorOverrides");
         if(overrides!=null)for(int i=0;i<8&&i<overrides.length();i++)tonalColorOverrides[i]=overrides.optInt(i,0);
@@ -12752,17 +12778,33 @@ public class StudioActivity extends Activity {
             }
             if(result.maze!=null&&newStyleSelectedLayer<0&&previewMode==0&&!silhouetteOnly()&&!basePreviewActive()){
                 final PerfectPortraitMaze.Result maze=result.maze;
-                paint.setStyle(Paint.Style.FILL);paint.setColor(0xffE6673E);
                 float label=Math.max(1.6f,Math.min(3.2f,artW/65f));
-                paint.setTextSize(label);paint.setTextAlign(Paint.Align.LEFT);
-                cv.drawText("START",.5f,maze.startYmm()-label*.25f,paint);
-                paint.setTextAlign(maze.finishOnLeft()?Paint.Align.LEFT:Paint.Align.RIGHT);
-                cv.drawText("FINISH",maze.finishOnLeft()?.5f:artW-.5f,maze.finishYmm()+label,paint);
+                if(mazeSuiteSolution){ // preview only: never in a cut layer or the layer SVGs
+                    paint.setStyle(Paint.Style.STROKE);paint.setColor(0xffE6673E);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+                    paint.setStrokeWidth((float)Math.max(.25,maze.passageFloorMm*.45));
+                    for(int c=0;c<maze.components();c++){float[] sol=maze.solutionMm(c);Path route=new Path();
+                        for(int k=0;k+1<sol.length;k+=2){if(k==0)route.moveTo(sol[0],sol[1]);else route.lineTo(sol[k],sol[k+1]);}cv.drawPath(route,paint);}
+                }
+                paint.setStyle(Paint.Style.FILL);paint.setTextSize(label);paint.setTextAlign(Paint.Align.CENTER);
+                for(int c=0;c<maze.components();c++){float[] m=maze.markers(c);
+                    mazeEndpoint(cv,"START",m[0],m[1],m[2],m[3],label,true,0xff1f8a3b);
+                    if(m[6]==0&&m[7]==0){paint.setColor(0xffc0392b);cv.drawText("FINISH",m[4],m[5]+label*.35f,paint);}
+                    else mazeEndpoint(cv,"FINISH",m[4],m[5],m[6],m[7],label,false,0xffc0392b);}
                 paint.setTextAlign(Paint.Align.LEFT);
             }
             drawRegistrationOverlay(cv,artW,artH);
             drawSpecialtyRiskOverlay(cv,newStyleSelectedLayer,artW);
             cv.restore();cv.restore();vectorZoomLabel(cv);
+        }
+        /** Preview label + arrow just outside a maze opening (outward direction dx,dy). */
+        private void mazeEndpoint(Canvas cv,String text,float x,float y,float dx,float dy,float label,boolean inward,int color){
+            float l=(float)Math.hypot(dx,dy);if(l<1e-6){dx=-1;dy=0;l=1;}dx/=l;dy/=l;
+            float tipX=x-dx*label*.2f,tipY=y-dy*label*.2f,baseX=x+dx*label*.9f,baseY=y+dy*label*.9f,nx=-dy*label*.45f,ny=dx*label*.45f;
+            Path arrow=new Path();
+            if(inward){arrow.moveTo(tipX,tipY);arrow.lineTo(baseX+nx,baseY+ny);arrow.lineTo(baseX-nx,baseY-ny);}
+            else{arrow.moveTo(baseX,baseY);arrow.lineTo(tipX+nx,tipY+ny);arrow.lineTo(tipX-nx,tipY-ny);}
+            arrow.close();paint.setStyle(Paint.Style.FILL);paint.setColor(color);cv.drawPath(arrow,paint);
+            cv.drawText(text,x+dx*label*2.4f,y+dy*label*2.4f+label*.35f,paint);
         }
         private void drawContinuousVectors(Canvas cv){
             final SpaceFillingRibbon.Result ribbon=curveRibbonResult;

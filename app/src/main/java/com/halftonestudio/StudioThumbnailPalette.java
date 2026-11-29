@@ -116,6 +116,7 @@ public final class StudioThumbnailPalette {
         if(n>=0)return new int[]{BLACK,BLACK,BLACK,BLACK,BLACK};
         n=indexOf(StudioThumbnailRegistry.ART,key);
         if(n>=0)return ART[n];
+        if("maze.multilayer".equals(key))return new int[]{0xffd9946a,BLACK,BLACK,BLACK,BLACK}; // base sheet + walls
         if(key!=null&&key.startsWith("maze."))return new int[]{BLACK,BLACK,BLACK,BLACK,BLACK};
         n=StudioThumbnailRegistry.tessellationVariant(key);
         if(n>=0) {
