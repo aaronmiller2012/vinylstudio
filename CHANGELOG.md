@@ -1,3 +1,11 @@
+## Build 573 — stabilization sprint (3.10.1)
+
+- Fixed: Stained Glass exports were refused ("Layer 2 has a self-intersecting cut contour, so nothing was exported") for ordinary photographs, uncropped as well as circle-cropped or Snipped (572 open item E1; host: chelsea uncropped 18 crossing panes, coffee 11). Cause: `StyleKit.removeCollinear` tests every vertex against its original neighbours, so small, simple 20–30-point pane contours collapsed into crossing 4–6-point quads. Stained Glass now uses `removeCollinearKeepingSimple`, which keeps the unsimplified contour when simplification would add a crossing. Other callers are unchanged. Golden: 0 drifts.
+- Full host export matrix (1,172 rows): BLOCKED 3 → 0, FAIL 0, all eight mazes qualified for SVG and DXF.
+- New release gate `run-v3-s573-stabilization-gate.sh`: Stained Glass × 4 photos × uncropped/circle/Snip/transparent × 6/11 in through generate → cut preparation → export source inspection.
+- Verified already fixed (no change): the maze "rectangular/opaque crop" refusal for fresh photos (fixed in 570 by `MazeInputPolicy`).
+- Not verified: device, Design Space import, physical cut.
+
 ## Build 572 — export repair, direct SVG saving and Cricut handoff (3.10.0)
 
 - Fixed: all eight portrait maze styles failed to export (`Unsafe cut ZIP member`). StudioActivity wrote `maze-reference/…` folder members that `StagedCutZip` correctly rejects. Reproduced on the host for 8/8 mazes and on the test tablet with build 571. References are now flat `REFERENCE-maze-*.svg` files with explicit roles; archive validation was not weakened.

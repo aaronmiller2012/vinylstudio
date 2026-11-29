@@ -2,6 +2,10 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 573 (3.10.1) — stabilization sprint
+
+Stained Glass panes stay simple polygons, so Stained Glass exports are no longer refused as self-intersecting (uncropped, circle and Snip). See `STABILIZATION-SPRINT-REPORT.md`.
+
 ## Build 572 (3.10.0) — export repair, direct SVG saving and Cricut handoff
 
 Fixes the 570/571 defect that stopped every portrait maze from exporting ("Unsafe cut ZIP member":

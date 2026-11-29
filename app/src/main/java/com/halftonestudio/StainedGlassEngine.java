@@ -315,7 +315,7 @@ public final class StainedGlassEngine {
                     poly[a]=(poly[a]+ox*p.px+p.px)*sx;
                     poly[a+1]=((poly[a+1]+oy*p.px+p.px)*p.yScale)*sy;
                 }
-                poly=StyleKit.removeCollinear(poly,Math.min(.08f,p.px*.14f));
+                poly=StyleKit.removeCollinearKeepingSimple(poly,Math.min(.08f,p.px*.14f));
                 poly=StyleKit.clipToArtboardOrOriginal(poly,p.px*p.w,p.px*p.h*p.yScale);
                 if(poly.length<6||Math.abs(StyleKit.signedArea(poly))<.08f)continue;
                 glass[paneColors[label]].loops.add(poly);all.add(poly);

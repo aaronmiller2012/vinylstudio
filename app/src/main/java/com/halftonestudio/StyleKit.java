@@ -504,6 +504,17 @@ public final class StyleKit {
         return m >= 6 ? Arrays.copyOf(o, m) : p;
     }
 
+    /** {@link #removeCollinear} for a contour that must stay a simple polygon. Vertices are tested
+     *  against their ORIGINAL neighbours, so a run of near-collinear vertices on a small contour can all
+     *  be dropped together and the remainder can cross itself (573: Stained Glass panes of 20–30
+     *  points collapsed to 4–6-point bowties, which the export inspector correctly refuses). When the
+     *  simplification introduces a self-intersection the unsimplified contour is kept. */
+    public static float[] removeCollinearKeepingSimple(float[] p, float eps) {
+        float[] q = removeCollinear(p, eps);
+        if (q == p || selfIntersections(q, 1) == 0) return q;
+        return selfIntersections(p, 1) == 0 ? p : q;
+    }
+
     /** Chaikin corner cutting on interleaved points with `stride` channels (2 = xy, 3 = xy+width). */
     public static float[] chaikin(float[] a, int stride, boolean closed, int iterations) {
         for (int it = 0; it < iterations; it++) {
