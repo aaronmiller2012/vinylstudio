@@ -9467,6 +9467,10 @@ public class StudioActivity extends Activity {
     String libraryIdForTest(){return currentLibraryId;}
     void openLibraryForTest(String id,String name){if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");loadProject(null,id,name);}
     void bindLibraryForTest(StudioProjectLibrary.Entry entry,ImageView view){projectThumbnails.bind(projectLibrary,entry.id,entry.modified,view);}
+    byte[] captureVisibleArtworkForTest() throws IOException {
+        if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");
+        return artwork.captureVisibleArtworkForTest();
+    }
     void checkpointForTest(){checkpoint();}
     void undoForTest(){history(false);}
     float zoomForTest(){return artwork==null?Float.NaN:artwork.zoomForTest();}
@@ -9795,65 +9799,22 @@ public class StudioActivity extends Activity {
             });}finally{if(!gateReleased)ProjectSaveGate.end();}
         })){projectSession.failSave();ProjectSaveGate.end();}
     }
-    /** UI-thread snapshot; the returned producer rasterizes only captured final artwork off-thread. */
+    /** Capture the same full-color artwork paths drawn by CanvasView, at gallery scale.
+     * A library preview is never made from the source photo or a selected-layer raster.
+     * Snapshot on the UI thread before enqueueing disk work so later edits cannot change it. */
     private ProjectSaveSupport.Thumbnail captureLibraryThumbnail(){
-        final boolean specialtyReady=alternateActive()&&specialtyFinalReady();
-        final Bitmap specialtySnap=specialtyReady?alternatePreviewBitmap:null;
-        final VinylEngine.Result standardSnap=!alternateActive()&&standardFinalReady()?latest:null;
-        final AutoSilhouetteUnderlay.Output thumbnailBase=currentUnderlay();
-        final boolean thumbnailOnly=silhouetteOnly();
-        final SpecialtyPreviewSettings thumbnailPresentation=new SpecialtyPreviewSettings(
-            settings.paper,settings.widthMm,continuousStrokeMm,false,mazeShowSolution,false,-1);
-        final LayeredCellPortraitEngine.Result thumbnailCell=specialtyReady&&layeredCellMode?layeredResult:null;
-        final TessellationEngine.Result thumbnailTess=specialtyReady&&tessellationMode?tessellationResult:null;
-        final MultilayerStencilEngine.Result thumbnailTonal=specialtyReady&&tonalStencilMode?tonalResult:null;
-        final MazePortraitEngine.Result thumbnailMaze=specialtyReady&&mazePortraitMode?mazeResult:null;
-        final Bitmap thumbnailPrepared=specialtyReady?alternatePreparedSource:null;
-        final Path thumbnailPath=specialtyReady&&continuousPreview!=null?new Path(continuousPreview):null;
-        ArtworkDocumentExport.Page capturedPage=null;
+        byte[] encoded=null;
+        Bitmap composite=null;
         try{
-            if(standardSnap!=null){
-                capturedPage=ArtworkDocumentExport.standard(standardSnap,thumbnailBase,thumbnailOnly,false);
-            }else if(specialtyReady&&newStyleActive()&&newStyleResult!=null&&newStyleVectors!=null&&newStyleVectors.source==newStyleResult){
-                // Suite styles are drawn from vectors; alternatePreviewBitmap is
-                // not populated by their render worker.
-                capturedPage=ArtworkDocumentExport.newStyle(newStyleResult,newStyleVectors,
-                    thumbnailBase,settings.paper,0f,thumbnailOnly,false,null,
-                    settings.markStyle,settings.markSizeMm,settings.minimumMm);
-            }else if(specialtyReady&&specialtyVectorCache!=null&&(
-                    (thumbnailTonal!=null&&specialtyVectorCache.source==thumbnailTonal)||
-                    (thumbnailCell!=null&&specialtyVectorCache.source==thumbnailCell)||
-                    (thumbnailTess!=null&&specialtyVectorCache.source==thumbnailTess)||
-                    (curveRibbonResult!=null&&specialtyVectorCache.source==curveRibbonResult)||
-                    (spiralRibbonResult!=null&&specialtyVectorCache.source==spiralRibbonResult))){
-                capturedPage=ArtworkDocumentExport.specialty(specialtyVectorCache,thumbnailBase,
-                    settings.widthMm,settings.paper,0f,thumbnailOnly);
-            }else if(thumbnailTess!=null&&stippleVectorCache!=null&&stippleVectorCache.source==thumbnailTess&&thumbnailTess.stipple!=null){
-                capturedPage=ArtworkDocumentExport.stipple(stippleVectorCache.layers,stippleVectorCache.colors,
-                    thumbnailTess.stipple.options.order.clone(),thumbnailTess.width,thumbnailTess.height,
-                    thumbnailBase,settings.widthMm,settings.paper,0f,thumbnailOnly);
+            if(artwork!=null){
+                composite=artwork.captureLibraryComposite();
+                if(composite!=null)encoded=StudioProjectThumbnails.encode(composite);
             }
-        }catch(RuntimeException|OutOfMemoryError error){
-            android.util.Log.w("VinylLibrary","Cannot capture composite thumbnail",error);
-        }
-        final ArtworkDocumentExport.Page thumbnailPage=capturedPage;
-        final boolean thumbnailSuite=newStyleActive();
-        return ()->{
-                    Bitmap generated=null;
-                    try{
-                        if(thumbnailPage!=null)generated=StudioProjectThumbnails.renderPage(thumbnailPage);
-                        else if(standardSnap!=null)generated=renderStandardCompositePreview(standardSnap,360,thumbnailBase,thumbnailOnly);
-                        else if(thumbnailSuite)return null; // never use a stale raster from another style
-                        else if(thumbnailCell!=null)generated=renderLayeredPreview(thumbnailCell,360,-1,thumbnailPresentation);
-                        else if(thumbnailTess!=null)generated=renderTessPreview(thumbnailTess,360,-1,thumbnailPresentation);
-                        else if(thumbnailTonal!=null)generated=renderTonalPreview(thumbnailTonal,360,-1,thumbnailPresentation);
-                        else if(thumbnailMaze!=null)generated=renderAlternatePreviewBitmap(thumbnailPrepared,thumbnailPath,null,thumbnailMaze,360,thumbnailPresentation);
-                        else if(thumbnailPath!=null&&thumbnailPrepared!=null)
-                            generated=renderAlternatePreviewBitmap(thumbnailPrepared,thumbnailPath,null,null,360,thumbnailPresentation);
-                        else if(specialtySnap!=null)return StudioProjectThumbnails.encode(specialtySnap);
-                        return generated==null?null:StudioProjectThumbnails.encode(generated);
-                    }finally{if(generated!=null)generated.recycle();}
-                };
+        }catch(IOException|RuntimeException|OutOfMemoryError failure){
+            android.util.Log.w("VinylLibrary","Finished artwork thumbnail capture failed",failure);
+        }finally{if(composite!=null)composite.recycle();}
+        final byte[] snapshot=encoded;
+        return ()->snapshot;
     }
     /** Loaded projects can have a missing, stale or original-photo preview from an older build.
      * Regenerate on open, without changing the project archive or its modification time.
@@ -12882,6 +12843,8 @@ public class StudioActivity extends Activity {
         private float gestureSnapshotZoom,gestureSnapshotPanX,gestureSnapshotPanY;
         private final RectF gestureSnapshotDest=new RectF();
         private boolean capturingGestureSnapshot=false;
+        private boolean capturingLibraryComposite=false;
+        private int libraryCaptureWidth,libraryCaptureHeight;
         private void releaseGestureSnapshot(){
             Bitmap old=gestureSnapshot;gestureSnapshot=null;
             if(old!=null&&!old.isRecycled())old.recycle();
@@ -12980,7 +12943,14 @@ public class StudioActivity extends Activity {
             if(zoomShortcut!=null)zoomShortcut.setText(getString(R.string.zoom_percent,Math.round(zoom*100f)));
         }
         private void clamp(){panX=ViewportMath.limitPan(panX,zoom,getWidth());panY=ViewportMath.limitPan(panY,zoom,getHeight());}
-        private void setupTransform(float ww,float hh){scale=Math.min((getWidth()-dp(25))/ww,(getHeight()-dp(28))/hh);if(scale<0)scale=1;originX=(getWidth()-ww*scale)/2f;originY=(getHeight()-hh*scale)/2f;}
+        private void setupTransform(float ww,float hh){
+            if(capturingLibraryComposite){
+                scale=Math.min(libraryCaptureWidth/ww,libraryCaptureHeight/hh);
+                originX=(libraryCaptureWidth-ww*scale)/2f;originY=(libraryCaptureHeight-hh*scale)/2f;
+                return;
+            }
+            scale=Math.min((getWidth()-dp(25))/ww,(getHeight()-dp(28))/hh);if(scale<0)scale=1;originX=(getWidth()-ww*scale)/2f;originY=(getHeight()-hh*scale)/2f;
+        }
         // Every renderer publishes the physical artwork rectangle used by its Canvas.
         // Hit testing MUST NOT consult `latest`: it may be a different engine or stale.
         private float viewedArtW=0f,viewedArtH=0f,viewedPad=0f;
@@ -12992,6 +12962,7 @@ public class StudioActivity extends Activity {
             setupTransform(artW+2*pad,artH+2*pad);
         }
         private float previewMarkPad(float artW,float artH,float pad){
+            if(capturingLibraryComposite)return 0f;
             // Do not change scale/origin underneath the finger while dragging a mark.
             if(draggedMark>=0&&markDragFixedPad>=0f)return markDragFixedPad;
             // The mark can extend the physical export sheet, but must not resize
@@ -13036,7 +13007,7 @@ public class StudioActivity extends Activity {
             return cachedDefaultMarks;
         }
         private void drawRegistrationOverlay(Canvas cv,float artW,float artH){
-            if(!settings.registration||tool==8)return;
+            if(capturingLibraryComposite||!settings.registration||tool==8)return;
             float[][] marks=displayedMarks(artW,artH);
             float minCut=Math.min(settings.minimumMm,settings.markSizeMm*.9f);
             int hash=java.util.Arrays.deepHashCode(marks);
@@ -13186,7 +13157,7 @@ public class StudioActivity extends Activity {
          * This display overlay never enters source SVG paths or export geometry.
          */
         private void drawSpecialtyRiskOverlay(Canvas cv,int selected,float artworkWidthMm){
-            if(!showCutRiskMarkers||alternatePreviewDraft||silhouetteOnly()||basePreviewActive()||
+            if(capturingLibraryComposite||!showCutRiskMarkers||alternatePreviewDraft||silhouetteOnly()||basePreviewActive()||
                 specialtyRiskSource!=currentSpecialtyRiskSource())return;
             if(previewMode==2&&selected<0)selected=0;
             float radius=Math.max(1.1f,artworkWidthMm/105f);
@@ -13328,7 +13299,7 @@ public class StudioActivity extends Activity {
             final float nativeH=maze!=null?maze.canvasSizePx:
                 (src!=null?src.getHeight():Math.max(1,alternatePreparedHeight));
             final float artW=settings.widthMm,artH=artW*nativeH/Math.max(1f,nativeW);
-            final float pad=Math.max(0f,settings.outerSpacingMm);
+            final float pad=capturingLibraryComposite?0f:Math.max(0f,settings.outerSpacingMm);
             cv.drawColor(CANVAS);setArtworkTransform(artW,artH,pad);
             cv.save();cv.translate(getWidth()/2f+panX,getHeight()/2f+panY);
             cv.scale(zoom,zoom);cv.translate(-getWidth()/2f,-getHeight()/2f);
@@ -13405,6 +13376,107 @@ public class StudioActivity extends Activity {
                 paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.RIGHT);
                 cv.drawText(zoomLabel(zoom)+"× · vector",getWidth()-dp(16),dp(60),paint);
                 paint.setTextAlign(Paint.Align.LEFT);
+            }
+        }
+        /** Common standard artwork layer painter; the capture resets inspection state to composite. */
+        private void drawStandardArtworkLayers(Canvas cv,VinylEngine.Result r,CanvasGeometry cache){
+        if(!silhouetteOnly()&&!basePreviewActive()&&cache!=null&&cache.source==r){
+            for(int li=0;li<cache.paths.length;li++){
+                if(chosen>=0&&chosen!=li)continue;
+                if(previewMode==2&&chosen<0&&li!=0)continue;
+                if(chosen>=0){
+                    // Inspection may show a deliberately skipped sheet so
+                    // its source contours remain available for restoration.
+                    if(!r.settings.layers.get(li).enabled)continue;
+                }else if(!VinylEngine.cutLayer(r,li))continue;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(previewMode==1?Color.BLACK:liveColorPreview.colorFor(li,r.settings.layers.get(li).color));
+                cv.drawPath(cache.paths[li],paint);
+            }
+        }
+        }
+        /** Gallery thumbnail from the actual canvas renderer, with no viewport or inspection state.
+         * Only final, owned vector geometry may enter this path. Never call drawEditedPhoto. */
+        private Bitmap captureLibraryComposite(){
+            if(photo==null||!(alternateActive()?specialtyFinalReady():standardFinalReady()))return null;
+            final VinylEngine.Result standard=!alternateActive()?latest:null;
+            final CanvasGeometry standardPaths=canvasGeometry;
+            final NewStyleVectorCache suite=newStyleVectors;
+            final SpecialtyVectorCache specialty=specialtyVectorCache;
+            final StippleVectorCache stipple=stippleVectorCache;
+            final boolean useStipple=alternateActive()&&stippleActive()&&stipple!=null&&stipple.source==tessellationResult;
+            final boolean useSuite=alternateActive()&&newStyleActive()&&suite!=null&&suite.source==newStyleResult;
+            final boolean useSpecialty=alternateActive()&&!newStyleActive()&&specialty!=null&&
+                ((tonalStencilMode&&specialty.source==tonalResult)||(layeredCellMode&&specialty.source==layeredResult)||
+                (tessellationMode&&specialty.source==tessellationResult)||
+                (continuousStyle!=null&&(specialty.source==curveRibbonResult||specialty.source==spiralRibbonResult)));
+            final boolean useContinuous=alternateActive()&&!newStyleActive()&&
+                ((mazePortraitMode&&mazeResult!=null)||(continuousStyle!=null&&continuousPreview!=null));
+            float w,h;
+            if(standard!=null&&standardPaths!=null&&standardPaths.source==standard){
+                w=standard.settings.widthMm;h=standard.heightMm;
+            }else if(useStipple){w=settings.widthMm;h=w*stipple.source.height/Math.max(1f,stipple.source.width);}
+            else if(useSuite){w=suite.source.widthMm;h=suite.source.heightMm;}
+            else if(useSpecialty){w=settings.widthMm;h=w*specialty.height/Math.max(1f,specialty.width);}
+            else if(useContinuous){
+                w=settings.widthMm;h=mazePortraitMode&&mazeResult!=null?w:
+                    w*Math.max(1,alternatePreparedHeight)/Math.max(1f,alternatePreparedWidth);
+            }else return null;
+            if(!Float.isFinite(w)||!Float.isFinite(h)||w<=0||h<=0)return null;
+            final float fit=720f/Math.max(w,h);
+            libraryCaptureWidth=Math.max(1,Math.round(w*fit));libraryCaptureHeight=Math.max(1,Math.round(h*fit));
+            Bitmap result=Bitmap.createBitmap(libraryCaptureWidth,libraryCaptureHeight,Bitmap.Config.ARGB_8888);
+            final float oldZoom=zoom,oldPanX=panX,oldPanY=panY,oldScale=scale,oldX=originX,oldY=originY;
+            final float oldArtW=viewedArtW,oldArtH=viewedArtH,oldPad=viewedPad;
+            final int oldChosen=chosen,oldSuite=newStyleSelectedLayer,oldTess=tessSelectedLayer,
+                oldTonal=tonalSelectedLayer,oldMode=previewMode;
+            final boolean oldOriginal=showOriginal,oldCompare=holdCompare,oldBase=previewBaseOnly,oldOutlines=stippleShowCutOutlines;
+            final Paint oldPaint=new Paint(paint);
+            boolean complete=false;
+            try{
+                capturingLibraryComposite=true;
+                zoom=1f;panX=0f;panY=0f;
+                chosen=-1;newStyleSelectedLayer=-1;tessSelectedLayer=-1;tonalSelectedLayer=-1;previewMode=0;
+                showOriginal=false;holdCompare=false;previewBaseOnly=false;stippleShowCutOutlines=false;
+                Canvas cv=new Canvas(result);
+                paint.setAlpha(255);paint.setPathEffect(null);
+                if(standard!=null&&standardPaths!=null&&standardPaths.source==standard){
+                    cv.drawColor(standard.settings.paper);
+                    setArtworkTransform(w,h,0f);
+                    cv.save();cv.translate(originX,originY);cv.scale(scale,scale);
+                    drawUnderlayInArtworkMm(cv,false);
+                    drawStandardArtworkLayers(cv,standard,standardPaths);
+                    cv.restore();
+                }else if(useStipple)drawStippleVectors(cv,stipple);
+                else if(useSuite)drawNewStyleVectors(cv,suite);
+                else if(useSpecialty)drawSpecialtyVectors(cv,specialty);
+                else if(useContinuous)drawContinuousVectors(cv);
+                complete=true;return result;
+            }finally{
+                capturingLibraryComposite=false;zoom=oldZoom;panX=oldPanX;panY=oldPanY;
+                scale=oldScale;originX=oldX;originY=oldY;viewedArtW=oldArtW;viewedArtH=oldArtH;viewedPad=oldPad;
+                chosen=oldChosen;newStyleSelectedLayer=oldSuite;tessSelectedLayer=oldTess;tonalSelectedLayer=oldTonal;previewMode=oldMode;
+                showOriginal=oldOriginal;holdCompare=oldCompare;previewBaseOnly=oldBase;stippleShowCutOutlines=oldOutlines;
+                paint.set(oldPaint);
+                if(!complete)result.recycle();
+            }
+        }
+        /** Independent test reference: draw the actual onscreen View and crop to its artwork rectangle. */
+        private byte[] captureVisibleArtworkForTest() throws IOException {
+            if(getWidth()<1||getHeight()<1||Math.abs(zoom-1f)>.001f||Math.abs(panX)>.001f||Math.abs(panY)>.001f)
+                throw new IOException("Test requires a fitted artwork view");
+            Bitmap screen=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);
+            Bitmap cropped=null;
+            try{
+                draw(new Canvas(screen));
+                int left=Math.max(0,Math.round(originX+viewedPad*scale));
+                int top=Math.max(0,Math.round(originY+viewedPad*scale));
+                int width=Math.min(screen.getWidth()-left,Math.max(1,Math.round(viewedArtW*scale)));
+                int height=Math.min(screen.getHeight()-top,Math.max(1,Math.round(viewedArtH*scale)));
+                cropped=Bitmap.createBitmap(screen,left,top,width,height);
+                return StudioProjectThumbnails.encode(cropped);
+            }finally{
+                if(cropped!=null&&cropped!=screen)cropped.recycle();screen.recycle();
             }
         }
         @Override protected void onDraw(Canvas cv){super.onDraw(cv);
@@ -13507,20 +13579,7 @@ public class StudioActivity extends Activity {
                 // the mounting substrate; the actual full composite still has L1.
                 if(chosen<0)drawUnderlayInArtworkMm(cv,false);
                 CanvasGeometry cache=canvasGeometry;
-                if(!silhouetteOnly()&&!basePreviewActive()&&cache!=null&&cache.source==r){
-                    for(int li=0;li<cache.paths.length;li++){
-                        if(chosen>=0&&chosen!=li)continue;
-                        if(previewMode==2&&chosen<0&&li!=0)continue;
-                        if(chosen>=0){
-                            // Inspection may show a deliberately skipped sheet so
-                            // its source contours remain available for restoration.
-                            if(!r.settings.layers.get(li).enabled)continue;
-                        }else if(!VinylEngine.cutLayer(r,li))continue;
-                        paint.setStyle(Paint.Style.FILL);
-                        paint.setColor(previewMode==1?Color.BLACK:liveColorPreview.colorFor(li,r.settings.layers.get(li).color));
-                        cv.drawPath(cache.paths[li],paint);
-                    }
-                }
+                drawStandardArtworkLayers(cv,r,cache);
             }
             // Draw bounded geometry-derived advisory locations, not an obsolete
             // preview bitmap. Artwork and marker coordinates share millimeters.

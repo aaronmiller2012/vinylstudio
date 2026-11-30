@@ -84,6 +84,9 @@ final class DeviceRegression {
             importPortrait();
             style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.PRISMATIC_DIAGONAL));
             check(waitSettled(120_000),"Prismatic artwork did not settle");
+            onMain(()->{activity.zoomToForTest(1f);return null;});
+            in.waitForIdleSync();
+            byte[] visible=onMain(()->activity.captureVisibleArtworkForTest());
             onMain(()->{activity.saveLibraryForTest("Library preview test");return null;});
             long end=SystemClock.elapsedRealtime()+120_000;
             while(SystemClock.elapsedRealtime()<end){
@@ -95,8 +98,12 @@ final class DeviceRegression {
             final String savedId=id;
             byte[] jpeg=java.nio.file.Files.readAllBytes(library.preview(id).toPath());
             Bitmap source=portrait();
-            try{check(!java.util.Arrays.equals(jpeg,StudioProjectThumbnails.encode(source)),"saved source photo instead of styled preview");}
-            finally{source.recycle();}
+            try{
+                double artworkError=previewDifference(jpeg,visible);
+                double sourceError=previewDifference(jpeg,StudioProjectThumbnails.encode(source));
+                check(artworkError<30.0,"saved preview differs from actual artwork: "+artworkError);
+                check(artworkError+3.0<sourceError,"saved preview closer to source photo than artwork: "+artworkError+" / "+sourceError);
+            }finally{source.recycle();}
             Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);
             check(decoded!=null&&decoded.getWidth()==360&&decoded.getHeight()==360,"invalid styled JPEG");
             // Actual nonuniform artwork, not a blank placeholder.
@@ -126,7 +133,30 @@ final class DeviceRegression {
                 if(displayed)break;SystemClock.sleep(100);
             }
             check(displayed,"library card did not decode repaired preview");
+            byte[] shown=onMain(()->{
+                Bitmap b=((android.graphics.drawable.BitmapDrawable)view.getDrawable()).getBitmap();
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                check(b.compress(Bitmap.CompressFormat.PNG,100,bytes),"gallery bitmap encode");
+                return bytes.toByteArray();
+            });
+            check(previewDifference(shown,java.nio.file.Files.readAllBytes(library.preview(id).toPath()))<8.0,
+                "gallery displayed different pixels from persisted artwork");
         }finally{close();if(id!=null)library.delete(id);}
+    }
+    private static double previewDifference(byte[] a,byte[] b){
+        Bitmap x=android.graphics.BitmapFactory.decodeByteArray(a,0,a.length);
+        Bitmap y=android.graphics.BitmapFactory.decodeByteArray(b,0,b.length);
+        check(x!=null&&y!=null,"invalid preview comparison");
+        try{
+            check(x.getWidth()==360&&x.getHeight()==360&&y.getWidth()==360&&y.getHeight()==360,"preview size");
+            double error=0;int samples=0;
+            // Sample the interior to avoid 1-pixel screen rasterization/crop differences.
+            for(int row=30;row<330;row+=3)for(int col=30;col<330;col+=3){
+                int p=x.getPixel(col,row),q=y.getPixel(col,row);
+                error+=Math.abs(Color.red(p)-Color.red(q))+Math.abs(Color.green(p)-Color.green(q))+Math.abs(Color.blue(p)-Color.blue(q));samples+=3;
+            }
+            return error/samples;
+        }finally{x.recycle();y.recycle();}
     }
     /** M8 F2: cancelling the Style Picker returns tab and panel to the previous workspace. */
     void f2() throws Exception {
