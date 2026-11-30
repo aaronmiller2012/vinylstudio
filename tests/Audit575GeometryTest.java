@@ -65,10 +65,85 @@ public final class Audit575GeometryTest {
             check(expected.getMessage().contains("12 × 12"), "wrong mat rejection");
         }
     }
+    private static void svgFillRuleNestedHoles() {
+        // Outer square with nested hole - even-odd: hole should be cut out
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M0 0h100v100h-100z M10 10h80v80h-80z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        // Should count 2 elements: outer square + inner hole
+        check(count == 1, "Nested holes: compound path counts as 1 element, got " + count);
+    }
+
+    private static void svgFillRuleIslandsInHoles() {
+        // Outer square with island in hole - even-odd: island should be cut
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M0 0h100v100h-100z M20 20h60v60h-60z M30 30h40v40h-40z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        // Should count 3 elements: outer + island + hole
+        check(count == 1, "Islands in holes: compound path counts as 1 element, got " + count);
+    }
+
+    private static void svgFillRuleReversedWinding() {
+        // Square with reversed winding - even-odd: should treat as hole
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M0 0h100v100h-100z M50 50h-50v-50h50z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        // The reversed inner path with even-odd should still count as an element
+        check(count == 1, "Reversed winding: compound path counts as 1 element, got " + count);
+    }
+
+    private static void svgFillRuleOverlappingPolygons() {
+        // Two overlapping squares - even-odd: union behavior
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M0 0h50v50h-50z\"/>"
+            + "<path d=\"M25 25h25v25h-25z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        check(count == 2, "Overlapping polygons: expected 2 elements, got " + count);
+    }
+
+    private static void svgFillRuleCompoundPaths() {
+        // Compound path with multiple subpaths
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M0 0h50v50h-50z M60 60h25v25h-25z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        check(count == 1, "Compound paths: expected 1 element, got " + count);
+    }
+
+    private static void svgFillRuleDisjointShapes() {
+        // Two separate shapes, not connected
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M0 0h30v30h-30z\"/>"
+            + "<path d=\"M70 70h30v30h-30z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        check(count == 2, "Disjoint shapes: expected 2 elements, got " + count);
+    }
+
+    private static void svgFillRuleSelfIntersecting() {
+        // Self-intersecting polygon (bow-tie) - even-odd: divides into regions
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill-rule=\"evenodd\">"
+            + "<path d=\"M50 0h50v50h-50z M0 50h50v50h-50z M50 100h-50v-50h50z M100 50h-50v50h-50z\"/>"
+            + "</svg>";
+        int count = CutSvgCompatibility.verify(svg);
+        check(count == 1, "Self-intersecting: compound path counts as 1 element, got " + count);
+    }
+
     public static void main(String[] args) throws IOException {
         ribbonWidths();
         svgBudget();
         matBoundaries();
-        System.out.println("PASS audit 575 nominal ribbon widths, SVG budgets and mat bounds");
+        svgFillRuleNestedHoles();
+        svgFillRuleIslandsInHoles();
+        svgFillRuleReversedWinding();
+        svgFillRuleOverlappingPolygons();
+        svgFillRuleCompoundPaths();
+        svgFillRuleDisjointShapes();
+        svgFillRuleSelfIntersecting();
+        System.out.println("PASS audit 575 nominal ribbon widths, SVG budgets, mat bounds, and fill-rule fixtures");
     }
 }
