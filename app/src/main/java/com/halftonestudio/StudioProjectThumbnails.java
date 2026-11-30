@@ -27,6 +27,22 @@ final class StudioProjectThumbnails implements AutoCloseable {
 
     StudioProjectThumbnails(Handler main){ui=main;}
 
+    /** Rasterize the same physical composite used for artwork export, at card scale. */
+    static Bitmap renderPage(ArtworkDocumentExport.Page page){
+        float scale=360f/Math.max(page.widthMm,page.heightMm);
+        int w=Math.max(1,Math.round(page.widthMm*scale));
+        int h=Math.max(1,Math.round(page.heightMm*scale));
+        Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        boolean complete=false;
+        try{
+            Canvas canvas=new Canvas(image);
+            canvas.scale(w/page.widthMm,h/page.heightMm);
+            page.drawing.draw(canvas);
+            complete=true;
+            return image;
+        }finally{if(!complete)image.recycle();}
+    }
+
     static byte[] encode(Bitmap source) throws IOException {
         if(source==null)throw new IOException("Cannot preview an empty project");
         final int side=360;
@@ -47,7 +63,7 @@ final class StudioProjectThumbnails implements AutoCloseable {
         view.setTag(id);
         Bitmap hit=cache.get(id);
         if(hit!=null&&!hit.isRecycled()){view.setImageBitmap(hit);return;}
-        view.setImageDrawable(null);
+        view.setImageResource(android.R.drawable.ic_menu_gallery);
         final int requestEpoch=epoch;
         WeakReference<ImageView> target=new WeakReference<>(view);
         try{worker.execute(()->{

@@ -9674,20 +9674,86 @@ public class StudioActivity extends Activity {
             .setNegativeButton("Cancel",null).show();
     }
     private void saveProjectToLibrary(String projectName){saveProjectToLibrary(projectName,false,null);}
+    private boolean waitingForLibraryPreview;
     private void saveProjectToLibrary(String projectName,boolean saveAs,Runnable afterSaved){
+        saveProjectToLibrary(projectName,saveAs,afterSaved,false);
+    }
+    private void saveProjectToLibrary(String projectName,boolean saveAs,Runnable afterSaved,boolean allowMissingPreview){
         if(photo==null){toast(getString(R.string.ui_import_a_photograph_before_saving));return;}
         if(projectSession.isSaving()||ProjectSaveGate.busy()){toast(getString(R.string.ui_a_project_save_is_already_running_e1988f));return;}
         if(!snipDraft.isEmpty()||editingSnipIndex>=0){toast(getString(R.string.ui_finish_the_current_snip_before_saving_72686b));return;}
+        if(waitingForLibraryPreview){toast("Waiting for the artwork preview");return;}
+        if(!allowMissingPreview&&!(alternateActive()?specialtyFinalReady():standardFinalReady())){
+            // Prepare intentionally cancels geometry jobs. Move to Adjust so the
+            // exact saved edit can finish rendering; never save an unrelated photo.
+            if(activeWorkspace==0)setTool(1);
+            final Bitmap requestedPhoto=photo;
+            final long requestedRevision=projectSession.revision();
+            final long deadline=android.os.SystemClock.uptimeMillis()+60_000L;
+            waitingForLibraryPreview=true;
+            toast("Waiting for the finished artwork before saving");
+            handler.post(new Runnable(){
+                @Override public void run(){
+                    if(activityDestroyed||isFinishing()){waitingForLibraryPreview=false;return;}
+                    if(photo!=requestedPhoto||projectSession.revision()!=requestedRevision){
+                        waitingForLibraryPreview=false;toast("Project changed; save again to include your edits");return;
+                    }
+                    if(alternateActive()?specialtyFinalReady():standardFinalReady()){
+                        waitingForLibraryPreview=false;saveProjectToLibrary(projectName,saveAs,afterSaved,true);return;
+                    }
+                    if(android.os.SystemClock.uptimeMillis()>=deadline){
+                        waitingForLibraryPreview=false;saveProjectToLibrary(projectName,saveAs,afterSaved,true);return;
+                    }
+                    handler.postDelayed(this,150L);
+                }
+            });
+            return;
+        }
         final Bitmap photoSnap=photo,originalSnap=originalPhoto==null?photo:originalPhoto;
         final byte[] originalSourceSnap=restoredOriginalSource;
         final File nativeSourceFile=NativeOriginalPhoto.active(getFilesDir());
         if(nativeSourceTooLargeForPortableZip(nativeSourceFile,originalSourceSnap))
             toast(getString(R.string.ui_camera_native_source_exceeds_20_mb));
         final boolean requireArchiveOriginal=encodedProjectOriginal;
-        final Bitmap specialtySnap=alternateActive()&&specialtyFinalReady()?alternatePreviewBitmap:null;
+        final boolean specialtyReady=alternateActive()&&specialtyFinalReady();
+        final Bitmap specialtySnap=specialtyReady?alternatePreviewBitmap:null;
         final VinylEngine.Result standardSnap=!alternateActive()&&standardFinalReady()?latest:null;
         final AutoSilhouetteUnderlay.Output thumbnailBase=currentUnderlay();
         final boolean thumbnailOnly=silhouetteOnly();
+        final SpecialtyPreviewSettings thumbnailPresentation=new SpecialtyPreviewSettings(
+            settings.paper,settings.widthMm,continuousStrokeMm,false,mazeShowSolution,false,-1);
+        final LayeredCellPortraitEngine.Result thumbnailCell=specialtyReady&&layeredCellMode?layeredResult:null;
+        final TessellationEngine.Result thumbnailTess=specialtyReady&&tessellationMode?tessellationResult:null;
+        final MultilayerStencilEngine.Result thumbnailTonal=specialtyReady&&tonalStencilMode?tonalResult:null;
+        final MazePortraitEngine.Result thumbnailMaze=specialtyReady&&mazePortraitMode?mazeResult:null;
+        final Bitmap thumbnailPrepared=specialtyReady?alternatePreparedSource:null;
+        final Path thumbnailPath=specialtyReady&&continuousPreview!=null?new Path(continuousPreview):null;
+        ArtworkDocumentExport.Page capturedPage=null;
+        try{
+            if(specialtyReady&&newStyleActive()&&newStyleResult!=null&&newStyleVectors!=null&&newStyleVectors.source==newStyleResult){
+                // Suite styles are drawn from vectors; alternatePreviewBitmap is
+                // not populated by their render worker.
+                capturedPage=ArtworkDocumentExport.newStyle(newStyleResult,newStyleVectors,
+                    thumbnailBase,settings.paper,0f,thumbnailOnly,false,null,
+                    settings.markStyle,settings.markSizeMm,settings.minimumMm);
+            }else if(specialtyReady&&specialtyVectorCache!=null&&(
+                    (thumbnailTonal!=null&&specialtyVectorCache.source==thumbnailTonal)||
+                    (thumbnailCell!=null&&specialtyVectorCache.source==thumbnailCell)||
+                    (thumbnailTess!=null&&specialtyVectorCache.source==thumbnailTess)||
+                    (curveRibbonResult!=null&&specialtyVectorCache.source==curveRibbonResult)||
+                    (spiralRibbonResult!=null&&specialtyVectorCache.source==spiralRibbonResult))){
+                capturedPage=ArtworkDocumentExport.specialty(specialtyVectorCache,thumbnailBase,
+                    settings.widthMm,settings.paper,0f,thumbnailOnly);
+            }else if(thumbnailTess!=null&&stippleVectorCache!=null&&stippleVectorCache.source==thumbnailTess&&thumbnailTess.stipple!=null){
+                capturedPage=ArtworkDocumentExport.stipple(stippleVectorCache.layers,stippleVectorCache.colors,
+                    thumbnailTess.stipple.options.order.clone(),thumbnailTess.width,thumbnailTess.height,
+                    thumbnailBase,settings.widthMm,settings.paper,0f,thumbnailOnly);
+            }
+        }catch(RuntimeException|OutOfMemoryError error){
+            android.util.Log.w("VinylLibrary","Cannot capture composite thumbnail",error);
+        }
+        final ArtworkDocumentExport.Page thumbnailPage=capturedPage;
+        final boolean thumbnailSuite=newStyleActive();
         final String json,style=projectStyleName();
         try{json=toJson(settings).toString();}
         catch(RuntimeException|OutOfMemoryError error){reportProjectCaptureFailure(error);return;}
@@ -9706,14 +9772,19 @@ public class StudioActivity extends Activity {
                 byte[] thumb=ProjectSaveSupport.optionalThumbnail(()->{
                     Bitmap generated=null;
                     try{
-                        if(specialtySnap!=null)return StudioProjectThumbnails.encode(specialtySnap);
-                        if(standardSnap!=null){
-                            generated=renderStandardCompositePreview(standardSnap,360,thumbnailBase,thumbnailOnly);
-                            return StudioProjectThumbnails.encode(generated);
-                        }
-                        return StudioProjectThumbnails.encode(photoSnap);
+                        if(thumbnailPage!=null)generated=StudioProjectThumbnails.renderPage(thumbnailPage);
+                        else if(standardSnap!=null)generated=renderStandardCompositePreview(standardSnap,360,thumbnailBase,thumbnailOnly);
+                        else if(thumbnailSuite)return null; // never use a stale raster from another style
+                        else if(thumbnailCell!=null)generated=renderLayeredPreview(thumbnailCell,360,-1,thumbnailPresentation);
+                        else if(thumbnailTess!=null)generated=renderTessPreview(thumbnailTess,360,-1,thumbnailPresentation);
+                        else if(thumbnailTonal!=null)generated=renderTonalPreview(thumbnailTonal,360,-1,thumbnailPresentation);
+                        else if(thumbnailMaze!=null)generated=renderAlternatePreviewBitmap(thumbnailPrepared,thumbnailPath,null,thumbnailMaze,360,thumbnailPresentation);
+                        else if(specialtySnap!=null)return StudioProjectThumbnails.encode(specialtySnap);
+                        else if(thumbnailPath!=null&&thumbnailPrepared!=null)
+                            generated=renderAlternatePreviewBitmap(thumbnailPrepared,thumbnailPath,null,null,360,thumbnailPresentation);
+                        return generated==null?null:StudioProjectThumbnails.encode(generated);
                     }finally{if(generated!=null)generated.recycle();}
-                },()->StudioProjectThumbnails.encode(photoSnap),
+                },null,
                     error->android.util.Log.w("VinylLibrary","Optional thumbnail unavailable",error));
                 StudioProjectLibrary.Entry entry;
                 // Source fidelity gate: never fall back to a preview if the
@@ -9751,7 +9822,8 @@ public class StudioActivity extends Activity {
                     }
                     projectThumbnails.remove(entry.id);
                     if(status!=null)status.setText(projectSession.isDirty()?"Snapshot saved; new edits are unsaved":"Project saved to library");
-                    toast(projectSession.isDirty()?"Saved snapshot; newer edits remain unsaved":"Project saved");
+                    toast(thumb==null?"Project saved; artwork preview unavailable. Open and resave after rendering.":
+                        projectSession.isDirty()?"Saved snapshot; newer edits remain unsaved":"Project saved");
                     if(afterSaved!=null){
                         if(safeToSwitch)afterSaved.run();
                         else toast(getString(R.string.ui_finish_saving_newer_changes_before_switching));
