@@ -306,6 +306,30 @@ final class StudioProjectLibrary {
     synchronized File preview(String id){
         File bundle=listedBundle(id);return bundle!=null?new File(bundle,"preview.jpg"):asset(id,".jpg");
     }
+    /** Identity of the exact committed archive; preview files are derived assets. */
+    synchronized String previewRevision(String id){
+        if(!valid(id))return null;
+        File zip=archive(id);
+        return zip.isFile()?fingerprint(zip):null;
+    }
+    /** Replace only the derived preview of the revision we actually rendered.
+     * A concurrent save, deletion or fallback to an older archive rejects the repair. */
+    synchronized boolean replacePreview(String id,String expectedRevision,byte[] thumbnail) throws IOException {
+        if(!valid(id)||expectedRevision==null||thumbnail==null||thumbnail.length==0)return false;
+        ThumbnailHeader.validate(thumbnail);
+        File zip=archive(id);
+        if(!zip.isFile()||!expectedRevision.equals(fingerprint(zip)))return false;
+        File target=zip.getName().equals("project.zip")?new File(zip.getParentFile(),"preview.jpg"):asset(id,".jpg");
+        File stage=File.createTempFile("vinyl-preview-",".tmp",target.getParentFile());
+        try{
+            try(FileOutputStream out=new FileOutputStream(stage)){out.write(thumbnail);out.getFD().sync();}
+            try{Files.move(stage.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+            catch(java.nio.file.AtomicMoveNotSupportedException fallback){
+                Files.move(stage.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        }finally{if(stage.exists())stage.delete();}
+    }
     private Entry describe(String id){
         File bundle=listedBundle(id);
         File zip=bundle!=null?new File(bundle,"project.zip"):asset(id,".zip");

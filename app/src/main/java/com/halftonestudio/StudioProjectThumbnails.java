@@ -23,6 +23,9 @@ final class StudioProjectThumbnails implements AutoCloseable {
             Thread t=new Thread(r,"VinylThumbs");t.setPriority(Thread.NORM_PRIORITY-1);return t;
         },new ThreadPoolExecutor.DiscardOldestPolicy());
     private volatile int epoch;
+    // Per-project generation prevents one repair from cancelling unrelated card decodes.
+    private final java.util.Map<String,Long> invalidations=new java.util.HashMap<>();
+    private long nextInvalidation;
     private volatile boolean closed;
 
     StudioProjectThumbnails(Handler main){ui=main;}
@@ -59,9 +62,11 @@ final class StudioProjectThumbnails implements AutoCloseable {
         }finally{thumb.recycle();}
     }
 
-    void bind(StudioProjectLibrary library,String id,ImageView view){
-        view.setTag(id);
-        Bitmap hit=cache.get(id);
+    void bind(StudioProjectLibrary library,String id,long modified,ImageView view){
+        final String key=id+":"+modified;
+        final long invalidation=invalidations.getOrDefault(id,0L);
+        view.setTag(key);
+        Bitmap hit=cache.get(key);
         if(hit!=null&&!hit.isRecycled()){view.setImageBitmap(hit);return;}
         view.setImageResource(android.R.drawable.ic_menu_gallery);
         final int requestEpoch=epoch;
@@ -87,15 +92,20 @@ final class StudioProjectThumbnails implements AutoCloseable {
             catch(OutOfMemoryError memory){Log.w("VinylLibrary","Thumbnail omitted: memory pressure",memory);}
             final Bitmap ready=decoded;
             ui.post(()->{
-                if(closed||requestEpoch!=epoch){if(ready!=null)ready.recycle();return;}
+                if(closed||requestEpoch!=epoch||invalidation!=invalidations.getOrDefault(id,0L)){
+                    if(ready!=null)ready.recycle();return;
+                }
                 if(ready==null)return;
-                cache.put(id,ready);
+                cache.put(key,ready);
                 ImageView image=target.get();
-                if(image!=null&&id.equals(image.getTag()))image.setImageBitmap(ready);
+                if(image!=null&&key.equals(image.getTag()))image.setImageBitmap(ready);
             });
         });}catch(RejectedExecutionException ignored){}
     }
-    void remove(String id){epoch++;cache.remove(id);}
-    void evictAll(){epoch++;worker.getQueue().clear();cache.evictAll();}
+    void remove(String id){
+        invalidations.put(id,++nextInvalidation);
+        for(String key:cache.snapshot().keySet())if(key.startsWith(id+":"))cache.remove(key);
+    }
+    void evictAll(){epoch++;invalidations.clear();worker.getQueue().clear();cache.evictAll();}
     @Override public void close(){closed=true;epoch++;worker.shutdownNow();cache.evictAll();}
 }

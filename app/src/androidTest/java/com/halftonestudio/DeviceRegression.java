@@ -66,6 +66,7 @@ final class DeviceRegression {
 
     // ---------------------------------------------------------------- in-process cases
     void inProcess(java.util.Map<String,StageCase> cases){
+        cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
         cases.put("m7_b1_status_follows_style",this::b1);
         cases.put("m7_b2_subtitle_keeps_project_name",this::b2);
         cases.put("m7_b3_failed_import_restores_status",this::b3);
@@ -73,6 +74,59 @@ final class DeviceRegression {
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
+    }
+    /** Real Bitmap/Canvas/JPEG and project library, not a source-text check. */
+    void libraryPreview() throws Exception {
+        requireSandbox();launch();
+        StudioProjectLibrary library=StudioProjectLibrary.shared(in.getTargetContext().getFilesDir());
+        String id=null;
+        try{
+            importPortrait();
+            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.PRISMATIC_DIAGONAL));
+            check(waitSettled(120_000),"Prismatic artwork did not settle");
+            onMain(()->{activity.saveLibraryForTest("Library preview test");return null;});
+            long end=SystemClock.elapsedRealtime()+120_000;
+            while(SystemClock.elapsedRealtime()<end){
+                id=onMain(()->activity.libraryIdForTest());
+                if(id!=null&&library.preview(id).isFile())break;
+                SystemClock.sleep(150);
+            }
+            check(id!=null&&library.preview(id).isFile(),"no saved preview JPEG");
+            final String savedId=id;
+            byte[] jpeg=java.nio.file.Files.readAllBytes(library.preview(id).toPath());
+            Bitmap source=portrait();
+            try{check(!java.util.Arrays.equals(jpeg,StudioProjectThumbnails.encode(source)),"saved source photo instead of styled preview");}
+            finally{source.recycle();}
+            Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);
+            check(decoded!=null&&decoded.getWidth()==360&&decoded.getHeight()==360,"invalid styled JPEG");
+            // Actual nonuniform artwork, not a blank placeholder.
+            int min=255,max=0;for(int y=30;y<330;y+=9)for(int x=30;x<330;x+=9){
+                int c=decoded.getPixel(x,y);int l=(Color.red(c)+Color.green(c)+Color.blue(c))/3;
+                min=Math.min(min,l);max=Math.max(max,l);
+            }
+            decoded.recycle();check(max-min>30,"blank styled preview");
+            String digest=library.archiveDigest(id);
+            long modified=library.get(id).modified;
+            check(library.preview(id).delete(),"could not simulate missing preview");
+            onMain(()->{activity.openLibraryForTest(savedId,"Library preview test");return null;});
+            end=SystemClock.elapsedRealtime()+150_000;
+            while(SystemClock.elapsedRealtime()<end&&!library.preview(id).isFile())SystemClock.sleep(150);
+            check(library.preview(id).isFile(),"opening project did not regenerate missing preview");
+            check(digest.equals(library.archiveDigest(id))&&modified==library.get(id).modified,"repair rewrote editable archive");
+            StudioProjectLibrary.Entry entry=library.get(id);
+            android.widget.ImageView view=onMain(()->{
+                android.widget.ImageView image=new android.widget.ImageView(activity);
+                activity.bindLibraryForTest(entry,image);return image;
+            });
+            end=SystemClock.elapsedRealtime()+10_000;
+            boolean displayed=false;
+            while(SystemClock.elapsedRealtime()<end){
+                displayed=onMain(()->view.getDrawable() instanceof android.graphics.drawable.BitmapDrawable&&
+                    ((android.graphics.drawable.BitmapDrawable)view.getDrawable()).getBitmap().getWidth()==360);
+                if(displayed)break;SystemClock.sleep(100);
+            }
+            check(displayed,"library card did not decode repaired preview");
+        }finally{close();if(id!=null)library.delete(id);}
     }
     /** M8 F2: cancelling the Style Picker returns tab and panel to the previous workspace. */
     void f2() throws Exception {

@@ -34,7 +34,7 @@ final class ProjectGalleryDialog {
         void chooseLibraryBackup(boolean export);
         void openProject(StudioProjectLibrary.Entry entry);
         void cardMenu(View anchor,StudioProjectLibrary.Entry entry,Dialog gallery);
-        void bindThumbnail(String id,ImageView target);
+        void bindThumbnail(StudioProjectLibrary.Entry entry,ImageView target);
         String searchQuery();
         void setSearchQuery(String query);
         android.content.SharedPreferences prefs();
@@ -140,7 +140,7 @@ final class ProjectGalleryDialog {
                 picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 picture.setBackground(ui.shape(0xff182029,9));picture.setTag(entry.id);
                 cell.addView(picture,new LinearLayout.LayoutParams(-1,ui.dp(156)));
-                host.bindThumbnail(entry.id,picture);
+                host.bindThumbnail(entry,picture);
                 LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
                 TextView projectName=ui.text(entry.damaged?entry.name+" · Unreadable":entry.name,13,
                     entry.damaged?StudioTheme.MUTED:StudioTheme.TEXT,true);projectName.setMaxLines(1);
