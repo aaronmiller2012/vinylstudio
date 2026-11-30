@@ -39,6 +39,12 @@ bash tests/run-v3-host-gate.sh                       # one host gate
 
 The full list of mandatory gates is in `tests/gates.manifest`, and CI (`.github/workflows/verify.yml`) runs all of them. Host gates compile engines directly against JTS 1.20.0. Set `VINYL_JTS_JAR`, or let the scripts find it in the Gradle cache.
 
+## Automatic GitHub downloads
+
+Push a new build (increment versionCode and versionName together) to main or a release/build-* branch. After the full qualification job succeeds, CI verifies the debug APK identity/signature, creates the exact-commit source ZIP and verified TransferKit, and publishes a development prerelease with SHA256SUMS.txt and release notes. Pull requests and failed builds never publish; previously published versions are not overwritten. See [Releases](https://github.com/aaronmiller2012/vinylstudio/releases).
+
+For in-place updates, configure the optional repository Actions secret VINYL_CI_DEBUG_KEYSTORE_BASE64 with the base64 of your existing development debug.keystore (standard androiddebugkey alias/password). Never commit signing keys. Without it each runner may use a different development signing key; back up projects before uninstalling an incompatible APK. These downloads are not production-signed Play Store builds.
+
 ## Documentation
 
 - `docs/ARCHITECTURE.md`: code map

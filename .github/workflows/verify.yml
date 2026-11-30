@@ -2,6 +2,7 @@ name: VinylStudio V3 gated qualification
 on:
   push:
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -232,6 +233,21 @@ jobs:
           fi
           test -n "$SDKMGR" || { echo 'Android SDK command-line tools unavailable'; exit 2; }
           "$SDKMGR" --sdk_root="$SDK_ROOT" 'platforms;android-36'
+      - name: Configure persistent development signing (optional)
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/build-')) }}
+        env:
+          VINYL_CI_DEBUG_KEYSTORE_BASE64: ${{ secrets.VINYL_CI_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$VINYL_CI_DEBUG_KEYSTORE_BASE64" ]]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$VINYL_CI_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+            echo 'VINYL_CI_STABLE_SIGNING=true' >> "$GITHUB_ENV"
+          else
+            echo '::warning::No persistent development signing key configured; APK upgrades may require a matching signing key.'
+          fi
       - name: Debug JUnit, lint, and Android APKs
         run: ./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Release JUnit, lint, and minified R8 APK and bundle
@@ -251,3 +267,106 @@ jobs:
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Verify APK identity and package qualified downloads
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/build-')) }}
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -1)"
+          SIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$AAPT" && test -x "$SIGNER"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
+          python3 - "$RUNNER_TEMP/apk-badging.txt" <<'PY'
+          import json,sys
+          from pathlib import Path
+          d=json.loads(Path('tests/release-info.json').read_text())
+          line=Path(sys.argv[1]).read_text().splitlines()[0]
+          assert "name='com.halftonestudio'" in line, line
+          assert f"versionCode='{d['versionCode']}'" in line, line
+          assert f"versionName='{d['versionName']}'" in line, line
+          PY
+          "$SIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/APK-SIGNING.txt"
+          VINYL_APK_SIGNING_REPORT="$RUNNER_TEMP/APK-SIGNING.txt" bash scripts/package-qualified-release.sh "$GITHUB_SHA" "$APK" "$RUNNER_TEMP/vinyl-release"
+      - name: Archive qualified downloads
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/build-')) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vinylstudio-qualified-release
+          path: ${{ runner.temp }}/vinyl-release/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: verify
+    if: ${{ needs.verify.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/build-')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: vinylstudio-public-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download verified build artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vinyl-release"
+          gh run download "$GITHUB_RUN_ID" --name vinylstudio-qualified-release --dir "$RUNNER_TEMP/vinyl-release"
+      - name: Publish immutable development release
+        working-directory: ${{ runner.temp }}/vinyl-release
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          shopt -s nullglob
+          apks=(VinylHalftoneStudio-v*-Product*.apk)
+          [[ ${#apks[@]} == 1 && "${apks[0]}" =~ ^VinylHalftoneStudio-v(3\.[0-9]+\.[0-9]+)-Product([0-9]+)\.apk$ ]]
+          version="${BASH_REMATCH[1]}"; code="${BASH_REMATCH[2]}"
+          tag="v$version-build$code"
+          source="VinylStudio-V3-Product$code-source.zip"
+          kit="VinylStudio-V3-Product$code-TransferKit.zip"
+          files=("${apks[0]}" "$source" "$kit" SHA256SUMS.txt RELEASE-NOTES.md APK-SIGNING.txt)
+          for f in "${files[@]}"; do test -s "$f"; done
+          grep -Fq "Qualified source commit: \`$GITHUB_SHA\`" RELEASE-NOTES.md
+          branch_is_current() {
+            [[ "$(gh api "repos/$GH_REPO/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          }
+          if ! branch_is_current; then
+            echo 'A newer commit is on this branch; not publishing a stale build.'
+            exit 0
+          fi
+          published="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')"
+          while IFS= read -r previous; do
+            if [[ "$previous" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-build([0-9]+)$ ]] && (( 10#${BASH_REMATCH[1]} > 10#$code )); then
+              echo "Build $code is older than published $previous; skipping."
+              exit 0
+            fi
+          done <<< "$published"
+          # A published version is immutable. Never replace its files on a rerun.
+          if existing="$(gh release view "$tag" --json isDraft,targetCommitish 2>/dev/null)"; then
+            if [[ "$(jq -r .isDraft <<< "$existing")" == false ]]; then
+              [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Version collision: $tag points at a different commit" >&2; exit 1; }
+              echo "$tag already published; keeping its original assets."
+              exit 0
+            fi
+            [[ "$(jq -r .targetCommitish <<< "$existing")" == "$GITHUB_SHA" ]] || { echo "Draft version collision: $tag" >&2; exit 1; }
+          else
+            # A pre-existing tag without a release must also point to this exact commit.
+            refs="$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$tag" "refs/tags/$tag^{}")"
+            if [[ -n "$refs" ]]; then
+              target="$(awk 'END{print $1}' <<< "$refs")"
+              [[ "$target" == "$GITHUB_SHA" ]] || { echo "Tag collision: $tag" >&2; exit 1; }
+            fi
+            gh release create "$tag" --target "$GITHUB_SHA" --title "VinylStudio $version (Build $code) — development APK" --notes-file RELEASE-NOTES.md --draft --prerelease
+          fi
+          # Clobber is restricted to our matching DRAFT, never an existing public release.
+          gh release upload "$tag" "${files[@]}" --clobber
+          assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+          for f in "${files[@]}"; do grep -Fxq "$f" <<< "$assets"; done
+          branch_is_current || { echo 'Branch advanced during upload; leaving release in draft.'; exit 0; }
+          gh release edit "$tag" --draft=false --prerelease
+          gh release view "$tag" --json url,isDraft,isPrerelease
