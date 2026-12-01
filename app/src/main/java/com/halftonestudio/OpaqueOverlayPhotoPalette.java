@@ -11,10 +11,6 @@ package com.halftonestudio;
 public final class OpaqueOverlayPhotoPalette {
     private OpaqueOverlayPhotoPalette() {}
     private static final int MAX_SAMPLES=768;
-    private static double error(double[] a,double[] b){
-        double l=a[0]-b[0],x=a[1]-b[1],y=a[2]-b[2];
-        return l*l+x*x+y*y;
-    }
 
     public static int[] arrange(int[] source,int count,int[] photo){
         if(source==null||source.length!=8||count<2||count>8)
@@ -44,34 +40,9 @@ public final class OpaqueOverlayPhotoPalette {
         double[][] chips=new double[8][];
         for(int i=0;i<8;i++)chips[i]=PerceptualVinylColor.lab(source[i]);
         int foundation=OpaqueFoundationSelector.choose(samples,chips);
-        int[] arranged=new int[8];boolean[] used=new boolean[8];
-        int[] selectedIndex=new int[count];
-        arranged[0]=source[foundation];selectedIndex[0]=foundation;used[foundation]=true;
-        double[] remaining=new double[valid];
-        for(int j=0;j<valid;j++)remaining[j]=error(samples[j],chips[foundation]);
-        for(int slot=1;slot<count;slot++){
-            int bestIndex=-1;double highest=Double.NEGATIVE_INFINITY;
-            for(int i=0;i<8;i++)if(!used[i]){
-                double improvement=0;
-                for(int j=0;j<valid;j++){
-                    double e=error(samples[j],chips[i]);
-                    if(e<remaining[j])improvement+=remaining[j]-e;
-                }
-                // Prefer a visibly distinct roll when the photo cannot break
-                // ties (e.g. a flat portrait backdrop or duplicate chips).
-                double separation=Double.POSITIVE_INFINITY;
-                for(int prior=0;prior<slot;prior++)
-                    separation=Math.min(separation,error(chips[i],chips[selectedIndex[prior]]));
-                double score=improvement/valid+.00010*separation;
-                if(score>highest+1e-12){highest=score;bestIndex=i;}
-            }
-            arranged[slot]=source[bestIndex];used[bestIndex]=true;selectedIndex[slot]=bestIndex;
-            for(int j=0;j<valid;j++)
-                remaining[j]=Math.min(remaining[j],error(samples[j],chips[bestIndex]));
-        }
-        // Park everything that is not cut. No swatch or editable RGB is lost.
-        int next=count;
-        for(int i=0;i<8;i++)if(!used[i])arranged[next++]=source[i];
+        int[] order=OpaqueActiveSwatchSelector.select(samples,chips,foundation,count);
+        int[] arranged=new int[8];
+        for(int i=0;i<8;i++)arranged[i]=source[order[i]];
         return arranged;
     }
 

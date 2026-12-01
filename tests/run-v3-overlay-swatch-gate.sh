@@ -3,10 +3,11 @@ set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 TMP="$(mktemp -d)"; trap 'rm -rf -- "$TMP"' EXIT
 javac -J-Xmx850m -sourcepath app/src/main/java:tests -d "$TMP" \
-    tests/OpaqueOverlaySwatchPlannerTest.java tests/OpaqueOverlayPaletteMappingTest.java tests/OverprintCellHostTest.java tests/OpaqueFoundationSelectorTest.java
+    tests/OpaqueOverlaySwatchPlannerTest.java tests/OpaqueOverlayPaletteMappingTest.java tests/OverprintCellHostTest.java tests/OpaqueFoundationSelectorTest.java tests/OpaqueActiveSwatchSelectorTest.java
 java -ea -Xmx950m -cp "$TMP" com.halftonestudio.OpaqueOverlaySwatchPlannerTest
 java -ea -Xmx950m -cp "$TMP" com.halftonestudio.OpaqueOverlayPaletteMappingTest
 java -ea -Xmx950m -cp "$TMP" com.halftonestudio.OpaqueFoundationSelectorTest
+java -ea -Xmx950m -cp "$TMP" com.halftonestudio.OpaqueActiveSwatchSelectorTest
 java -ea -Xmx950m -cp "$TMP" com.halftonestudio.OverprintCellHostTest
 python3 - <<'PY'
 from pathlib import Path
