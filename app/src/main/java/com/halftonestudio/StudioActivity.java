@@ -48,6 +48,21 @@ public class StudioActivity extends Activity {
         putZip(zip,"output-target.txt",OutputDeviceProfile.handoffText(deviceId));
     }
     private Bitmap photo,originalPhoto;
+    // Source remains unrotated. These fields describe the accepted crop in the
+    // oriented source coordinate system; canceling a dialog does not change them.
+    private int cropQuarterTurns;
+    private float[] acceptedCropBounds;
+    private void restoreCropFrame(JSONObject json){
+        cropQuarterTurns=Math.max(0,Math.min(3,json.optInt("cropQuarterTurns",0)));
+        acceptedCropBounds=null;
+        JSONArray b=json.optJSONArray("cropFrameBounds");
+        if(b!=null&&b.length()==4){
+            float[] candidate=new float[4];
+            for(int i=0;i<4;i++)candidate[i]=(float)b.optDouble(i,Double.NaN);
+            if(PhotoCropRotation.valid(candidate))acceptedCropBounds=candidate;
+        }
+    }
+    private void resetCropFrame(){cropQuarterTurns=0;acceptedCropBounds=null;}
     // Bounded original camera encoding loaded from a portable project archive.
     // Cut ZIPs never include this; the renderer continues using the working preview.
     private byte[] restoredOriginalSource;
@@ -2702,6 +2717,11 @@ public class StudioActivity extends Activity {
             r.count()+(base==null?0:1)),12,MUTED,false));
     }
     private void acceptCrop(PhotoCropEditor.CropResult result){
+        cropQuarterTurns=result.quarterTurns;
+        acceptedCropBounds=PhotoCropRotation.valid(result.bounds)?result.bounds.clone():null;
+        // Settings-only history cannot restore old photo pixels or Snip coordinates.
+        // Do not allow Undo to reattach a previous frame's settings to a new crop.
+        undo.clear();redo.clear();
         settings.circleCrop=result.circular;photo=result.bitmap;changedPhoto();canvasGeometry=null;imageW=photo.getWidth();imageH=photo.getHeight();pixels=new int[imageW*imageH];photo.getPixels(pixels,0,imageW,0,0,imageW,imageH);
         latest=null;renderedSerial=-1;settings.marks=null;chosen=-1;artwork.resetZoom();
         preparedToneCache.clear();settings.snips.clear();snipDraft.clear();snipClosed=false;snipPan=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();
@@ -2709,7 +2729,8 @@ public class StudioActivity extends Activity {
     }
     private void openCropForCurrent(float targetAspect,float targetWidth){
         Bitmap source=originalPhoto!=null?originalPhoto:photo;if(source==null){toast(getString(R.string.ui_import_a_photo_first));pick();return;}
-        Runnable show=()->PhotoCropEditor.show(this,source,null,targetAspect,result->{checkpoint();
+        Runnable show=()->PhotoCropEditor.show(this,source,acceptedCropBounds,targetAspect,cropQuarterTurns,
+            targetAspect<=.01f&&settings.circleCrop,result->{
             if(targetWidth>0){
                 // Reframing a selected photograph must not silently revert
                 // manual line spacing, brightness/detail, palette or per-layer
@@ -2759,7 +2780,7 @@ public class StudioActivity extends Activity {
     private void cropStepPanel(){
         LinearLayout a=group();section(a,"Crop and reframe");
         a.addView(text("Set the image composition here. Re-cropping clears previous snips because their coordinates change. Final physical dimensions are chosen separately in Size, after Lighting.",12,MUTED,false));
-        action(a,"Crop / Reframe photograph",()->openCropForCurrent(0,0));
+        action(a,"Crop / Reframe / Rotate photograph",()->openCropForCurrent(0,0));
     }
 
     private void chooseDesignType(int type){
@@ -9608,7 +9629,7 @@ public class StudioActivity extends Activity {
         renderController.cancelAll();
         currentLibraryId=null;
         applyStyleSelection(StyleSelection.HALFTONE);newStyleResult=null;newStyleVectors=null;newStyleSelectedLayer=-1;
-        cancelStartupRestore();NativeOriginalPhoto.clear(getFilesDir());restoredOriginalSource=null;photo=null;originalPhoto=null;changedPhoto();pixels=null;imageW=0;imageH=0;latest=null;canvasGeometry=null;tonalPreview=null;projectLabel="New project";autoSilhouetteColor=AutoSilhouetteUnderlay.DEFAULT_COLOR;autoSilhouetteColorManual=false;silhouetteOnlyMode=false;previewBaseOnly=false;
+        cancelStartupRestore();NativeOriginalPhoto.clear(getFilesDir());restoredOriginalSource=null;photo=null;originalPhoto=null;resetCropFrame();changedPhoto();pixels=null;imageW=0;imageH=0;latest=null;canvasGeometry=null;tonalPreview=null;projectLabel="New project";autoSilhouetteColor=AutoSilhouetteUnderlay.DEFAULT_COLOR;autoSilhouetteColorManual=false;silhouetteOnlyMode=false;previewBaseOnly=false;
         setRenderBusy(false);
         applyStyleSelection(StyleSelection.HALFTONE);
         continuousPreview=null;spiralRibbonResult=null;tonalResult=null;tessellationResult=null;layeredResult=null;mazeResult=null;alternatePreviewBitmap=null;
@@ -11231,6 +11252,7 @@ public class StudioActivity extends Activity {
                 finally{nativeStage.close();}
             }
             photo=bitmap;originalPhoto=full==null?bitmap:full;
+            restoreCropFrame(projectJson);if(full==null)resetCropFrame();
             imageW=bitmap.getWidth();imageH=bitmap.getHeight();pixels=projectPixels;settings=acceptedSettings;
             // A restored Photo-derived Stipple palette is already authoritative.
             // Re-derivation here used to destroy its saved Hue and Reverse state.
@@ -11277,6 +11299,9 @@ public class StudioActivity extends Activity {
         try{
         out=projectSourceJson==null?new JSONObject():new JSONObject(projectSourceJson.toString());
         out.put("schema",Math.max(ProjectSettingsMigration.CURRENT_SCHEMA,projectSourceSchema));out.put(EngineBuild.KEY,EngineBuild.CURRENT);out.put("autoSilhouetteColor",autoSilhouetteColor);out.put("autoSilhouetteColorManual",autoSilhouetteColorManual);out.put("silhouetteOnlyMode",silhouetteOnlyMode);out.put("workflowStep",workflowStep);out.put("workflowType",designType);out.put("sizeProfile",chosenProfile);out.put("widthMm",s.widthMm);out.put("marginMm",s.marginMm);out.put("outerSpacingMm",s.outerSpacingMm);out.put("minimumMm",s.minimumMm);out.put("bridgeMm",s.bridgeMm);out.put("registrationClearanceMm",s.registrationClearanceMm);out.put("mode",s.mode);out.put("stencilCleanup",s.stencilCleanup);out.put("stencilSmoothing",s.stencilSmoothing);out.put("stencilPaperBackground",s.stencilPaperBackground);out.put("dither",s.dither);out.put("pattern",s.pattern);out.put("paper",s.paper);out.put("separationBackground",s.separationBackground);out.put("markStyle",s.markStyle);out.put("circleCrop",s.circleCrop);if(s.cricutMat!=null)out.put("cricutMat",s.cricutMat);out.put("markLayout",s.markLayout);out.put("snipFillMode",s.snipFillMode);out.put("markSizeMm",s.markSizeMm);out.put("registration",s.registration);out.put("substrateAware",false);out.put("substrateTolerance",s.substrateTolerance);
+        out.put("cropQuarterTurns",cropQuarterTurns);
+        if(acceptedCropBounds==null)out.remove("cropFrameBounds");
+        else {JSONArray frame=new JSONArray();for(float coordinate:acceptedCropBounds)frame.put(coordinate);out.put("cropFrameBounds",frame);}
         out.put("selectedPaletteKey",selectedPaletteKey);
         JSONObject reverseJson=new JSONObject();
         for(java.util.Map.Entry<String,Boolean> e:paletteReversed.entrySet())reverseJson.put(e.getKey(),e.getValue());
@@ -12007,13 +12032,13 @@ public class StudioActivity extends Activity {
             },
             "editor",
             raw->{JSONObject obj=new JSONObject(raw);
-                settings=fromJson(obj);restoreParkedVinylLayers(obj);restoreArtworkModes(obj);return Boolean.TRUE;},
+                settings=fromJson(obj);restoreParkedVinylLayers(obj);restoreArtworkModes(obj);restoreCropFrame(obj);return Boolean.TRUE;},
             System.currentTimeMillis());
         if(restored.restored()){
             if(newerProjectSchemaWarning)postUi(()->toast(getString(R.string.ui_this_project_uses_a_newer_format)));
         }else if(restored.quarantined){
             android.util.Log.e("VinylStudio","Autosaved editor state unreadable; kept as editor.corrupt: "+restored.reason);
-            settings=newProjectSettings();projectSourceJson=null;
+            settings=newProjectSettings();resetCropFrame();projectSourceJson=null;
             projectSourceSchema=ProjectSettingsMigration.CURRENT_SCHEMA;newerProjectSchemaWarning=false;
             postUi(()->toast(getString(R.string.ui_editor_state_could_not_be_restored)));
         }
@@ -12069,6 +12094,7 @@ public class StudioActivity extends Activity {
                 }
                 pendingProjectLoads.remove(restoreOwnership);
                 photo=loaded.photo;originalPhoto=loaded.original;
+                if(originalPhoto==photo)resetCropFrame();
                 projectPhotoStore.markExistingOriginal(originalPhoto,getFilesDir());
                 imageW=loaded.width;imageH=loaded.height;pixels=loaded.pixels;
                 skipNextPhotoPaletteSuggestion=true;
@@ -12079,7 +12105,7 @@ public class StudioActivity extends Activity {
                     // Settings were saved for a different photo state than the one on disk
                     // (app closed between the two saves). Pixel-space Snip drafts cannot be trusted.
                     android.util.Log.w("VinylLibrary","Editor settings and autosaved photo are from different saves");
-                    startupSavedDraft=null;
+                    startupSavedDraft=null;resetCropFrame();
                     new AlertDialog.Builder(this).setTitle(getString(R.string.ui_some_recent_edits_were_not_restored))
                         .setMessage("VinylStudio closed while saving. Your photo was restored, but the latest crop, Snip or "+
                             "layer edits may belong to a different version of it. Check the artwork before exporting.")

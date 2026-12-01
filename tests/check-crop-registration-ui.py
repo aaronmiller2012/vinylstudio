@@ -20,3 +20,14 @@ assert 'slider(ctrl,"Mark diameter (mm)"' in studio
 assert 'settings.markSizeMm=v' in studio
 assert 'RegistrationMarks.markRadius(' in engine
 print('PASS: circle crop focal handle, PNG compatibility, shared adjustable registration UI')
+
+# Rotation must be a first-class crop control, not a style angle.
+assert 'rotateLeft.setOnClickListener(v->crop.rotate(false))' in crop
+assert 'rotateRight.setOnClickListener(v->crop.rotate(true))' in crop
+assert 'PhotoCropRotation.sourceRect(pixels,image.getWidth(),image.getHeight(),quarterTurns)' in crop
+assert 'c.rotate(90f*quarterTurns)' in crop
+assert 'cropQuarterTurns=result.quarterTurns' in studio
+assert 'out.put("cropQuarterTurns",cropQuarterTurns)' in studio
+assert 'restoreCropFrame(projectJson)' in studio and 'restoreCropFrame(obj)' in studio
+assert 'PhotoCropEditor.show(this,source,acceptedCropBounds,targetAspect,cropQuarterTurns,' in studio
+print('PASS crop rotation, oriented pixel bounds and saved-project wiring')

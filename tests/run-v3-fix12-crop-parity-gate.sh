@@ -7,3 +7,9 @@ python3 tests/check-v3-fix12-crop-preservation.py
 javac -J-Xmx850m -sourcepath app/src/main/java:tests -d "$TMP" tests/V3CropSnipCutParityTest.java
 java -ea -Xmx900m -cp "$TMP" com.halftonestudio.V3CropSnipCutParityTest
 printf 'PASS Fix12 crop/Snip physical-cut center-region parity and crop-setting preservation\n'
+
+T_ROT=$(mktemp -d)
+trap 'rm -rf "$T_ROT"' EXIT
+javac --release 17 -d "$T_ROT" app/src/main/java/com/halftonestudio/PhotoCropRotation.java tests/PhotoCropRotationTest.java
+java -ea -cp "$T_ROT" com.halftonestudio.PhotoCropRotationTest
+python3 tests/check-crop-registration-ui.py

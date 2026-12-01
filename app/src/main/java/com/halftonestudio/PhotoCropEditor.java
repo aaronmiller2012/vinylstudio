@@ -30,7 +30,11 @@ public final class PhotoCropEditor {
         public final Bitmap bitmap;
         public final float[] bounds;
         public final boolean circular;
-        CropResult(Bitmap b, float[] bb,boolean circular){bitmap=b;bounds=bb;this.circular=circular;}
+        public final int quarterTurns;
+        CropResult(Bitmap b,float[] bb,boolean circular){this(b,bb,circular,0);}
+        CropResult(Bitmap b,float[] bb,boolean circular,int turns){
+            bitmap=b;bounds=bb;this.circular=circular;quarterTurns=PhotoCropRotation.normalize(turns);
+        }
     }
     /** B10 (crop hint): describe the selected crop shape, not always the circle. */
     static String cropTip(boolean circle){
@@ -41,6 +45,9 @@ public final class PhotoCropEditor {
     private static GradientDrawable rounded(Activity a,int color,int radius){GradientDrawable b=new GradientDrawable();b.setColor(color);b.setCornerRadius(dp(a,radius));return b;}
     private static TextView button(Activity activity,String text){TextView v=new TextView(activity);v.setText(text);v.setTextColor(Color.WHITE);v.setTextSize(14);v.setGravity(Gravity.CENTER);v.setPadding(dp(activity,14),0,dp(activity,14),0);return v;}
     public static void show(Activity activity,Bitmap original,float[] prior,float targetRatio,Consumer<CropResult> onApply,Runnable onCancel){
+        show(activity,original,prior,targetRatio,0,false,onApply,onCancel);
+    }
+    static void show(Activity activity,Bitmap original,float[] prior,float targetRatio,int turns,boolean initialCircle,Consumer<CropResult> onApply,Runnable onCancel){
         if(original==null)return;
         Dialog dialog=new Dialog(activity,android.R.style.Theme_Material_NoActionBar_Fullscreen);
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101319);
@@ -54,9 +61,18 @@ public final class PhotoCropEditor {
         TextView cancel=button(activity,"Cancel");header.addView(cancel,new LinearLayout.LayoutParams(-2,-1));
         TextView title=button(activity,"Crop photo");title.setTextSize(19);title.setTypeface(null,android.graphics.Typeface.BOLD);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
         TextView apply=button(activity,"Apply");apply.setTextColor(0xffA9C8FF);header.addView(apply,new LinearLayout.LayoutParams(-2,-1));
-        final CropView crop=new CropView(activity,original,prior,targetRatio);
+        final CropView crop=new CropView(activity,original,prior,targetRatio,turns,initialCircle);
         root.addView(crop,new LinearLayout.LayoutParams(-1,0,1));
-        TextView tip=button(activity,cropTip(false));tip.setTextSize(12);tip.setTextColor(0xffAFB9C7);root.addView(tip,new LinearLayout.LayoutParams(-1,dp(activity,37)));
+        LinearLayout rotation=new LinearLayout(activity);rotation.setGravity(Gravity.CENTER);
+        rotation.setPadding(dp(activity,12),0,dp(activity,12),0);
+        root.addView(rotation,new LinearLayout.LayoutParams(-1,dp(activity,52)));
+        TextView rotateLeft=button(activity,"↶  Rotate left");rotateLeft.setContentDescription("Rotate photo left 90 degrees");
+        TextView rotateRight=button(activity,"↷  Rotate right");rotateRight.setContentDescription("Rotate photo right 90 degrees");
+        rotateLeft.setBackground(rounded(activity,0xff303A49,12));rotateRight.setBackground(rounded(activity,0xff303A49,12));
+        LinearLayout.LayoutParams leftButton=new LinearLayout.LayoutParams(0,dp(activity,48),1);leftButton.rightMargin=dp(activity,8);
+        rotation.addView(rotateLeft,leftButton);rotation.addView(rotateRight,new LinearLayout.LayoutParams(0,dp(activity,48),1));
+        rotateLeft.setOnClickListener(v->crop.rotate(false));rotateRight.setOnClickListener(v->crop.rotate(true));
+        TextView tip=button(activity,cropTip(initialCircle));tip.setTextSize(12);tip.setTextColor(0xffAFB9C7);root.addView(tip,new LinearLayout.LayoutParams(-1,dp(activity,37)));
         HorizontalScrollView scroll=new HorizontalScrollView(activity);scroll.setHorizontalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,dp(activity,66)));
         LinearLayout options=new LinearLayout(activity);options.setGravity(Gravity.CENTER_VERTICAL);options.setPadding(dp(activity,12),0,dp(activity,12),0);scroll.addView(options);
@@ -64,13 +80,20 @@ public final class PhotoCropEditor {
         float[] ratios=targetRatio>0.01f?new float[]{targetRatio,1}:new float[]{0,1,1,4f/5,2f/3,3f/4,5f/7,8f/10,11f/14,16f/9};
         int circleChoice=targetRatio>0.01f?1:2;
         for(int i=0;i<names.length;i++){
-            final int ix=i;TextView choice=button(activity,names[i]);choice.setBackground(rounded(activity,0xff303A49,15));
+            final int ix=i;TextView choice=button(activity,names[i]);choice.setBackground(rounded(activity,i==(initialCircle?circleChoice:0)?0xff45658F:0xff303A49,15));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(activity,41));lp.rightMargin=dp(activity,8);options.addView(choice,lp);
             choice.setOnClickListener(v->{crop.setCircle(ix==circleChoice);tip.setText(cropTip(ix==circleChoice));crop.setAspect(ratios[ix]);for(int j=0;j<options.getChildCount();j++)options.getChildAt(j).setBackground(rounded(activity,j==ix?0xff45658F:0xff303A49,15));});
         }
         if(targetRatio>0.01f){TextView lock=button(activity,String.format(java.util.Locale.US,"Target artwork proportion: %.3f",targetRatio));lock.setTextColor(0xffB6D3FA);lock.setTextSize(12);root.addView(lock,new LinearLayout.LayoutParams(-1,dp(activity,31)));}
         cancel.setOnClickListener(v->{dialog.dismiss();if(onCancel!=null)onCancel.run();});
-        apply.setOnClickListener(v->{CropResult result=crop.crop();dialog.dismiss();onApply.accept(result);});
+        apply.setOnClickListener(v->{
+            final CropResult result;
+            try{result=crop.crop();}
+            catch(RuntimeException|OutOfMemoryError failure){
+                android.widget.Toast.makeText(activity,"Unable to apply crop. Try a smaller photograph.",android.widget.Toast.LENGTH_LONG).show();return;
+            }
+            dialog.dismiss();onApply.accept(result);
+        });
         dialog.setOnCancelListener(ignored->{if(onCancel!=null)onCancel.run();});
         dialog.show();Window window=dialog.getWindow();if(window!=null){window.setLayout(-1,-1);PlatformCompat.colorSystemBars(window,0xff101319);}
     }
@@ -82,9 +105,25 @@ public final class PhotoCropEditor {
         private final Path cropShade=new Path();
         private float aspect; // width / height (image pixels), or 0 for free.
         private boolean circle=false;
+        private int quarterTurns;
         private float left,top,drawW,drawH,lastX,lastY;
         private int handle=-1;private boolean movedDuringGesture;
-        CropView(Activity activity,Bitmap bitmap,float[] old,float ratio){super(activity);image=bitmap;aspect=ratio;if(old!=null&&old.length==4){normalized.set(old[0],old[1],old[2],old[3]);normalize();}if(ratio>0)fitAspect(ratio);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription(activity.getString(R.string.accessibility_crop_area));setFocusable(true);}
+        CropView(Activity activity,Bitmap bitmap,float[] old,float ratio,int turns,boolean initialCircle){
+            super(activity);image=bitmap;quarterTurns=PhotoCropRotation.normalize(turns);
+            circle=initialCircle;aspect=circle?1f:ratio;
+            if(PhotoCropRotation.valid(old))normalized.set(old[0],old[1],old[2],old[3]);
+            if(aspect>0)fitAspect(aspect);
+            setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription(activity.getString(R.string.accessibility_crop_area));setFocusable(true);
+        }
+        private int orientedWidth(){return PhotoCropRotation.width(image.getWidth(),image.getHeight(),quarterTurns);}
+        private int orientedHeight(){return PhotoCropRotation.height(image.getWidth(),image.getHeight(),quarterTurns);}
+        void rotate(boolean clockwise){
+            float[] next=PhotoCropRotation.turn(new float[]{normalized.left,normalized.top,normalized.right,normalized.bottom},clockwise);
+            quarterTurns=PhotoCropRotation.normalize(quarterTurns+(clockwise?1:-1));
+            normalized.set(next[0],next[1],next[2],next[3]);
+            if(aspect>0)fitAspect(aspect);
+            handle=-1;invalidate();
+        }
         void setAspect(float r){aspect=circle?1f:r;if(aspect>0)fitAspect(aspect);invalidate();}
         void setCircle(boolean enabled){circle=enabled;if(enabled){aspect=1f;fitAspect(1f);}invalidate();}
         private void normalize(){
@@ -93,11 +132,15 @@ public final class PhotoCropEditor {
         }
         private void fitAspect(float ratio){
             float[] b=PhotoCropMath.fitAspect(new float[]{normalized.left,normalized.top,
-                normalized.right,normalized.bottom},image.getWidth(),image.getHeight(),ratio);
+                normalized.right,normalized.bottom},orientedWidth(),orientedHeight(),ratio);
             normalized.set(b[0],b[1],b[2],b[3]);
         }
-        @Override protected void onDraw(Canvas c){super.onDraw(c);c.drawColor(0xff101319);float availW=getWidth()-24,availH=getHeight()-24;float scale=Math.min(availW/image.getWidth(),availH/image.getHeight());drawW=image.getWidth()*scale;drawH=image.getHeight()*scale;left=(getWidth()-drawW)/2;top=(getHeight()-drawH)/2;
-            imageDestination.set(left,top,left+drawW,top+drawH);RectF dest=imageDestination;pen.setColor(Color.WHITE);pen.setStyle(Paint.Style.FILL);c.drawBitmap(image,null,dest,pen);
+        @Override protected void onDraw(Canvas c){super.onDraw(c);c.drawColor(0xff101319);float availW=Math.max(1,getWidth()-24),availH=Math.max(1,getHeight()-24);float scale=Math.min(availW/orientedWidth(),availH/orientedHeight());drawW=orientedWidth()*scale;drawH=orientedHeight()*scale;left=(getWidth()-drawW)/2;top=(getHeight()-drawH)/2;
+            // Draw the unmodified source through a quarter-turn canvas transform.
+            c.save();c.translate(left+drawW/2,top+drawH/2);c.rotate(90f*quarterTurns);
+            float halfW=image.getWidth()*scale/2,halfH=image.getHeight()*scale/2;
+            imageDestination.set(-halfW,-halfH,halfW,halfH);pen.setColor(Color.WHITE);pen.setStyle(Paint.Style.FILL);
+            c.drawBitmap(image,null,imageDestination,pen);c.restore();
             frame.set(left+normalized.left*drawW,top+normalized.top*drawH,left+normalized.right*drawW,top+normalized.bottom*drawH);
             pen.setColor(0xb7000000);c.drawRect(left,top,left+drawW,frame.top,pen);c.drawRect(left,frame.bottom,left+drawW,top+drawH,pen);c.drawRect(left,frame.top,frame.left,frame.bottom,pen);c.drawRect(frame.right,frame.top,left+drawW,frame.bottom,pen);
             pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(3);pen.setColor(0xffA6CAFF);
@@ -150,7 +193,7 @@ public final class PhotoCropEditor {
                     float ny=Math.max(0,Math.min(1-normalized.height(),normalized.top+dy));
                     normalized.offsetTo(nx,ny);
                 }else if(handle==5&&circle){
-                    float imageRatio=image.getWidth()/(float)image.getHeight();
+                    float imageRatio=orientedWidth()/(float)orientedHeight();
                     float desired=(normalized.width()+dx)*.5f;
                     float hRadius=desired*imageRatio; // keep physical diameter circular
                     float cx=normalized.centerX(),cy=normalized.centerY();
@@ -162,10 +205,10 @@ public final class PhotoCropEditor {
                     normalized.set(cx-desired,cy-hRadius,cx+desired,cy+hRadius);
                 }else{
                     float oldR=normalized.right,oldB=normalized.bottom,oldL=normalized.left,oldT=normalized.top;
-                    float[] minimum=aspect>0?PhotoCropMath.minimumSpan(image.getWidth(),image.getHeight(),aspect):new float[]{.07f,.07f};
+                    float[] minimum=aspect>0?PhotoCropMath.minimumSpan(orientedWidth(),orientedHeight(),aspect):new float[]{.07f,.07f};
                     if((handle&1)==0)normalized.left=Math.max(0,Math.min(oldR-minimum[0],oldL+dx));else normalized.right=Math.min(1,Math.max(oldL+minimum[0],oldR+dx));
                     if(handle<2)normalized.top=Math.max(0,Math.min(oldB-minimum[1],oldT+dy));else normalized.bottom=Math.min(1,Math.max(oldT+minimum[1],oldB+dy));
-                    if(aspect>0){float target=aspect/(image.getWidth()/(float)image.getHeight());float spanX=normalized.width(),spanY=normalized.height();
+                    if(aspect>0){float target=aspect/(orientedWidth()/(float)orientedHeight());float spanX=normalized.width(),spanY=normalized.height();
                         if(spanX/spanY>target)spanX=spanY*target;else spanY=spanX/target;
                         if(spanX>=minimum[0]&&spanY>=minimum[1]){if((handle&1)==0)normalized.left=normalized.right-spanX;else normalized.right=normalized.left+spanX;
                             if(handle<2)normalized.top=normalized.bottom-spanY;else normalized.bottom=normalized.top+spanY;}normalize();
@@ -179,11 +222,13 @@ public final class PhotoCropEditor {
         @Override public boolean performClick(){super.performClick();return true;}
         CropResult crop(){
             if(aspect>0)fitAspect(aspect);
-            int w=image.getWidth(),h=image.getHeight();
+            int w=orientedWidth(),h=orientedHeight();
             int[] pixels=PhotoCropMath.pixelBounds(new float[]{normalized.left,normalized.top,
                 normalized.right,normalized.bottom},w,h);
-            int x=pixels[0],y=pixels[1],rw=pixels[2],rh=pixels[3];
-            Bitmap result=Bitmap.createBitmap(image,x,y,rw,rh);
+            int rw=pixels[2],rh=pixels[3];
+            int[] src=PhotoCropRotation.sourceRect(pixels,image.getWidth(),image.getHeight(),quarterTurns);
+            android.graphics.Matrix matrix=new android.graphics.Matrix();matrix.setRotate(90f*quarterTurns);
+            Bitmap result=Bitmap.createBitmap(image,src[0],src[1],src[2],src[3],matrix,false);
             if(circle){
                 // Transparent corners are intentional paper-negative space, not printed ink.
                 // PNG project snapshots preserve this circle on reopen.
@@ -194,9 +239,10 @@ public final class PhotoCropEditor {
                 mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
                 output.drawCircle(rw/2f,rh/2f,Math.min(rw,rh)/2f,mask);
                 mask.setXfermode(null);
+                if(result!=image)result.recycle();
                 result=cut;
             }
-            return new CropResult(result,PhotoCropMath.normalizedPixelBounds(pixels,w,h),circle);
+            return new CropResult(result,PhotoCropMath.normalizedPixelBounds(pixels,w,h),circle,quarterTurns);
         }
 
     }
