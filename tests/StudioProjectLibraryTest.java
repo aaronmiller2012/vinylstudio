@@ -132,6 +132,32 @@ public final class StudioProjectLibraryTest {
             check("photo new".equals(photo(library.archive(legacy))),"legacy not upgraded");
             library.save(legacy,"Legacy updated again","CMYK",preview,archive("new2"));
             check(!legacyZip.exists(),"legacy cleanup missing after two valid saves");
+            // A corrupt card or label must not hide healthy archives or break the gallery.
+            StudioProjectLibrary.Entry badCard=library.save(null,"Bad card","Line",null,archive("card"));
+            File damagedCard=new File(library.archive(badCard.id).getParentFile(),"card.properties");
+            byte[] invalidCard=("name=Partial name\nstyle=\\uZZZZ\n").getBytes(StandardCharsets.ISO_8859_1);
+            Files.write(damagedCard.toPath(),invalidCard);
+            StudioProjectLibrary cold=new StudioProjectLibrary(root);
+            check(cold.get(badCard.id)!=null&&!cold.get(badCard.id).damaged,"malformed card hid healthy archive");
+            check(cold.get(second.id)!=null&&cold.list().size()>=3,"malformed card broke neighbouring projects");
+            check("photo card".equals(photo(cold.archive(badCard.id))),"malformed card broke editable archive");
+            check(cold.archiveDigest(badCard.id).length()==44,"malformed card blocked digest");
+            check(Arrays.equals(invalidCard,Files.readAllBytes(damagedCard.toPath())),"digest cache rewrote corrupt metadata");
+            File badLabel=new File(new File(root,"project-library"),second.id+".label.properties");
+            Files.write(badLabel.toPath(),invalidCard);
+            check(cold.get(second.id)!=null&&cold.list().size()>=3,"malformed rename metadata broke library");
+            // A corrupt revision must not count toward the two-bundle rollback rule.
+            String legacyRollback=UUID.randomUUID().toString();
+            File legacyRollbackZip=new File(new File(root,"project-library"),legacyRollback+".zip");
+            try(FileOutputStream out=new FileOutputStream(legacyRollbackZip)){archive("rollback").write(out);}
+            library.save(legacyRollback,"First revision","Line",null,archive("r1"));
+            Files.write(library.archive(legacyRollback).toPath(),new byte[]{1,2,3});
+            check("photo rollback".equals(photo(library.archive(legacyRollback))),"legacy fallback unavailable");
+            library.save(legacyRollback,"Second revision","Line",null,archive("r2"));
+            check(legacyRollbackZip.exists(),"corrupt revision counted as a valid rollback");
+            check("photo r2".equals(photo(library.archive(legacyRollback))),"replacement revision unavailable");
+            library.save(legacyRollback,"Third revision","Line",null,archive("r3"));
+            check(!legacyRollbackZip.exists(),"legacy rollback not retired after two usable bundles");
             library.delete(first.id);
             check(library.get(first.id)==null,"deleted project still visible");
             check(library.get(second.id)!=null,"deletion affected unrelated project");

@@ -9,3 +9,9 @@ Base: 579 canvas-preview candidate at b805697f72262d94818de2970024af4da93e76a3. 
 - Add a JVM geometry test and host source-wiring checks to the existing mandatory audit gate. Device qualification remains required.
 
 Next integration: rebase on qualified 579 (including any CI fixes); review remaining bitmap ownership and test large-library scrolling on Android. Do not publish from this development branch.
+
+## Project integrity follow-up
+
+- Corrupt Java properties (including malformed Unicode escapes) no longer break library listing or archive opening. The original damaged metadata is retained rather than overwritten by the digest cache.
+- Flat legacy rollback files are retired only when two usable committed bundles exist; a corrupt bundle no longer counts as a rollback.
+- Extended the existing JVM library regression test with corrupted metadata, malformed rename labels, digest preservation and legacy fallback cases. No archive-format changes.

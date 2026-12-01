@@ -110,6 +110,7 @@ final class StudioProjectLibrary {
     private static Properties readPropertiesStrict(File file) throws IOException {
         Properties p=new Properties();
         try(FileInputStream in=new FileInputStream(file)){p.load(in);}
+        catch(IllegalArgumentException malformed){throw new IOException("Malformed project card metadata",malformed);}
         return p;
     }
     private static void persistArchiveHash(File metadata,File archive,String hash) throws IOException {
@@ -158,9 +159,9 @@ final class StudioProjectLibrary {
         return digest;
     }
     private static Properties readProperties(File file){
-        Properties p=new Properties();
-        if(file.isFile())try(FileInputStream in=new FileInputStream(file)){p.load(in);}catch(IOException ignored){}
-        return p;
+        if(!file.isFile())return new Properties();
+        try{return readPropertiesStrict(file);}
+        catch(IOException unreadable){return new Properties();}
     }
     private static boolean removeTree(File f){
         if(f.isDirectory()){
@@ -452,9 +453,6 @@ final class StudioProjectLibrary {
             // Preserve the old RC54 flat archive as the rollback for the first
             // revision; retire it only after at least two revision bundles exist.
             List<File> revisions=versions(id);
-            if(revisions.size()>=KEEP_REVISIONS){
-                for(File legacy:new File[]{asset(id,".zip"),asset(id,".jpg"),asset(id,".properties")})legacy.delete();
-            }
             asset(id,".label.properties").delete();
             // Do not erase the only valid rollback merely because a newer
             // revision directory exists but its payload is corrupt.
@@ -464,6 +462,11 @@ final class StudioProjectLibrary {
                 if(usable(candidate,false)){
                     if(++kept>KEEP_REVISIONS)removeTree(revision);
                 }
+            }
+            // A corrupt bundle is not a rollback. Retire flat legacy data only
+            // after two independently usable committed bundles are available.
+            if(kept>=KEEP_REVISIONS){
+                for(File legacy:new File[]{asset(id,".zip"),asset(id,".jpg"),asset(id,".properties")})legacy.delete();
             }
             return next;
         }finally{if(!success)removeTree(pending);}
