@@ -15,7 +15,17 @@ assert 'skipNextPhotoPaletteSuggestion=true;\n                changedPhoto();' i
 assert 'newStyleHueBaseColors=newStyleColors.clone();' in s
 assert 'if(!freezeRenderedNewStylePalette())return;' in s
 assert 'PhysicalLayerColorReverse.reverse(' in s
-assert 'projectSettingsSnapshot=toJson(captured.settings).toString()' in s
+assert 'projectSettingsSnapshot=toJson(exportSettings).toString()' in s
+assert 'exportSettings=captured.settings.copy();' in s and 'exportSettings.paper=paper;' in s
+surface=s.split('private void selectMountingSurface(int color){',1)[1].split('private void usePreset(',1)[0]
+assert 'projectSession.markEdited()' in surface and 'scheduleEditorAutosave()' in surface
+assert 'lifecycleEditorSnapshot.invalidate()' in surface and 'invalidateToolPanels()' in surface
+assert 'latest.settings.paper' not in surface and 'requestRender(' not in surface and 'requestAlternate(' not in surface
+assert 'cv.drawColor(settings.paper)' in s and 'int inspectionPaper=settings.paper;' in s
+assert 'renderStandardCompositePreview(result,1600,base,baseOnly,paper)' in s
+assert 'productionSummary(result,paper)' in s
+assert 'ArtworkDocumentExport.standard(latest,base,baseOnly,true,paper)' in s
+assert 'continuousStyle,settings.paper}' in s
 assert 'putZip(zip,"project-settings.json",projectSettingsSnapshot)' in s
 assert 'projectSourceJson.remove("dotToDotPortrait")' in s
 assert (p/'app/src/main/java/com/halftonestudio/ProjectOpenPreflight.java').exists()

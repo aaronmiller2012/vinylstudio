@@ -879,9 +879,10 @@ int owner=idx[row*nx+col],start=col;if(owner<0){col++;continue;}while(col<nx&&id
     }
     public static int exportedShapeCount(Result r){int total=0;for(int i=0;i<r.shapes.size();i++)if(cutLayer(r,i))total+=r.shapes.get(i).size();return total;}
     /** Artboard footprint, not material sheet nesting. */
-    public static String productionSummary(Result r){
+    public static String productionSummary(Result r){return productionSummary(r,r.settings.paper);}
+    public static String productionSummary(Result r,int paper){
         StringBuilder out=new StringBuilder("VINYLSTUDIO PRODUCTION PLAN\n");
-        out.append("Substrate #").append(String.format(Locale.US,"%06X",r.settings.paper&0xffffff)).append(" (not cut)\n");
+        out.append("Substrate #").append(String.format(Locale.US,"%06X",paper&0xffffff)).append(" (not cut)\n");
         out.append("Surface color is preview-only. Sheets are omitted only when empty, disabled, or explicitly skipped.\n");
         out.append("Artboard: ").append(f(r.boardW)).append(" x ").append(f(r.boardH)).append(" mm (includes registration allowance)\n");
         out.append("Estimated rectangular material per exported color: ").append(f(r.boardW*r.boardH/10000f)).append(" cm²; actual usage depends on mat placement and waste\n");

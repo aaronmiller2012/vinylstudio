@@ -86,10 +86,15 @@ public final class ArtworkDocumentExport {
                                 boolean baseOnly) {return standard(result,base,baseOnly,true);}
     public static Page standard(VinylEngine.Result result,AutoSilhouetteUnderlay.Output base,
                                 boolean baseOnly,boolean includeMarks) {
+        return standard(result,base,baseOnly,includeMarks,result.settings.paper);
+    }
+    /** Mounting color is captured by value; never mutate a completed result for presentation. */
+    public static Page standard(VinylEngine.Result result,AutoSilhouetteUnderlay.Output base,
+                                boolean baseOnly,boolean includeMarks,int paper) {
         final float bw=result.boardW,bh=result.boardH,pad=result.padMm;
         return new Page(bw,bh,canvas->{
             Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-            canvas.drawColor(result.settings.paper);
+            canvas.drawColor(paper);
             canvas.save();canvas.translate(pad,pad);
             underlay(canvas,paint,base);
             if(!baseOnly)for(int i=0;i<result.shapes.size();i++){
@@ -112,12 +117,16 @@ public final class ArtworkDocumentExport {
                                      int layerIndex) {return standardLayer(result,base,layerIndex,true);}
     public static Page standardLayer(VinylEngine.Result result,AutoSilhouetteUnderlay.Output base,
                                      int layerIndex,boolean includeMarks) {
+        return standardLayer(result,base,layerIndex,includeMarks,result.settings.paper);
+    }
+    public static Page standardLayer(VinylEngine.Result result,AutoSilhouetteUnderlay.Output base,
+                                     int layerIndex,boolean includeMarks,int paper) {
         if(layerIndex<-1||layerIndex>=result.shapes.size())throw new IllegalArgumentException("Standard layer index");
         if(layerIndex<0&&base==null)throw new IllegalArgumentException("Missing solid Snip layer");
         final float bw=result.boardW,bh=result.boardH,pad=result.padMm;
         final int color=layerIndex<0?base.color:result.settings.layers.get(layerIndex).color;
         return new Page(bw,bh,canvas->{
-            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);canvas.drawColor(result.settings.paper);
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);canvas.drawColor(paper);
             canvas.save();canvas.translate(pad,pad);
             if(layerIndex<0)underlay(canvas,paint,base);
             else{

@@ -29,6 +29,19 @@ public final class V3ColorPipelineRepairTest {
         try{PhysicalLayerColorReverse.reverse(new int[8],physical,new int[]{3,3,2,1},0);}
         catch(IllegalArgumentException expected){invalid=true;}
         ok(invalid,"Duplicate physical source IDs must fail closed");
-        System.out.println("PASS color repair: nonidentity physical Reverse, involution, hue and invalid mapping");
+        // A mounting surface edit belongs to the document but not its cut snapshot.
+        StudioProjectSessionState session=new StudioProjectSessionState();
+        ok(session.beginSave(),"save not admitted");long saved=session.revision();
+        session.markEdited();
+        ok(!session.completeSave(saved,true)&&session.isDirty(),"presentation edit lost during earlier save");
+        VinylEngine.Settings settings=VinylEngine.Settings.defaults();
+        settings.paper=0xfffaf9f6;
+        VinylEngine.Result render=new VinylEngine.Result(settings,100,0,new float[0][]);
+        String white=VinylEngine.productionSummary(render,0xfffaf9f6);
+        String black=VinylEngine.productionSummary(render,0xff18191e);
+        ok(white.contains("Substrate #FAF9F6")&&black.contains("Substrate #18191E"),"report used old mounting color");
+        ok(settings.paper==0xfffaf9f6,"report mutated render snapshot");
+        ok(white.replace("FAF9F6","18191E").equals(black),"mounting color altered production plan");
+        System.out.println("PASS color repair: physical Reverse, hue, invalid mapping, presentation revision and immutable export snapshot");
     }
 }

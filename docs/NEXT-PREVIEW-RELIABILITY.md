@@ -36,3 +36,10 @@ Next integration: rebase on qualified 579 (including any CI fixes); review remai
 - Reuse identical prepared pixels across unchanged lighting and geometry-only slider edits. Neutral lighting directly uses the source array. The tiled lighting implementation retains the established pixel arithmetic.
 - Give preparation caches invalidation epochs: work that began before clear() cannot repopulate the cache after photo replacement, memory trim or shutdown. Apply this to specialty crop/lighting insertion as well.
 - Add a host regression test for exact reuse, pixel parity, changed inputs, independent quality, cancellation, memory budget and in-flight trim. Physical-device timing is still required.
+
+## Mounting surface and physical layer independence
+
+- A mounting surface change is now a durable document edit, including when a save of an older revision is still running. Invalidate the cached Colors panel and schedule autosave without rerendering or reordering vinyl geometry.
+- Stop mutating the published standard render's settings from the UI. Use the current surface in the live canvas and library composite. Capture the surface by value for artwork PNG/PDF, assembly guide, ZIP preview, serialized settings and production summary.
+- Include the presentation surface in the prepared export key so a previously prepared bundle cannot contain an obsolete preview or substrate description. Physical layer settings, selection and cut geometry remain unchanged.
+- Extend the existing color-pipeline gate with dirty-revision and immutable production-report regressions plus Android source-wiring checks. Physical-device save/reopen and all-style palette qualification remain required.

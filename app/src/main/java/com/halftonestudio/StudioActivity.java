@@ -1792,20 +1792,18 @@ public class StudioActivity extends Activity {
     private void selectMountingSurface(int color){
         if(settings.paper==color)return;
         checkpoint();settings.paper=color;settings.substrateAware=false;
-        if(newStyleActive()){
-            // The substrate is a preview background. A palette or geometry render
-            // must never be started just because the mounting surface changed.
-            setToolInternal(2);
-            if(artwork!=null)artwork.invalidate();
-            return;
-        }
-        // Surface is only a substrate/preview setting. Never reorder any vinyl colors,
-        // invert palette orientation, or discard manual colors/hue on this action.
-        // Do not regenerate vinyl paths because the mounting background changed.
-        // This also avoids selecting/dropping a dark-color SVG based on paper contrast.
-        if(latest!=null)latest.settings.paper=color;
-        rebuildLayers();invalidateToolPanels();setToolInternal(2);
+        // A presentation-only edit still belongs to the saved document. It must
+        // participate in dirty-state, autosave, and snapshot revision checks.
+        if(photo!=null)projectSession.markEdited();
+        lifecycleEditorSnapshot.invalidate();
+        scheduleEditorAutosave();
+        // Never mutate a completed render that may be held by an export worker.
+        // Canvas and artwork exporters receive the independent mounting color.
+        // Invalidate only cached UI/presentation, not palette, geometry or cut settings.
+        invalidateToolPanels();
+        setToolInternal(2);
         if(artwork!=null)artwork.invalidate();
+        updateEditorSubtitle();
     }
     private void usePreset(int id){checkpoint();if(settings.mode==VinylEngine.CMYK){settings.mode=VinylEngine.SPOT;for(VinylEngine.Layer layer:settings.layers)layer.cmykChannel=-1;}
         selectedPaletteKey="preset:"+id;
@@ -5953,7 +5951,7 @@ public class StudioActivity extends Activity {
             outputDeviceId,selectedCricutMat(),currentUnderlay(),silhouetteOnly(),includeSourcePhotoInCutZip,
             settings.registration,settings.markStyle,settings.markSizeMm,settings.registrationClearanceMm,
             settings.minimumMm,settings.bridgeMm,Arrays.deepToString(settings.marks),settings.widthMm,settings.circleCrop,
-            alt&&newStyleActive()?newStyleId:-1,continuousStyle};
+            alt&&newStyleActive()?newStyleId:-1,continuousStyle,settings.paper};
     }
     /** A specialty export is preparing its bundle (UI thread). */
     private boolean preparingSpecialtyCutZip;
@@ -6490,7 +6488,7 @@ public class StudioActivity extends Activity {
         return csv.toString();
     }
     private Bitmap renderStandardCompositePreview(VinylEngine.Result result,int maxSide,
-            AutoSilhouetteUnderlay.Output base,boolean baseOnly){
+            AutoSilhouetteUnderlay.Output base,boolean baseOnly,int paper){
         float boardW=result.boardW,boardH=result.boardH;
         RasterPreviewLayout layout=RasterPreviewLayout.fit(boardW,boardH,maxSide,320,6);
         Bitmap bmp=Bitmap.createBitmap(layout.width,layout.height,Bitmap.Config.ARGB_8888);
@@ -6500,7 +6498,7 @@ public class StudioActivity extends Activity {
         cv.drawColor(CANVAS);
         cv.translate((float)layout.offsetX,(float)layout.offsetY);
         cv.scale((float)layout.scale,(float)layout.scale);
-        p.setStyle(Paint.Style.FILL); p.setColor(result.settings.paper);
+        p.setStyle(Paint.Style.FILL); p.setColor(paper);
         cv.drawRect(result.padMm,result.padMm,result.padMm+result.settings.widthMm,result.padMm+result.heightMm,p);
         cv.save(); cv.translate(result.padMm,result.padMm);
         if(base!=null){
@@ -10118,15 +10116,15 @@ public class StudioActivity extends Activity {
                 result.settings.registration&&!assemblyReferenceOnly,
                 assemblyReferenceOnly?null:result.marks,result.settings.markStyle,result.settings.markSizeMm,result.settings.minimumMm);
             GuideAssembler guide=new GuideAssembler(projectLabel,projectStyleName(),layout,paper,assemblyReferenceOnly,selectedPaletteKey);
-            ArtworkDocumentExport.Page composite=ArtworkDocumentExport.standard(result,base,baseOnly,!assemblyReferenceOnly);
+            ArtworkDocumentExport.Page composite=ArtworkDocumentExport.standard(result,base,baseOnly,!assemblyReferenceOnly,paper);
             if(base!=null){guide.add("Solid Snip",base.color,base.cutContours(),AssemblyGuidePlan.Kind.VINYL,
-                "Bottom support silhouette.",ArtworkDocumentExport.standardLayer(result,base,-1,!assemblyReferenceOnly));
+                "Bottom support silhouette.",ArtworkDocumentExport.standardLayer(result,base,-1,!assemblyReferenceOnly,paper));
                 guide.standardMetrics(java.util.Collections.singletonList(base.shape));}
             if(!baseOnly)for(int i=0;i<result.settings.layers.size();i++)if(VinylEngine.cutLayer(result,i)){
                 VinylEngine.Layer layer=result.settings.layers.get(i);
                 guide.add(nonemptyLayerName(layer.name,i+1),layer.color,result.shapes.get(i).size(),
                     AssemblyGuidePlan.Kind.VINYL,ExportColorLabels.channel(layer.cmykChannel),
-                    ArtworkDocumentExport.standardLayer(result,base,i,!assemblyReferenceOnly));
+                    ArtworkDocumentExport.standardLayer(result,base,i,!assemblyReferenceOnly,paper));
                 guide.standardMetrics(result.shapes.get(i));
             }
             return guide.finish(composite);
@@ -10336,7 +10334,7 @@ public class StudioActivity extends Activity {
         final Bitmap rasterExisting;
         try {
             if(!alternate){
-                page=ArtworkDocumentExport.standard(latest,base,baseOnly);
+                page=ArtworkDocumentExport.standard(latest,base,baseOnly,true,paper);
                 rasterTess=null;rasterMaze=null;rasterPrepared=null;rasterPath=null;rasterExisting=null;
             }else if(newStyleActive()){
                 final StyleKit.Result result=newStyleResult;
@@ -10700,11 +10698,14 @@ public class StudioActivity extends Activity {
         final boolean sourcePhoto=includeSourcePhotoInCutZip;
         final boolean baseOnly=silhouetteOnly()&&base!=null;
         final boolean stageZip=exportDestination==DEST_ZIP;
-        final String projectSettingsSnapshot=toJson(captured.settings).toString();
+        final int paper=settings.paper;
+        final VinylEngine.Settings exportSettings=captured.settings.copy();
+        exportSettings.paper=paper;
+        final String projectSettingsSnapshot=toJson(exportSettings).toString();
         final Bitmap exportPhoto=originalPhoto==null?photo:originalPhoto;
         if(!scheduleCutPreparationJob(()->{
             PreparedStandardCutZip completed=null;Exception failure=null;
-            try{completed=prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot,stageZip);}
+            try{completed=prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot,stageZip,paper);}
             catch(OutOfMemoryError oom){failure=new IOException("Insufficient memory preparing the export. Try disabling source photo inclusion.",oom);}
             catch(Exception ex){failure=ex;}
             final PreparedStandardCutZip ready=completed;
@@ -10745,7 +10746,7 @@ public class StudioActivity extends Activity {
      */
     private PreparedStandardCutZip prepareStandardCutZip(VinylEngine.Result result,
             AutoSilhouetteUnderlay.Output base,int target,String mat,boolean includeSource,Bitmap photoForZip,
-            boolean baseOnly,String projectSettingsSnapshot,boolean stageZip) throws IOException {
+            boolean baseOnly,String projectSettingsSnapshot,boolean stageZip,int paper) throws IOException {
         VerifiedExportBundle.Builder stage=VerifiedExportBundle.builder(getCacheDir());
         try{
             java.util.List<StyleCutGeometryPreflight.Warning> warnings=baseOnly?
@@ -10786,13 +10787,13 @@ public class StudioActivity extends Activity {
                     CutSvgCompatibility.verify(svg,target);cuts.put(name,svg);sheets++;
                 }
                 if(sheets==0)throw new IOException("No included cut sheets; restore at least one sheet in Layers");
-                Bitmap composite=renderStandardCompositePreview(result,1600,base,baseOnly);
+                Bitmap composite=renderStandardCompositePreview(result,1600,base,baseOnly,paper);
                 try{putJpeg(zip,"whole-image-preview.jpg",composite);}
                 finally{composite.recycle();}
                 if(includeSource)putJpeg(zip,"source-photo.jpg",photoForZip);
                 putZip(zip,"layer-manifest.csv",cuts.manifest(standardLayerManifest(result,base)));
                 putZip(zip,"material-estimate.txt",materialEstimate(result.settings.widthMm,result.heightMm,sheets));
-                putZip(zip,"assembly-instructions.txt",VinylEngine.productionSummary(result));
+                putZip(zip,"assembly-instructions.txt",VinylEngine.productionSummary(result,paper));
                 putZip(zip,"cut-report.txt",VinylEngine.report(result));
                 if(lineReview.ribbons>0)
                     putZip(zip,"line-cut-diagnostics.txt",lineReview.text(result.settings.minimumMm,result.settings.bridgeMm));
@@ -13503,7 +13504,7 @@ public class StudioActivity extends Activity {
                 Canvas cv=new Canvas(result);
                 paint.setAlpha(255);paint.setPathEffect(null);
                 if(standard!=null&&standardPaths!=null&&standardPaths.source==standard){
-                    cv.drawColor(standard.settings.paper);
+                    cv.drawColor(settings.paper);
                     setArtworkTransform(w,h,0f);
                     cv.save();cv.translate(originX,originY);cv.scale(scale,scale);
                     drawUnderlayInArtworkMm(cv,false);
@@ -13595,7 +13596,7 @@ public class StudioActivity extends Activity {
             artworkRect.set(0,0,r.settings.widthMm,r.heightMm);cv.save();cv.translate(getWidth()/2f+panX,getHeight()/2f+panY);cv.scale(zoom,zoom);cv.translate(-getWidth()/2f,-getHeight()/2f);
             cv.translate(originX,originY);cv.scale(scale,scale);
             paint.setStyle(Paint.Style.FILL);
-            int inspectionPaper=r.settings.paper;
+            int inspectionPaper=settings.paper;
             if(chosen>=0&&chosen<r.settings.layers.size()&&!alternateActive()){
                 int vinyl=r.settings.layers.get(chosen).color;
                 int red=(vinyl>>16)&255,green=(vinyl>>8)&255,blue=vinyl&255;
