@@ -1,0 +1,11 @@
+# Next-release development: preview fidelity and gallery reliability
+
+Base: 579 canvas-preview candidate at b805697f72262d94818de2970024af4da93e76a3. This is an integration branch, not a public APK release. Keep the version unchanged until 579 qualifies and these changes are merged into a later release.
+
+- Fix independent 320-pixel minimums in standard and continuous-line raster previews. Use one uniform coordinate scale with a bounded long edge and subpixel centering.
+- Preserve all cutter coordinates, source photos, style IDs, project archives, and registration geometry.
+- Retain bounded gallery decode capacity. Retry attached cards on saturation, remove detached work, reject stale view bindings, and refresh active cards after preview repair.
+- Recycle privately owned temporary composites on export or failed rendering; never recycle a shared source or an already-published render result.
+- Add a JVM geometry test and host source-wiring checks to the existing mandatory audit gate. Device qualification remains required.
+
+Next integration: rebase on qualified 579 (including any CI fixes); review remaining bitmap ownership and test large-library scrolling on Android. Do not publish from this development branch.

@@ -4982,6 +4982,8 @@ public class StudioActivity extends Activity {
         float scale=Math.min(1f,maxSide/(float)Math.max(result.width,result.height));
         int w=Math.max(1,Math.round(result.width*scale)),h=Math.max(1,Math.round(result.height*scale));
         Bitmap bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        boolean complete=false;
+        try{
         Canvas canvas=new Canvas(bitmap);canvas.drawColor(presentation.paper);
         canvas.scale(w/(float)result.width,h/(float)result.height);
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setStyle(Paint.Style.FILL);
@@ -5003,7 +5005,8 @@ public class StudioActivity extends Activity {
                 canvas.drawPath(path,paint);
             }
         }
-        return bitmap;
+        complete=true;return bitmap;
+        }finally{if(!complete)bitmap.recycle();}
     }
     private static void addLayeredRing(Path path,float[] xy){
         for(int j=0;j<xy.length;j+=2){if(j==0)path.moveTo(xy[j],xy[j+1]);else path.lineTo(xy[j],xy[j+1]);}
@@ -5056,7 +5059,10 @@ public class StudioActivity extends Activity {
     private Bitmap renderTessPreview(TessellationEngine.Result result,int maxSide,int selected,SpecialtyPreviewSettings presentation){
         float scale=Math.min(1f,maxSide/(float)Math.max(result.width,result.height));
         int w=Math.max(1,Math.round(result.width*scale)),h=Math.max(1,Math.round(result.height*scale));
-        Bitmap bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
+        Bitmap bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        boolean complete=false;
+        try{
+        Canvas canvas=new Canvas(bitmap);
         canvas.drawColor(presentation.paper);canvas.scale(w/(float)result.width,h/(float)result.height);
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setStyle(Paint.Style.FILL);
         Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);
@@ -5084,7 +5090,8 @@ public class StudioActivity extends Activity {
                 if(++shown>500)break;
             }
         }
-        return bitmap;
+        complete=true;return bitmap;
+        }finally{if(!complete)bitmap.recycle();}
     }
     private Bitmap renderTessCollisionPreview(TessellationEngine.Result result,int maxSide,SpecialtyPreviewSettings presentation){
         Bitmap base=renderTessPreview(result,maxSide,-1,presentation);
@@ -5209,13 +5216,13 @@ public class StudioActivity extends Activity {
             try{
                 Bitmap bmp=cell!=null?renderLayeredPreview(cell,1200,selection,presentation):
                     tess!=null?renderTessPreview(tess,1200,selection,presentation):renderTonalPreview(tonal,1200,selection,presentation);
-                if(Thread.currentThread().isInterrupted())return;
-                postUi(()->{
-                    if(request!=previewRequestId||token!=alternateGeneration||token!=alternateReadyGeneration)return;
+                if(Thread.currentThread().isInterrupted()){bmp.recycle();return;}
+                if(!postUi(()->{
+                    if(request!=previewRequestId||token!=alternateGeneration||token!=alternateReadyGeneration){bmp.recycle();return;}
                     alternatePreviewBitmap=bmp;
                     if(tonal!=null)tonalDisplayBitmap=bmp;
                     if(artwork!=null)artwork.invalidate();
-                });
+                }))bmp.recycle();
             }catch(CancellationException ignored){
                 // User selected another layer before compositing completed.
             }catch(RuntimeException | OutOfMemoryError error){
@@ -6398,7 +6405,9 @@ public class StudioActivity extends Activity {
     }
     private static void putJpeg(ExportEntrySink zip,String name,Bitmap bitmap) throws IOException{
         if(bitmap==null)return;
-        try(OutputStream out=zip.open(name,ExportFileRole.auxiliary(name))){bitmap.compress(Bitmap.CompressFormat.JPEG,92,out);}
+        try(OutputStream out=zip.open(name,ExportFileRole.auxiliary(name))){
+            if(!bitmap.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException("JPEG encoder failed: "+name);
+        }
     }
     private static AutoSilhouetteUnderlay.Output makeNewStyleUnderlay(VinylEngine.Settings settings,
             int[] px,int w,int h,int color){
@@ -6447,13 +6456,14 @@ public class StudioActivity extends Activity {
     private Bitmap renderStandardCompositePreview(VinylEngine.Result result,int maxSide,
             AutoSilhouetteUnderlay.Output base,boolean baseOnly){
         float boardW=result.boardW,boardH=result.boardH;
-        float scale=Math.max(.5f,Math.min(maxSide/Math.max(boardW,boardH),6f));
-        int w=Math.max(320,Math.round(boardW*scale));
-        int h=Math.max(320,Math.round(boardH*scale));
-        Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        RasterPreviewLayout layout=RasterPreviewLayout.fit(boardW,boardH,maxSide,320,6);
+        Bitmap bmp=Bitmap.createBitmap(layout.width,layout.height,Bitmap.Config.ARGB_8888);
+        boolean complete=false;
+        try{
         Canvas cv=new Canvas(bmp); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); p.setDither(true);
         cv.drawColor(CANVAS);
-        cv.scale(scale,scale);
+        cv.translate((float)layout.offsetX,(float)layout.offsetY);
+        cv.scale((float)layout.scale,(float)layout.scale);
         p.setStyle(Paint.Style.FILL); p.setColor(result.settings.paper);
         cv.drawRect(result.padMm,result.padMm,result.padMm+result.settings.widthMm,result.padMm+result.heightMm,p);
         cv.save(); cv.translate(result.padMm,result.padMm);
@@ -6493,7 +6503,8 @@ public class StudioActivity extends Activity {
             if(coords==null)cv.drawCircle(mark[0]+result.padMm,mark[1]+result.padMm,result.settings.markSizeMm/2f,p);
             else {Path path=new Path(); path.moveTo(coords[0]+result.padMm,coords[1]+result.padMm); for(int k=2;k<coords.length;k+=2)path.lineTo(coords[k]+result.padMm,coords[k+1]+result.padMm); path.close(); cv.drawPath(path,p);}    
         }
-        return bmp;
+        complete=true;return bmp;
+        }finally{if(!complete)bmp.recycle();}
     }
     private Bitmap renderSpaceRibbonPreview(SpaceFillingRibbon.Result ribbon,int maxSide){
         // C2: do not allocate a full-resolution ARGB array AND a full-size Bitmap
@@ -6523,16 +6534,19 @@ public class StudioActivity extends Activity {
         if(tones!=null)return renderTonalPreview(tones,maxSide,presentation.tonalSelection,presentation);
         if(line!=null&&prepared!=null){
             int srcW=prepared.getWidth(),srcH=prepared.getHeight();
-            float scale=Math.min(1f,maxSide/(float)Math.max(srcW,srcH));
-            int w=Math.max(320,Math.round(srcW*scale)),h=Math.max(320,Math.round(srcH*scale));
-            Bitmap bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            RasterPreviewLayout layout=RasterPreviewLayout.fit(srcW,srcH,maxSide,320,1);
+            Bitmap bmp=Bitmap.createBitmap(layout.width,layout.height,Bitmap.Config.ARGB_8888);
+            boolean complete=false;
+            try{
             Canvas cv=new Canvas(bmp); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); p.setDither(true);
             cv.drawColor(Color.WHITE);
-            cv.scale(w/(float)srcW,h/(float)srcH);
+            cv.translate((float)layout.offsetX,(float)layout.offsetY);
+            cv.scale((float)layout.scale,(float)layout.scale);
             p.setStyle(Paint.Style.STROKE); p.setColor(Color.BLACK);
             p.setStrokeWidth(Math.max(.05f,presentation.stroke*srcW/Math.max(1f,presentation.width))); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
             cv.drawPath(line,p);
-            return bmp;
+            complete=true;return bmp;
+            }finally{if(!complete)bmp.recycle();}
         }
         return prepared;
     }
@@ -6892,7 +6906,8 @@ public class StudioActivity extends Activity {
                         layers!=null?layers.layers.size():1);
                     Bitmap composite=exportedRibbon!=null&&curveOutput?renderSpaceRibbonPreview(exportedRibbon,1600):
                         cellPortrait!=null?renderLayeredPreview(cellPortrait,1600,-1,presentation):exportMosaic!=null?renderTessPreview(exportMosaic,1600,-1,presentation):layers!=null?renderTonalPreview(layers,1600,-1,presentation):renderAlternatePreviewBitmap(prepared,previewPath,layers,maze,1600,presentation);
-                    putJpeg(zip,"whole-image-preview.jpg",composite);
+                    try{putJpeg(zip,"whole-image-preview.jpg",composite);}
+                    finally{if(composite!=null&&composite!=prepared&&composite!=sourceForZip)composite.recycle();}
                     float estimatedWidth=exportMosaic!=null&&exportMosaic.stipple!=null?
                         exportMosaic.stipple.options.widthMm:mm;
                     float ratio=exportMosaic!=null?exportMosaic.height/(float)exportMosaic.width:
@@ -10726,7 +10741,9 @@ public class StudioActivity extends Activity {
                     CutSvgCompatibility.verify(svg,target);cuts.put(name,svg);sheets++;
                 }
                 if(sheets==0)throw new IOException("No included cut sheets; restore at least one sheet in Layers");
-                putJpeg(zip,"whole-image-preview.jpg",renderStandardCompositePreview(result,1600,base,baseOnly));
+                Bitmap composite=renderStandardCompositePreview(result,1600,base,baseOnly);
+                try{putJpeg(zip,"whole-image-preview.jpg",composite);}
+                finally{composite.recycle();}
                 if(includeSource)putJpeg(zip,"source-photo.jpg",photoForZip);
                 putZip(zip,"layer-manifest.csv",cuts.manifest(standardLayerManifest(result,base)));
                 putZip(zip,"material-estimate.txt",materialEstimate(result.settings.widthMm,result.heightMm,sheets));
