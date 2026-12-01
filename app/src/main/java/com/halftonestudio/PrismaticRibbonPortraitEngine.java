@@ -372,13 +372,14 @@ public final class PrismaticRibbonPortraitEngine {
                     int near=0;for(int j=1;j<lab.length;j++)if(Math.abs(lab[j][0]-target[0])<Math.abs(lab[near][0]-target[0]))near=j;
                     for(int c=1;c<3;c++)target[c]+=adapt*.72f*(lab[near][c]-target[c]);
                     RibbonColorMath.fillCosts(target,lab,swatchCosts);
+                    float continuity=PrismaticRibbonContinuity.scale(k==0?null:targets[lane*steps+k-1],target,feature);
                     BandPair best=null;float bestCost=Float.POSITIVE_INFINITY;
                     float cap=twillCap(lane,k,target[0]);
                     for(BandPair pair:candidates){
                         if((cross?pair.wb:pair.wa)>cap)continue;
                         int own=cross?pair.b:pair.a;
                         float cost=pairCost(pair,target,swatchCosts)+patternCost(pair,lane,k);
-                        if(previous!=own)cost+=(previous==0||own==0?85f:95f)*(1.2f-.35f*feature)*(1f-.62f*adapt);
+                        if(previous!=own)cost+=(previous==0||own==0?85f:95f)*(1.2f-.35f*feature)*(1f-.62f*adapt)*continuity;
                         if(cost<bestCost){best=pair;bestCost=cost;}
                     }
                     int at=lane*steps+k;
@@ -502,12 +503,14 @@ public final class PrismaticRibbonPortraitEngine {
                     int j=other.nearest(sampleX[at],sampleY[at]),op=j<0?0:other.slot[j];
                     float ow=j<0?0:other.width[j];BandPair best=null;float bestCost=Float.POSITIVE_INFINITY;
                     int prev=k==0?0:slot[at-1],next=k==steps-1?0:slot[at+1];
+                    float prevContinuity=PrismaticRibbonContinuity.scale(k==0?null:targets[at-1],target,feature);
+                    float nextContinuity=PrismaticRibbonContinuity.scale(target,k==steps-1?null:targets[at+1],feature);
                     float cap=twillCap(lane,k,target[0]);
                     for(BandPair p:bySlot.get(op)){
                         if(Math.abs((cross?p.wa:p.wb)-ow)>1e-5f)continue;
                         if((cross?p.wb:p.wa)>cap)continue;
                         int own=cross?p.b:p.a;
-                        float cost=pairCost(p,target,swatchCosts)+patternCost(p,lane,k)+((own==prev?0:75)+(own==next?0:75))*(1-.35f*feature);
+                        float cost=pairCost(p,target,swatchCosts)+patternCost(p,lane,k)+((own==prev?0:75f*prevContinuity)+(own==next?0:75f*nextContinuity))*(1-.35f*feature);
                         if(cost<bestCost){bestCost=cost;best=p;}
                     }
                     if(best!=null){slot[at]=(byte)(cross?best.b:best.a);width[at]=cross?best.wb:best.wa;}

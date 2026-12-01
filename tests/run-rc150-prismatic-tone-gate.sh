@@ -6,10 +6,11 @@ T="$(mktemp -d)";trap 'rm -rf "$T"' EXIT
 S=app/src/main/java/com/halftonestudio
 javac -J-Xmx768m -sourcepath app/src/main/java -d "$T" \
  "$S"/{StyleKit,TopographicLayersEngine,PrismaticDiagonalPortraitEngine}.java \
- tests/{PrismaticDiagonalRC149Test,PrismaticToneRC150Test,PrismaticLocalColorTest}.java
+ tests/{PrismaticDiagonalRC149Test,PrismaticToneRC150Test,PrismaticLocalColorTest,PrismaticRibbonContinuityTest}.java
 java -ea -Xmx768m -cp "$T" com.halftonestudio.PrismaticDiagonalRC149Test
 java -ea -Xmx768m -cp "$T" com.halftonestudio.PrismaticToneRC150Test
 java -ea -Xmx768m -cp "$T" com.halftonestudio.PrismaticLocalColorTest
+java -ea -Xmx768m -cp "$T" com.halftonestudio.PrismaticRibbonContinuityTest
 python3 tests/check-rc149-wiring.py
 javac -sourcepath app/src/main/java -d "$T" tests/ParseJavaSource.java
 java -cp "$T" ParseJavaSource "$S"/{StudioActivity,PrismaticDiagonalPortraitEngine,VinylStyleSuite}.java
