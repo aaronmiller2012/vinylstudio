@@ -22,3 +22,10 @@ Next integration: rebase on qualified 579 (including any CI fixes); review remai
 - Release temporary scaled stipple and tonal source bitmaps immediately after extracting pixel arrays. Preserve cached prepared source bitmaps.
 - Host regression tests cover 1,000 dispatch/close races, rejected posts, successful deliveries and duplicate cleanup prevention.
 - JTS bootstrap tries the exact pinned cached JAR or multiple Maven Central endpoints, accepting only the existing SHA-256. HTTP 429 no longer makes a single endpoint the only option.
+
+## Slider and render scheduling follow-up
+
+- Coalesce Prepare lighting requests during touch gestures (60 ms trailing-edge debounce). Use existing bounded draft dimensions and pixel cache, then full-resolution lighting on release. Neutral settings immediately restore the unmodified photo.
+- Preserve the last Prepare lighting frame during a drag only when its photo revision matches. Reject stale draft callbacks by photo revision, editor generation, workspace and drag state.
+- Cancel deferred lighting on workspace transitions, project close and destruction. Cancel superseded specialty cut-preparation and layer-preview jobs immediately when slider changes invalidate their generation.
+- Add deterministic 1,000-update latest-only scheduler test and source-wiring guards to the existing render-speed gate. Physical cut geometry and style algorithms are unchanged. Measure latency and memory on the physical device before claiming a performance improvement.

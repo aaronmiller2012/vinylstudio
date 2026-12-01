@@ -1318,6 +1318,13 @@ public class StudioActivity extends Activity {
     /** Engine build recorded in the most recently parsed project settings (0 = pre-553). */
     private int projectEngineBuild=EngineBuild.CURRENT;
     private final Runnable renderDebounce=()->render();
+    private final LatestRenderDebounce prepareLightingDebounce=new LatestRenderDebounce(
+        new LatestRenderDebounce.Scheduler(){
+            @Override public boolean postDelayed(Runnable task,long delay){return handler.postDelayed(task,delay);}
+            @Override public void remove(Runnable task){handler.removeCallbacks(task);}
+        });
+    // Only a frame generated for this photo in Prepare may remain visible during a drag.
+    private long prepareLightingRevision=-1;
     private static final class PreparedToneCache {
         final int[] pixels;final long signature;
         PreparedToneCache(int[] pixels,long signature){this.pixels=pixels;this.signature=signature;}
@@ -2246,6 +2253,8 @@ public class StudioActivity extends Activity {
         int previous=activeWorkspace;
         if(previous==next)return;
         activeWorkspace=next;
+        prepareLightingDebounce.cancel();
+        prepareLightingRevision=-1;
         if(next==0){
             boolean missing=alternateActive()?alternateReadyGeneration!=alternateGeneration||alternatePreviewDraft:
                 latest==null||renderedSerial!=serial||standardPreviewDraft;
@@ -5283,6 +5292,11 @@ public class StudioActivity extends Activity {
             alternateReadyGeneration=-1;
             alternatePreviewDraft=true;
             alternateGeneration++;
+            // A changed physical setting also invalidates expensive cut preparation,
+            // not just visible geometry. Free its bounded queue slot immediately.
+            cancelNewStyleCutPreparation();cancelStippleCutPreparation();
+            ++previewRequestId;
+            renderController.cancel(StudioRenderController.Lane.PREVIEW);
             if(activeWorkspace==4&&tool==3)updateVisibleLayerCutLabels();
             renderController.cancel(StudioRenderController.Lane.SPECIALTY);
             handler.removeCallbacks(alternateDraftDebounce);
@@ -9305,18 +9319,32 @@ public class StudioActivity extends Activity {
         handler.postDelayed(renderDebounce,sliderDragging?RenderDraftPolicy.DEBOUNCE_MS:100);artwork.invalidate();}
     /** Lighting is the only processing in Prepare; never constructs vinyl cut paths. */
     private void requestPreparePhotoPreview(){
-        if(photo==null||pixels==null){tonalPreview=null;return;}
-        final int token=serial;
-        final VinylEngine.Settings snapshot=settings.copy();
-        if(ImageLevels.isNeutral(snapshot)){
-            tonalPreview=null; // Raw bitmap, with live mask clipping in CanvasView.
+        prepareLightingDebounce.cancel();
+        renderController.cancel(StudioRenderController.Lane.STANDARD);
+        if(activeWorkspace!=0)return;
+        if(photo==null||pixels==null||ImageLevels.isNeutral(settings)){
+            tonalPreview=null;prepareLightingRevision=-1; // Neutral means show the unmodified photo immediately.
             return;
         }
-        final int[] source=pixels;final int w=imageW,h=imageH;
-        tonalPreview=null; // Never show lighting from an older photograph or slider position.
+        if(!sliderDragging||prepareLightingRevision!=photoRevision)tonalPreview=null;
+        if(sliderDragging){
+            // Coalesce high-frequency touch updates before allocating a pixel buffer.
+            prepareLightingDebounce.schedule(()->startPreparePhotoPreview(true),RenderDraftPolicy.DEBOUNCE_MS);
+        }else startPreparePhotoPreview(false);
+    }
+    private void startPreparePhotoPreview(boolean draft){
+        if(activeWorkspace!=0||photo==null||pixels==null||draft!=sliderDragging)return;
+        final int token=serial;
+        final long revision=photoRevision;
+        final VinylEngine.Settings snapshot=settings.copy();
+        final int[] source=pixels;final int sourceW=imageW,sourceH=imageH;
+        final int[] dimensions=draft?RenderDraftPolicy.dimensions(sourceW,sourceH):new int[]{sourceW,sourceH};
+        final int w=dimensions[0],h=dimensions[1];
         renderController.submit(StudioRenderController.Lane.STANDARD,()->{
             try{
-                int[] adjusted=ImageLevels.apply(source,w,h,snapshot);
+                if(Thread.currentThread().isInterrupted()||token!=serial||activeWorkspace!=0)return;
+                int[] input=draft?draftSourceCache.draft(source,sourceW,sourceH,w,h,revision):source;
+                int[] adjusted=ImageLevels.apply(input,w,h,snapshot);
                 if(Thread.currentThread().isInterrupted()||token!=serial||activeWorkspace!=0)return;
                 Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
                 boolean initialized=false;
@@ -9325,8 +9353,8 @@ public class StudioActivity extends Activity {
                     initialized=true;
                 }finally{if(!initialized)image.recycle();}
                 if(Thread.currentThread().isInterrupted()){image.recycle();return;}
-                postOwnedBitmap(image,()->token==serial&&activeWorkspace==0,
-                    ready->{tonalPreview=ready;if(artwork!=null)artwork.invalidate();});
+                postOwnedBitmap(image,()->token==serial&&activeWorkspace==0&&revision==photoRevision&&draft==sliderDragging,
+                    ready->{prepareLightingRevision=revision;tonalPreview=ready;if(artwork!=null)artwork.invalidate();});
             }catch(java.util.concurrent.CancellationException ignored){}
             catch(RuntimeException | OutOfMemoryError failure){
                 // Photo preparation is advisory. Preserve the original image
@@ -9334,8 +9362,8 @@ public class StudioActivity extends Activity {
                 if(token!=serial||Thread.currentThread().isInterrupted())return;
                 if(failure instanceof OutOfMemoryError){draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();}
                 android.util.Log.e("VinylStudio","Prepare photo preview failed",failure);
-                postUi(()->{if(token==serial&&activeWorkspace==0){
-                    tonalPreview=null;
+                postUi(()->{if(token==serial&&activeWorkspace==0&&revision==photoRevision){
+                    tonalPreview=null;prepareLightingRevision=-1;
                     if(artwork!=null)artwork.invalidate();
                     if(status!=null)status.setText(failure instanceof OutOfMemoryError?
                         "Photo preview needs more memory":"Photo preview unavailable");
@@ -9589,7 +9617,9 @@ public class StudioActivity extends Activity {
         //noinspection ApplySharedPref
         getPreferences(MODE_PRIVATE).edit().putBoolean("encodedProjectOriginal",false).commit();
         serial++;alternateGeneration++;handler.removeCallbacks(renderDebounce);
-        renderController.cancel(StudioRenderController.Lane.SPECIALTY);
+        handler.removeCallbacks(alternateDraftDebounce);prepareLightingDebounce.cancel();
+        prepareLightingRevision=-1;
+        renderController.cancelAll();
         currentLibraryId=null;
         applyStyleSelection(StyleSelection.HALFTONE);newStyleResult=null;newStyleVectors=null;newStyleSelectedLayer=-1;
         cancelStartupRestore();NativeOriginalPhoto.clear(getFilesDir());restoredOriginalSource=null;photo=null;originalPhoto=null;changedPhoto();pixels=null;imageW=0;imageH=0;latest=null;canvasGeometry=null;tonalPreview=null;projectLabel="New project";autoSilhouetteColor=AutoSilhouetteUnderlay.DEFAULT_COLOR;autoSilhouetteColorManual=false;silhouetteOnlyMode=false;previewBaseOnly=false;
@@ -14022,6 +14052,7 @@ public class StudioActivity extends Activity {
         getPreferences(MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(libraryHandoffListener);
         discardPreparedStandardCutZip();discardPreparedSpecialtyCutZip(); // M5: staged specialty ZIP temp file
         activityDestroyed=true;
+        prepareLightingDebounce.cancel();
         lifecycleUi.close();
         for(ProjectLoadOwnership pending:pendingProjectLoads)pending.cancel();
         pendingProjectLoads.clear();
