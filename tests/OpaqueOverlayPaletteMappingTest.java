@@ -86,6 +86,10 @@ public final class OpaqueOverlayPaletteMappingTest {
             int[] uniform=new int[128];Arrays.fill(uniform,SWATCHES[3]);
             int[] mapped=OpaqueOverlayPaletteMapping.preset(SWATCHES,count,0xffffffff,uniform,true,false);
             ok(mapped.length==8,"Uniform photo generated invalid stack");
+            ok(mapped[0]==SWATCHES[3],"Uniform photo did not retain its exact foundation");
+            Arrays.fill(uniform,SWATCHES[7]);
+            int[] bright=OpaqueOverlayPaletteMapping.preset(SWATCHES,count,0xff000000,uniform,true,false);
+            ok(bright[0]==SWATCHES[7],"Bright subject received a darker foundation");
         }
     }
     public static void main(String[] args){

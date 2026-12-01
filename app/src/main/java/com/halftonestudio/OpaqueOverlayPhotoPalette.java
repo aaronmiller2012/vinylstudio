@@ -1,7 +1,5 @@
 package com.halftonestudio;
 
-import java.util.Arrays;
-
 /**
  * Reorder candidates on an EXPLICIT Overprint palette tap, not on renders or
  * material/paper changes. The photo's available colours, rather than the
@@ -45,33 +43,7 @@ public final class OpaqueOverlayPhotoPalette {
         for(int j=0;j<valid;j++)samples[j]=PerceptualVinylColor.lab(reservoir[j]);
         double[][] chips=new double[8][];
         for(int i=0;i<8;i++)chips[i]=PerceptualVinylColor.lab(source[i]);
-        // The exposed L1 foundation should reflect the photograph's shadow
-        // range, not the arbitrary third-darkest roll. This avoids a blackish
-        // base dominating otherwise bright portraits through uncovered marks.
-        // Select a restrained photo shadow quantile; only existing swatches may
-        // be chosen and the actual vinyl stack remains fully opaque.
-        double[] photoLightness=new double[valid];
-        for(int i=0;i<valid;i++)photoLightness[i]=samples[i][0];
-        Arrays.sort(photoLightness);
-        final double target=Math.min(.65,photoLightness[(int)((valid-1)*.30)]);
-        int[] membership=new int[8];
-        for(int j=0;j<valid;j++){
-            int nearest=0;double best=Double.POSITIVE_INFINITY;
-            for(int k=0;k<8;k++){
-                double e=error(samples[j],chips[k]);
-                if(e<best){best=e;nearest=k;}
-            }
-            membership[nearest]++;
-        }
-        int foundation=0;double foundationScore=Double.POSITIVE_INFINITY;
-        for(int i=0;i<8;i++){
-            double chroma=Math.hypot(chips[i][1],chips[i][2]);
-            double score=Math.abs(chips[i][0]-target)
-                +.34*Math.max(0, chips[i][0]-target)
-                +.16*Math.max(0,chroma-.10)
-                -.12*membership[i]/valid;
-            if(score<foundationScore-1e-12){foundationScore=score;foundation=i;}
-        }
+        int foundation=OpaqueFoundationSelector.choose(samples,chips);
         int[] arranged=new int[8];boolean[] used=new boolean[8];
         int[] selectedIndex=new int[count];
         arranged[0]=source[foundation];selectedIndex[0]=foundation;used[foundation]=true;
