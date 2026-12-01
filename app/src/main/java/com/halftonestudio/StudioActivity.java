@@ -1039,6 +1039,19 @@ public class StudioActivity extends Activity {
             }
         });
     }
+    /** Only private, unpublished bitmaps may use this ownership transfer.
+     * Shared editor/cache bitmaps remain owned by their existing snapshot. */
+    private void postOwnedBitmap(Bitmap image,java.util.function.BooleanSupplier current,
+            java.util.function.Consumer<Bitmap> publish){
+        Runnable discard=()->{if(!image.isRecycled())image.recycle();};
+        lifecycleUi.dispatchOwned(handler::post,()->{
+            if(activityDestroyed||isFinishing()||isDestroyed()||!current.getAsBoolean()){
+                discard.run();return;
+            }
+            lifecycleEditorSnapshot.invalidate();
+            publish.accept(image);
+        },discard);
+    }
     /** One lifecycle owner; IO, startup and diagnostics remain separate scheduling lanes. */
     private final StudioRenderController renderController=new StudioRenderController();
     /** Library project whose kept cut sheets are being exported (lost if Android kills the process). */
@@ -5217,12 +5230,12 @@ public class StudioActivity extends Activity {
                 Bitmap bmp=cell!=null?renderLayeredPreview(cell,1200,selection,presentation):
                     tess!=null?renderTessPreview(tess,1200,selection,presentation):renderTonalPreview(tonal,1200,selection,presentation);
                 if(Thread.currentThread().isInterrupted()){bmp.recycle();return;}
-                if(!postUi(()->{
-                    if(request!=previewRequestId||token!=alternateGeneration||token!=alternateReadyGeneration){bmp.recycle();return;}
-                    alternatePreviewBitmap=bmp;
-                    if(tonal!=null)tonalDisplayBitmap=bmp;
-                    if(artwork!=null)artwork.invalidate();
-                }))bmp.recycle();
+                postOwnedBitmap(bmp,()->request==previewRequestId&&token==alternateGeneration&&token==alternateReadyGeneration,
+                    ready->{
+                        alternatePreviewBitmap=ready;
+                        if(tonal!=null)tonalDisplayBitmap=ready;
+                        if(artwork!=null)artwork.invalidate();
+                    });
             }catch(CancellationException ignored){
                 // User selected another layer before compositing completed.
             }catch(RuntimeException | OutOfMemoryError error){
@@ -5246,8 +5259,11 @@ public class StudioActivity extends Activity {
         BoundedTonalPreview.Result preview=BoundedTonalPreview.compose(
             tones.width,tones.height,maxSide,presentation.paper,colors,masks,selected);
         Bitmap image=Bitmap.createBitmap(preview.width,preview.height,Bitmap.Config.ARGB_8888);
-        image.setPixels(preview.argb,0,preview.width,0,0,preview.width,preview.height);
-        return image;
+        boolean complete=false;
+        try{
+            image.setPixels(preview.argb,0,preview.width,0,0,preview.width,preview.height);
+            complete=true;return image;
+        }finally{if(!complete)image.recycle();}
     }
 
     /** The source image remains immutable; stale background results are discarded. */
@@ -5597,8 +5613,10 @@ public class StudioActivity extends Activity {
                     if(tessMode&&mosaicStyle==TessellationEngine.STIPPLE&&Math.max(w,h)>350){
                         float factor=350f/Math.max(w,h);
                         Bitmap small=Bitmap.createScaledBitmap(prepared,Math.max(12,Math.round(w*factor)),Math.max(12,Math.round(h*factor)),true);
-                        w=small.getWidth();h=small.getHeight();colors=new int[w*h];
-                        small.getPixels(colors,0,w,0,0,w,h);
+                        try{
+                            w=small.getWidth();h=small.getHeight();colors=new int[w*h];
+                            small.getPixels(colors,0,w,0,0,w,h);
+                        }finally{if(small!=prepared)small.recycle();}
                     }
                     TessellationEngine.Options opts=tessMode?new TessellationEngine.Options():null;
                     if(tessMode){opts.style=mosaicStyle;opts.layerCount=mosaicCount;opts.detail=draft?Math.min(mosaicDetail,35):mosaicDetail;
@@ -5718,15 +5736,21 @@ public class StudioActivity extends Activity {
                     double ratio=Math.min(1.0,Math.sqrt((double)MultilayerStencilEngine.MAX_PIXELS/((double)w*h)));
                     Bitmap small=ratio<1.0?Bitmap.createScaledBitmap(prepared,
                         Math.max(1,(int)Math.floor(w*ratio)),Math.max(1,(int)Math.floor(h*ratio)),true):prepared;
-                    int[] pixels=new int[small.getWidth()*small.getHeight()];
-                    small.getPixels(pixels,0,small.getWidth(),0,0,small.getWidth(),small.getHeight());
+                    final int smallW=small.getWidth(),smallH=small.getHeight();
+                    int[] pixels;
+                    try{
+                        pixels=new int[smallW*smallH];
+                        small.getPixels(pixels,0,smallW,0,0,smallW,smallH);
+                    }finally{if(small!=prepared)small.recycle();}
                     int[] backgroundReference=pixels;
                     // Lighting was already applied once, before dispatch to specialty styles.
                     if(prepared!=unlitPrepared){
                         Bitmap backgroundSmall=ratio<1.0?Bitmap.createScaledBitmap(unlitPrepared,
-                            small.getWidth(),small.getHeight(),true):unlitPrepared;
-                        backgroundReference=new int[pixels.length];
-                        backgroundSmall.getPixels(backgroundReference,0,small.getWidth(),0,0,small.getWidth(),small.getHeight());
+                            smallW,smallH,true):unlitPrepared;
+                        try{
+                            backgroundReference=new int[pixels.length];
+                            backgroundSmall.getPixels(backgroundReference,0,smallW,0,0,smallW,smallH);
+                        }finally{if(backgroundSmall!=unlitPrepared)backgroundSmall.recycle();}
                     }
                     MultilayerStencilEngine.Options options=new MultilayerStencilEngine.Options();
                     options.layerCount=count;options.blurRadius=draft?Math.min(blur,2):blur;options.edgeStrength=edge;options.detail=stencilDetail;options.sourceColorMode=true;
@@ -5747,9 +5771,8 @@ public class StudioActivity extends Activity {
                     options.bridgeMode=false;
                     // Physical-area threshold, rather than hardcoded input pixels.
                     options.minimumIslandPixels=PhysicalFeatureRules.minimumIslandPixels(
-                        0.10f,small.getWidth(),small.getHeight(),width,
-                        width*small.getHeight()/(float)small.getWidth());
-                    tones=MultilayerStencilEngine.generate(pixels,small.getWidth(),small.getHeight(),options);
+                        0.10f,smallW,smallH,width,width*smallH/(float)smallW);
+                    tones=MultilayerStencilEngine.generate(pixels,smallW,smallH,options);
                 }
                 if(token!=alternateGeneration)return;
                 long previewStarted=System.nanoTime();
@@ -9296,10 +9319,14 @@ public class StudioActivity extends Activity {
                 int[] adjusted=ImageLevels.apply(source,w,h,snapshot);
                 if(Thread.currentThread().isInterrupted()||token!=serial||activeWorkspace!=0)return;
                 Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-                image.setPixels(adjusted,0,w,0,0,w,h);
-                postUi(()->{
-                    if(token==serial&&activeWorkspace==0){tonalPreview=image;artwork.invalidate();}
-                });
+                boolean initialized=false;
+                try{
+                    image.setPixels(adjusted,0,w,0,0,w,h);
+                    initialized=true;
+                }finally{if(!initialized)image.recycle();}
+                if(Thread.currentThread().isInterrupted()){image.recycle();return;}
+                postOwnedBitmap(image,()->token==serial&&activeWorkspace==0,
+                    ready->{tonalPreview=ready;if(artwork!=null)artwork.invalidate();});
             }catch(java.util.concurrent.CancellationException ignored){}
             catch(RuntimeException | OutOfMemoryError failure){
                 // Photo preparation is advisory. Preserve the original image

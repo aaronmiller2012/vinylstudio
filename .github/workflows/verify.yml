@@ -25,9 +25,7 @@ jobs:
       - name: Host JTS 1.20.0 (pinned)
         run: |
           JAR="$RUNNER_TEMP/jts-core-1.20.0.jar"
-          curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 \
-            'https://repo.maven.apache.org/maven2/org/locationtech/jts/jts-core/1.20.0/jts-core-1.20.0.jar' -o "$JAR"
-          echo '6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf  '"$JAR" | sha256sum -c -
+          bash scripts/fetch-pinned-jts.sh "$JAR"
           echo "VINYL_JTS_JAR=$JAR" >> "$GITHUB_ENV"
       - name: Build 555 chainmail visibility and parallel geometry
         run: bash tests/run-v3-product555-gate.sh
