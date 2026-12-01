@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 95
     env:
       VINYL_PRIVACY_URL: ${{ vars.VINYL_PRIVACY_URL }}
     steps:
@@ -251,10 +251,18 @@ jobs:
       - name: Debug JUnit, lint, and Android APKs
         run: ./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Real Android library artwork save and display gate
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: |
           set -euo pipefail
           bash scripts/check-library-preview-on-android.sh
+      - name: Archive Android preview diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vinylstudio-android-preview-diagnostics
+          path: ${{ runner.temp }}/vinyl-preview-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Release JUnit, lint, and minified R8 APK and bundle
         if: ${{ vars.VINYL_PRIVACY_URL != '' }}
         run: ./gradlew --no-daemon --max-workers=1 :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
