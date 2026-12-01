@@ -8,3 +8,17 @@ assert 'settings.widthMm=VinylEngine.toMm(targetWidth)' in body
 assert 'acceptCrop(result)' in body
 assert 'settings.snips.clear()' in s.split('private void acceptCrop(',1)[1].split('private void openCropForCurrent(',1)[0]
 print('PASS crop changes physical width and resets Snip coordinates without resetting style controls')
+
+crop = Path('app/src/main/java/com/halftonestudio/PhotoCropEditor.java').read_text()
+studio = s
+
+# Rotation must be a first-class crop control, not a style angle.
+assert 'rotateLeft.setOnClickListener(v->crop.rotate(false))' in crop
+assert 'rotateRight.setOnClickListener(v->crop.rotate(true))' in crop
+assert 'PhotoCropRotation.sourceRect(pixels,image.getWidth(),image.getHeight(),quarterTurns)' in crop
+assert 'c.rotate(90f*quarterTurns)' in crop
+assert 'cropQuarterTurns=result.quarterTurns' in studio
+assert 'out.put("cropQuarterTurns",cropQuarterTurns)' in studio
+assert 'restoreCropFrame(projectJson)' in studio and 'restoreCropFrame(obj)' in studio
+assert 'PhotoCropEditor.show(this,source,acceptedCropBounds,targetAspect,cropQuarterTurns,' in studio
+print('PASS crop rotation, oriented pixel bounds and saved-project wiring')
