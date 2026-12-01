@@ -31,6 +31,9 @@ finish(){
     set +e
     if ((rc!=0)); then
         echo "::error::Android library preview qualification failed (exit $rc)."
+        for file in environment.txt qemu-dependencies.txt; do
+            if [[ -f "$LOG_DIR/$file" ]]; then cat "$LOG_DIR/$file"; fi
+        done
         if [[ -x "$ADB" ]]; then
             timeout 10 "$ADB" devices -l > "$LOG_DIR/adb-devices-final.txt" 2>&1
             timeout 15 "$ADB" -s "$SERIAL" logcat -d -t 1500 > "$LOG_DIR/logcat.txt" 2>&1
@@ -45,12 +48,32 @@ finish(){
     exit "$rc"
 }
 trap finish EXIT
+trap 'printf "Android preview failed at line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 [[ -x "$SDKMGR" && -x "$AVDMGR" && -e /dev/kvm ]] || { echo 'Android emulator SDK/KVM unavailable; cannot qualify library preview' >&2; exit 2; }
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
 IMAGE='system-images;android-35;google_apis;x86_64'
-"$SDKMGR" --sdk_root="$SDK" 'platform-tools' 'emulator' "$IMAGE"
+# Ubuntu 24.04 runner images omit some of QEMU/Qt's native runtime libraries.
+# Install them BEFORE even invoking emulator -version; -no-audio is not a link-time workaround.
+if [[ "${GITHUB_ACTIONS:-false}" == true ]]; then
+    sudo apt-get -o Acquire::Retries=3 update
+    sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        libpulse0 libnss3 libasound2t64 libdbus-1-3 libfontconfig1 libgl1 libegl1 \
+        libglu1-mesa libgbm1 libdrm2 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 \
+        libxkbcommon-x11-0 libxcomposite1 libxcursor1 libxi6 libxrandr2 libxtst6 \
+        libxrender1 libxext6 libxfixes3 libxdamage1
+fi
+"$SDKMGR" --sdk_root="$SDK" 'platforms;android-36' 'platform-tools' 'emulator' "$IMAGE"
 export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
 [[ -x "$ADB" && -x "$EMU" ]]
+# Verify the actual QEMU executable's dynamic dependencies, including bundled Qt libs.
+QEMU="$SDK/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+[[ -x "$QEMU" ]]
+LD_LIBRARY_PATH="$SDK/emulator/lib64:$SDK/emulator/lib64/qt/lib:${LD_LIBRARY_PATH:-}" \
+    ldd "$QEMU" | tee "$LOG_DIR/qemu-dependencies.txt"
+if grep -Fq 'not found' "$LOG_DIR/qemu-dependencies.txt"; then
+    echo 'QEMU has unresolved native libraries; cannot qualify Android.' >&2
+    exit 127
+fi
 {
     uname -a
     df -h
@@ -58,8 +81,8 @@ export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
     "$EMU" -version
     "$ADB" version
     "$EMU" -accel-check
-} > "$LOG_DIR/environment.txt" 2>&1
-cat "$LOG_DIR/environment.txt"
+} 2>&1 | tee "$LOG_DIR/environment.txt"
+echo 'PASS Android native runtime and acceleration preflight'
 # Compile first: do not contend with Gradle for RAM/CPU during Android boot.
 ./gradlew --no-daemon --max-workers=2 -PvinylTestBuildType=perf :app:assemblePerf :app:assemblePerfAndroidTest
 APP=app/build/outputs/apk/perf/app-perf.apk
@@ -72,7 +95,7 @@ boot_emulator(){
     local attempt="$1" gpu="$2" avd="vinyl-preview-ci-$1" state boot
     echo "Emulator startup attempt $attempt (GPU=$gpu)"
     # Fresh AVD and cold boot on each attempt, with no shared snapshot or userdata.
-    printf 'no\n' | "$AVDMGR" create avd --force --name "$avd" --package "$IMAGE" --device pixel_6
+    printf 'no\n' | "$AVDMGR" create avd --force --name "$avd" --package "$IMAGE" --device pixel_6 || return 1
     "$EMU" -avd "$avd" -port 5554 -no-window -no-audio -no-boot-anim \
         -no-snapshot -no-metrics -gpu "$gpu" -accel on -cores 2 -memory 2048 \
         -camera-front none -camera-back none -verbose > "$LOG_DIR/emulator-$attempt.log" 2>&1 &
@@ -99,11 +122,11 @@ boot_emulator(){
     tail -n 100 "$LOG_DIR/emulator-$attempt.log" || true
     return 1
 }
-if ! boot_emulator 1 software; then
+if ! boot_emulator 1 swiftshader; then
     cleanup_emulator
     "$ADB" kill-server || true
     "$ADB" start-server
-    if ! boot_emulator 2 swiftshader; then
+    if ! boot_emulator 2 software; then
         echo 'Both emulator startup attempts failed; publication blocked.' >&2
         exit 2
     fi

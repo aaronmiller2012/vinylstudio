@@ -41,7 +41,7 @@ unzip -tq "$assets/$kit_name" >/dev/null
     printf '# VinylStudio %s (Build %s)\n\n' "$version" "$code"
     printf 'Qualified source commit: `%s`\n\n' "$commit"
     printf 'All mandatory host gates, debug unit tests, Android lint and APK compilation completed before packaging in CI.\n\n'
-    printf 'This is a debug-signed development APK, not a Play Store production release. Device and physical cutter qualification are separate.\n\n'
+    printf 'This is a debug-signed development APK, not a Play Store production release. Publication requires the Android emulator library preview test. Physical device and cutter qualification are separate.\n\n'
     if [[ "${VINYL_CI_STABLE_SIGNING:-false}" == true ]]; then
         printf 'CI used the configured development signing key. Upgrades require the installed app to use the same key.\n\n'
     else
