@@ -1,3 +1,12 @@
+## Build 580 (3.11.4) — side-development consolidation candidate
+
+- Includes the build 579 canvas-derived library preview and 16 subsequent side-development commits.
+- Uniform raster preview sizing, bounded thumbnail retry/rebinding, project metadata recovery, latest-only render scheduling, cancellation and shared tone/lighting caches.
+- Independent mounting-surface presentation and saved/exported snapshots; immutable cut geometry and palette order.
+- Improved opaque foundation/active swatch selection, conservative removal of fully concealed overprint pieces, and valid-subject tessellation tonal sampling.
+- Retains legacy prismatic rendering by default: the 72-pair synthetic A/B experiment did not establish a quality benefit and introduced two additional findings. Experimental code and benchmark tools remain available for research.
+- Existing regression gates retained. Full build 580 qualification, APK publication, physical device and cutter checks remain pending.
+
 ## Build 575 — audit hardening candidate (3.10.2)
 
 - Correct engine identity to build 575 and detect version drift in phone verification and NAS source preflight before expensive builds.

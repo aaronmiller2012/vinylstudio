@@ -2,6 +2,15 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 580 (3.11.4) — side-development consolidation candidate
+
+- Includes the build 579 canvas-derived library preview and 16 subsequent side-development commits.
+- Uniform raster preview sizing, bounded thumbnail retry/rebinding, project metadata recovery, latest-only render scheduling, cancellation and shared tone/lighting caches.
+- Independent mounting-surface presentation and saved/exported snapshots; immutable cut geometry and palette order.
+- Improved opaque foundation/active swatch selection, conservative removal of fully concealed overprint pieces, and valid-subject tessellation tonal sampling.
+- Retains legacy prismatic rendering by default: the 72-pair synthetic A/B experiment did not establish a quality benefit and introduced two additional findings. Experimental code and benchmark tools remain available for research.
+- Existing regression gates retained. Full build 580 qualification, APK publication, physical device and cutter checks remain pending.
+
 ## Build 573 (3.10.1) — stabilization sprint
 
 Stained Glass panes stay simple polygons, so Stained Glass exports are no longer refused as self-intersecting (uncropped, circle and Snip). See `STABILIZATION-SPRINT-REPORT.md`.
