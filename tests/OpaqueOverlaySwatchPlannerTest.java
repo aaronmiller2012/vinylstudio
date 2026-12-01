@@ -90,7 +90,35 @@ public final class OpaqueOverlaySwatchPlannerTest {
         ok(Arrays.equals(second.swatchVisibility.visibleArea,v.visibleArea),"Visibility changed on re-render");
         ok(Arrays.equals(colors,o.colors),"Renderer reordered the user swatches");
     }
+    private static LayeredCellPortraitEngine.Piece piece(int layer,int cell,float[] outer,float[] hole){
+        try{
+            java.lang.reflect.Constructor<LayeredCellPortraitEngine.Piece> c=
+                LayeredCellPortraitEngine.Piece.class.getDeclaredConstructor(int.class,int.class,float[].class,float[].class);
+            c.setAccessible(true);return c.newInstance(layer,cell,outer,hole);
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    private static void hiddenCuts(){
+        java.util.ArrayList<LayeredCellPortraitEngine.Piece> pieces=new java.util.ArrayList<>();
+        LayeredCellPortraitEngine.Piece base=piece(0,7,rect(0,0,20,20),null);
+        LayeredCellPortraitEngine.Piece lower=piece(1,7,rect(4,4,6,6),null);
+        LayeredCellPortraitEngine.Piece mid=piece(2,7,rect(3,3,7,7),null);
+        LayeredCellPortraitEngine.Piece top=piece(3,7,rect(2,2,8,8),null);
+        pieces.add(base);pieces.add(lower);pieces.add(mid);pieces.add(top);
+        LayeredCellPortraitEngine.pruneCoveredOverprintPieces(pieces,1,1f,.25f,4);
+        ok(pieces.size()==2&&pieces.get(0)==base&&pieces.get(1)==top,"Hidden cuts or foundation incorrect");
+        LayeredCellPortraitEngine.Piece holed=piece(3,7,rect(2,2,8,8),rect(4,4,6,6));
+        pieces.clear();pieces.add(lower);pieces.add(holed);
+        LayeredCellPortraitEngine.pruneCoveredOverprintPieces(pieces,0,1f,.25f,4);
+        ok(pieces.size()==2,"Hole in upper sheet was ignored");
+        pieces.clear();pieces.add(lower);pieces.add(piece(3,8,rect(2,2,8,8),null));
+        LayeredCellPortraitEngine.pruneCoveredOverprintPieces(pieces,0,1f,.25f,4);
+        ok(pieces.size()==2,"Different cell was used as cover");
+        pieces.clear();pieces.add(lower);pieces.add(piece(3,7,rect(3.9f,3,7,7),null));
+        LayeredCellPortraitEngine.pruneCoveredOverprintPieces(pieces,0,1f,.25f,4);
+        ok(pieces.size()==2,"Physical registration margin was ignored");
+    }
     public static void main(String[] args){
+        hiddenCuts();System.out.println("PASS conservative finished-piece occlusion and foundation protection");
         opaqueOrder();System.out.println("PASS opaque upper-sheet precedence and photo-specific matching");
         maskAndFlat();photoSensitivity();System.out.println("PASS flat photo, Snip, perceptual color choice, distinct physical sheets, deterministic ownership");
         geometryAndVisibility();System.out.println("PASS SVG colors, actual clipped visibility and unchanged swatch IDs");

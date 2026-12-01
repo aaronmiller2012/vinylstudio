@@ -1182,15 +1182,41 @@ public final class LayeredCellPortraitEngine {
             };
             int[] selected=OpaqueOverlaySwatchPlanner.choose(source,o.allowedPixels,w,h,
                 x0,y0,x1,y1,marks,physicalPalette,o.ornamentation);
+            int firstPiece=pieces.size();
             for(int k=0;k<3;k++)if(selected[k]>0&&marks[k]!=null)
                 addOverprintMark(source,w,h,o,pieces,selected[k],cell,marks[k],
                     x0,y0,x1,y1,mmPx,cellMaskCoverage);
+            pruneCoveredOverprintPieces(pieces,firstPiece,mmPx,o.gapMm,o.layerCount);
         }
         Result result=new Result(w,h,cols,rows,skipped,o,pieces);
         if(result.maxContours()>MAX_CUT_CONTOURS)
             throw new IllegalArgumentException("Overprint contour budget exceeded; reduce cell density");
         return result;
     }
+    /** Only discard a complete non-foundation piece when a surviving higher
+     * cut, without holes, proves coverage with a physical alignment reserve.
+     * Never infer coverage from preview samples or trim partially hidden cuts. */
+    static void pruneCoveredOverprintPieces(List<Piece> pieces,int start,float mmPx,float gapMm,int layers){
+        // Bounded per-cell effort, including heavily fragmented Snip cells.
+        if(start<0||start>pieces.size()||pieces.size()-start>12||
+           !Float.isFinite(mmPx)||mmPx<=0||!Float.isFinite(gapMm)||gapMm<0)return;
+        double marginPx=(Math.max(.25d,gapMm)+.025d)/mmPx;
+        for(int layer=layers-2;layer>=1;layer--){
+            for(int i=pieces.size()-1;i>=start;i--){
+                Piece lower=pieces.get(i);
+                if(lower.layer!=layer)continue;
+                CancellationCheckpoint.check();
+                for(int j=start;j<pieces.size();j++){
+                    Piece upper=pieces.get(j);
+                    if(upper.layer<=layer||upper.cell!=lower.cell||!upper.holes.isEmpty())continue;
+                    if(OpaqueCutOcclusion.fullyCovered(lower.outer,upper.outer,marginPx)){
+                        pieces.remove(i);break;
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * The painterly style cannot use the ordinary Overprint generator as its
      * colour field: that generator always draws two/three similarly-sized marks
