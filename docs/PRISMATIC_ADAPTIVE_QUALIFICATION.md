@@ -15,3 +15,7 @@ The full synthetic run covers four fixtures (glasses, highlights, deep shadows, 
 Outputs: paired PNG composites, source PNGs, incremental metrics.tsv. Metrics include tonal correlation, structural similarity, edge correlation, OKLab error, highlight/midtone/shadow error, pieces, holes, cut length, findings and host rendering time. A run failing before its COMPLETE line is incomplete. No synthetic image metric is a physical weeding assessment or proof of facial recognition.
 
 Review paired images and findings before enabling the feature. Compare per-case cut complexity and tone/edge scores rather than only an average. Repeat timing measurements on representative hardware. Retain the manual photographic quality gate and physical cut tests.
+
+## Side-branch CI
+
+The separate Prismatic adaptive portrait benchmark workflow shards the 72 synthetic comparisons across four fixtures, with 18 pairs per job. Each job uploads previews, metrics and a validated summary; incomplete or malformed paired metrics fail validation. This workflow never publishes an APK and does not replace the mandatory qualification workflow. Run an individual fixture locally with `PRISMATIC_FIXTURE=syn-glasses` and summarize with `python3 tests/summarize-prismatic-adaptive.py OUT_DIR/metrics.tsv --expected 18 --output OUT_DIR/summary.md`.

@@ -39,6 +39,12 @@ public final class PrismaticAdaptiveQualityBench {
                 photos.add(new M4ArtBench.Photo(name,p,dims[0],dims[1]));
             }
         }
+        String fixture=System.getProperty("prismatic.fixture","");
+        if(!fixture.isEmpty()){
+            if(args.length==2)throw new IllegalArgumentException("Fixture filtering is for synthetic portraits only");
+            photos.removeIf(p->!p.name.equals(fixture));
+            if(photos.size()!=1)throw new IllegalArgumentException("Unknown fixture: "+fixture);
+        }
         boolean smoke=Boolean.getBoolean("prismatic.smoke");
         List<String> rows=new ArrayList<>();rows.add("mode\t"+M4ArtBench.HEADER);
         int pairs=0;

@@ -10,5 +10,6 @@ javac -J-Xmx850m -cp "$JAR" -sourcepath app/src/main/java:tests:tests/android-ho
     tests/PrismaticAdaptiveQualityBench.java tests/M4ArtBench.java tests/M5Fixtures.java \
     app/src/main/java/com/halftonestudio/JtsVectorBooleanBackend.java
 java -Djava.awt.headless=true -Dprismatic.smoke="${PRISMATIC_SMOKE:-false}" \
+    -Dprismatic.fixture="${PRISMATIC_FIXTURE:-}" \
     -Dm4.min="${VINYL_MIN_MM:-0.8}" -Dm4.bridge="${VINYL_GAP_MM:-0.5}" \
     -ea -Xmx1500m -cp "$T:$JAR" com.halftonestudio.PrismaticAdaptiveQualityBench "$@"

@@ -1,0 +1,51 @@
+name: Prismatic adaptive portrait benchmark
+on:
+  push:
+    branches: [development/next-preview-reliability]
+    paths:
+      - '.github/workflows/prismatic-benchmark.yml'
+      - 'app/src/main/java/com/halftonestudio/Prismatic*.java'
+      - 'app/src/main/java/com/halftonestudio/VinylStyleSuite.java'
+      - 'tests/PrismaticAdaptiveQualityBench.java'
+      - 'tests/M4ArtBench.java'
+      - 'tests/M5Fixtures.java'
+      - 'tests/run-prismatic-adaptive-quality-bench.sh'
+      - 'tests/summarize-prismatic-adaptive.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portrait:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        fixture: [syn-glasses, syn-highlights, syn-deep-shadow, syn-low-contrast]
+    env:
+      PRISMATIC_FIXTURE: ${{ matrix.fixture }}
+      VINYL_MIN_MM: '0.8'
+      VINYL_GAP_MM: '0.5'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Render paired production vectors
+        run: bash tests/run-prismatic-adaptive-quality-bench.sh "$RUNNER_TEMP/prismatic-ab"
+      - name: Validate and summarize paired metrics
+        run: |
+          python3 tests/summarize-prismatic-adaptive.py "$RUNNER_TEMP/prismatic-ab/metrics.tsv" --expected 18 --output "$RUNNER_TEMP/prismatic-ab/summary.md"
+          cat "$RUNNER_TEMP/prismatic-ab/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive benchmark evidence (including partial failure output)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: prismatic-ab-${{ matrix.fixture }}
+          path: ${{ runner.temp }}/prismatic-ab/
+          if-no-files-found: warn
+          retention-days: 14
