@@ -14,7 +14,24 @@ assert 'PreparedExport.seal(stage,' in prep and 'return new PreparedStandardCutZ
 assert 'putZip(zip,"project-settings.json",projectSettingsSnapshot);' in prep, (
     'Project settings must be snapshotted on UI before background ZIP work'
 )
-assert 'final String projectSettingsSnapshot=toJson(captured.settings).toString();' in s
+# Presentation-only mounting changes belong to the saved/exported snapshot,
+# not the immutable render result retained by the geometry worker.
+begin=s.split('private void beginPreparedStandardCutZip(){',1)[1].split('private PreparedStandardCutZip prepareStandardCutZip(',1)[0]
+capture_order=('final int paper=settings.paper;',
+               'final VinylEngine.Settings exportSettings=captured.settings.copy();',
+               'exportSettings.paper=paper;',
+               'final String projectSettingsSnapshot=toJson(exportSettings).toString();',
+               'scheduleCutPreparationJob(()->{',
+               'prepareStandardCutZip(captured,base,device,mat,sourcePhoto,exportPhoto,baseOnly,projectSettingsSnapshot,stageZip,paper)')
+positions=[begin.index(item) for item in capture_order]
+assert positions==sorted(positions), 'Export snapshot must be captured before background preparation'
+assert 'captured.settings.paper=' not in begin, 'Never mutate the completed geometry snapshot'
+assert 'renderStandardCompositePreview(result,1600,base,baseOnly,paper)' in prep
+assert 'VinylEngine.productionSummary(result,paper)' in prep
+assert 'putZip(zip,"project-settings.json",projectSettingsSnapshot)' in prep
+assert 'settings.paper' not in prep, 'Export worker must use the captured mounting surface'
+key=s.split('private Object[] exportSnapshotKey(){',1)[1].split('private boolean preparingSpecialtyCutZip;',1)[0]
+assert 'settings.paper' in key, 'Mounting edit must invalidate staged presentation exports'
 assert 'toJson(result.settings).toString(2)' not in prep
 assert prep.index('PreparedExport.seal(stage,') < prep.index('return new PreparedStandardCutZip')
 chooser=s.split('private void offerExportZip(',1)[1].split('private void publishPendingZip',1)[0]
