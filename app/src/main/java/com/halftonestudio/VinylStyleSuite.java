@@ -107,6 +107,8 @@ public final class VinylStyleSuite {
         public float trioSpacingMm=.40f;
         public int trioOrganic=50;
         public int prismaticIrregularity=43, prismaticRoundness=52, prismaticFeature=76, prismaticTone=65;
+        /** Internal A/B switch: no persisted settings change or new UI control. */
+        public boolean prismaticAdaptivePhotoDetail=false;
         public String words="VINYL STUDIO";
         public boolean[] allowed=null;
         /** Maze styles (build 570): local-contrast / feature emphasis 0..100 and start/finish marker size 0..3. */
@@ -120,7 +122,7 @@ public final class VinylStyleSuite {
             c.trioSpacingMm=trioSpacingMm;c.trioOrganic=trioOrganic;c.flowStrength=flowStrength;
             c.organicSmoothing=organicSmoothing;
             c.prismaticIrregularity=prismaticIrregularity;c.prismaticRoundness=prismaticRoundness;
-            c.prismaticFeature=prismaticFeature;c.prismaticTone=prismaticTone;c.palette=palette==null?null:palette.clone();
+            c.prismaticFeature=prismaticFeature;c.prismaticTone=prismaticTone;c.prismaticAdaptivePhotoDetail=prismaticAdaptivePhotoDetail;c.palette=palette==null?null:palette.clone();
             c.leadColor=leadColor;c.paper=paper;c.words=words;c.allowed=allowed==null?null:allowed.clone();
             c.popPoster=popPoster==null?null:popPoster.copy();c.mazeContrast=mazeContrast;c.mazeMarkers=mazeMarkers;
             c.mazeStartX=mazeStartX;c.mazeStartY=mazeStartY;c.mazeFinishX=mazeFinishX;c.mazeFinishY=mazeFinishY;
@@ -200,6 +202,7 @@ public final class VinylStyleSuite {
             // engine directly with this option off.
             o.sizeAwarePitch=true;
             o.roundness=c.prismaticRoundness;o.featureEmphasis=c.prismaticFeature;
+            o.adaptivePhotoDetail=c.prismaticAdaptivePhotoDetail;
             o.toneBalance=c.prismaticTone;
             o.palette=colors;o.paperArgb=c.paper;o.allowed=c.allowed;
             result=PrismaticDiagonalPortraitEngine.generate(pixels,width,height,o);
@@ -214,6 +217,7 @@ public final class VinylStyleSuite {
             o.gapMm=Math.max(c.prismaticGapMm,StyleCutGeometryPreflight.exportGapMm(c.gapMm,min));
             o.irregularity=c.prismaticIrregularity;
             o.roundness=c.prismaticRoundness;o.featureEmphasis=c.prismaticFeature;
+            o.adaptivePhotoDetail=c.prismaticAdaptivePhotoDetail;
             o.toneBalance=c.prismaticTone;
             o.palette=colors;o.paperArgb=c.paper;o.allowed=c.allowed;
             result=PrismaticRibbonPortraitEngine.generate(pixels,width,height,o);

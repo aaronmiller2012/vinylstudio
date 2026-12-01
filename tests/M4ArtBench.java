@@ -98,6 +98,9 @@ public final class M4ArtBench {
         long renderMs,cutReadyMs=-1;int findingsBefore=-1,findingsAfter=-1;int holesLost=-1,islandsLost=-1;long peakHeapMb; }
 
     static Render render(Case k,Photo p,float widthMm,float minMm,float gapMm)throws Exception{
+        return render(k,p,widthMm,minMm,gapMm,false);
+    }
+    static Render render(Case k,Photo p,float widthMm,float minMm,float gapMm,boolean adaptivePrismatic)throws Exception{
         Render out=new Render();out.widthMm=widthMm;out.heightMm=widthMm*p.h/(float)p.w;
         resetPeaks();
         long t0=System.nanoTime();
@@ -132,6 +135,7 @@ public final class M4ArtBench {
             out.findingsBefore=findings;out.findingsAfter=findings;
         }else if(k.kind==SUITE){
             VinylStyleSuite.Config c=suiteConfig(k.id,p,widthMm,minMm,gapMm);
+            c.prismaticAdaptivePhotoDetail=adaptivePrismatic;
             if(SUITE_MARGIN_MM>=0)c.allowed=appMask(p,widthMm,k.id,SUITE_MARGIN_MM); // M10: the editor's mask
             StyleKit.Result r=VinylStyleSuite.generate(p.argb,p.w,p.h,c);
             out.renderMs=ms(t0);

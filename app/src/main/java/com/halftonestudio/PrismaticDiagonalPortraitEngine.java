@@ -21,6 +21,8 @@ public final class PrismaticDiagonalPortraitEngine {
         public boolean[] allowed=null;
         public long seed=20261104L;
         public boolean draft=false;
+        /** Experimental sampling/continuity; legacy geometry remains the default until A/B review. */
+        public boolean adaptivePhotoDetail=false;
         /** M5: >0 conditions the final vector sheets so same-sheet weed gaps below this width
          *  are merged and necks below the minimum cut are removed (the Prismatic ribbon
          *  conditioner). 0 keeps the build 559 sheets exactly. Ribbon layout is unaffected. */
@@ -33,7 +35,7 @@ public final class PrismaticDiagonalPortraitEngine {
             Options p=new Options(); p.detail=detail;p.irregularity=irregularity;
             p.roundness=roundness;p.featureEmphasis=featureEmphasis;p.toneBalance=toneBalance;
             p.widthMm=widthMm;p.minCutMm=minCutMm;p.gapMm=gapMm;p.layers=layers;
-            p.palette=palette==null?null:palette.clone();p.paperArgb=paperArgb;p.draft=draft;
+            p.palette=palette==null?null:palette.clone();p.paperArgb=paperArgb;p.draft=draft;p.adaptivePhotoDetail=adaptivePhotoDetail;
             p.allowed=allowed==null?null:allowed.clone();p.seed=seed;p.conditionGapMm=conditionGapMm;p.sizeAwarePitch=sizeAwarePitch;return p;
         }
         void validate(){
@@ -272,7 +274,7 @@ public final class PrismaticDiagonalPortraitEngine {
                     float[] sample=sampleWithinCell(f,px,py,cell*1.4f);
                     if(sample==null){previous=0;continue;}
                     px=sample[0];py=sample[1];
-                    float[] target=StyleKit.toLab(averageCellColor(f.photo,f,px,py,cell*(1.25f-.70f*feature),feature,localColors));
+                    float[] target=StyleKit.toLab(averageCellColor(f.photo,f,px,py,cell*(1.25f-.70f*feature),o.adaptivePhotoDetail?feature:0f,localColors));
                     float[] local=StyleKit.toLab(f.photo.colorAt(px,py));
                     for(int ch=0;ch<3;ch++)target[ch]+=(local[ch]-target[ch])*.55f*feature;
                     // Fit the available vinyl lightness range for narrow palettes.
@@ -286,7 +288,7 @@ public final class PrismaticDiagonalPortraitEngine {
                     int near=0;for(int j=1;j<lab.length;j++)if(Math.abs(lab[j][0]-target[0])<Math.abs(lab[near][0]-target[0]))near=j;
                     for(int c=1;c<3;c++)target[c]+=adapt*.72f*(lab[near][c]-target[c]);
                     RibbonColorMath.fillCosts(target,lab,swatchCosts);
-                    float continuity=PrismaticRibbonContinuity.scale(k==0?null:targets[lane*steps+k-1],target,feature);
+                    float continuity=PrismaticRibbonContinuity.scale(k==0?null:targets[lane*steps+k-1],target,o.adaptivePhotoDetail?feature:0f);
                     BandPair best=null;float bestCost=Float.POSITIVE_INFINITY;
                     for(BandPair pair:candidates){
                         int own=cross?pair.b:pair.a;
@@ -325,8 +327,8 @@ public final class PrismaticDiagonalPortraitEngine {
                     int j=other.nearest(sampleX[at],sampleY[at]),op=j<0?0:other.slot[j];
                     float ow=j<0?0:other.width[j];BandPair best=null;float bestCost=Float.POSITIVE_INFINITY;
                     int prev=k==0?0:slot[at-1],next=k==steps-1?0:slot[at+1];
-                    float prevContinuity=PrismaticRibbonContinuity.scale(k==0?null:targets[at-1],target,feature);
-                    float nextContinuity=PrismaticRibbonContinuity.scale(target,k==steps-1?null:targets[at+1],feature);
+                    float prevContinuity=PrismaticRibbonContinuity.scale(k==0?null:targets[at-1],target,o.adaptivePhotoDetail?feature:0f);
+                    float nextContinuity=PrismaticRibbonContinuity.scale(target,k==steps-1?null:targets[at+1],o.adaptivePhotoDetail?feature:0f);
                     for(BandPair p:bySlot.get(op)){
                         if(Math.abs((cross?p.wa:p.wb)-ow)>1e-5f)continue;
                         int own=cross?p.b:p.a;
