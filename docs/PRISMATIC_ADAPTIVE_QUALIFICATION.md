@@ -19,3 +19,7 @@ Review paired images and findings before enabling the feature. Compare per-case 
 ## Side-branch CI
 
 The separate Prismatic adaptive portrait benchmark workflow shards the 72 synthetic comparisons across four fixtures, with 18 pairs per job. Each job uploads previews, metrics and a validated summary; incomplete or malformed paired metrics fail validation. This workflow never publishes an APK and does not replace the mandatory qualification workflow. Run an individual fixture locally with `PRISMATIC_FIXTURE=syn-glasses` and summarize with `python3 tests/summarize-prismatic-adaptive.py OUT_DIR/metrics.tsv --expected 18 --output OUT_DIR/summary.md`.
+
+## Combined review
+
+Extract the four artifacts from the **same** benchmark workflow run to one directory. Run `python3 tests/review-prismatic-ab.py ARTIFACT_DIRECTORY --output review.md`. The tool requires all 72 exact fixture/style/width pairs and reports individual and per-style outcomes. The numerical thresholds are provisional review heuristics, not release gates; no experimental flag is enabled by the script. Run its regression tests with `python3 tests/test-review-prismatic-ab.py`.
