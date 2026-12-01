@@ -19,6 +19,12 @@ assert 's.separationBackground=json.has("separationBackground")?' in ui, 'legacy
 engines = root / 'app/src/main/java/com/halftonestudio'
 for name in ('VinylEngine.java', 'LineArtEngine.java', 'StencilSeparationEngine.java', 'OpaqueCmykLineBudget.java'):
     src = (engines / name).read_text()
+    # Only this exact presentation-only compatibility wrapper may read the
+    # saved mounting color. Do not exempt the report body or other engine code.
+    if name == 'VinylEngine.java':
+        wrapper = 'public static String productionSummary(Result r){return productionSummary(r,r.settings.paper);}'
+        assert src.count(wrapper) == 1, 'Production summary wrapper changed; review mounting-color use'
+        src = src.replace(wrapper, '', 1)
     reads = [m for m in re.findall(r'\b(?:s|r\.settings|settings)\.paper\b[^;]*', src)
              if 'copy()' not in m and 'Substrate #' not in m and not m.startswith('s.paper=paper')]
     assert not [r for r in reads if 'append' not in r], f'{name} reads the mounting surface for geometry: {reads[:3]}'

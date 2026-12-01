@@ -44,6 +44,7 @@ final class NewStyleGeometryMemo {
             f(a.prismaticGapMm,b.prismaticGapMm)&&f(a.flowStrength,b.flowStrength)&&a.organicSmoothing==b.organicSmoothing&&
             f(a.trioSpacingMm,b.trioSpacingMm)&&a.trioOrganic==b.trioOrganic&&a.prismaticIrregularity==b.prismaticIrregularity&&
             a.prismaticRoundness==b.prismaticRoundness&&a.prismaticFeature==b.prismaticFeature&&a.prismaticTone==b.prismaticTone&&
+            a.prismaticAdaptivePhotoDetail==b.prismaticAdaptivePhotoDetail&&
             a.leadColor==b.leadColor&&a.paper==b.paper&&Objects.equals(a.words,b.words)&&Arrays.equals(a.palette,b.palette)&&Arrays.equals(a.allowed,b.allowed)&&
             a.mazeContrast==b.mazeContrast&&a.mazeMarkers==b.mazeMarkers&&a.popPoster==null&&b.popPoster==null&&
             // M10: manual maze endpoints change the cut geometry (NaN == NaN here: both automatic).
