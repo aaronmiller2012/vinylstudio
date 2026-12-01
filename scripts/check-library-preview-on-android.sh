@@ -8,6 +8,19 @@ SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -type f -name sdkma
 AVDMGR="$(command -v avdmanager || find "$SDK/cmdline-tools" -type f -name avdmanager -print -quit)"
 LOG_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/vinyl-preview-diagnostics"
 mkdir -p "$LOG_DIR"
+# Both SDK tools must resolve the AVD registry to the same absolute path.
+# Runner images can supply conflicting legacy ANDROID_SDK_HOME settings.
+if [[ "${GITHUB_ACTIONS:-false}" == true ]]; then
+    export ANDROID_USER_HOME="$RUNNER_TEMP/vinyl-android-user"
+    export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+    export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+    unset ANDROID_SDK_HOME
+else
+    export ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
+    export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$ANDROID_USER_HOME/avd}"
+fi
+mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" | tee "$LOG_DIR/avd-paths.txt"
 EMU_PID=""
 SERIAL=emulator-5554
 ADB="$SDK/platform-tools/adb"
@@ -27,7 +40,7 @@ cleanup_emulator(){
 }
 finish(){
     local rc=$?
-    trap - EXIT
+    trap - EXIT ERR
     set +e
     if ((rc!=0)); then
         echo "::error::Android library preview qualification failed (exit $rc)."
@@ -95,7 +108,27 @@ boot_emulator(){
     local attempt="$1" gpu="$2" avd="vinyl-preview-ci-$1" state boot
     echo "Emulator startup attempt $attempt (GPU=$gpu)"
     # Fresh AVD and cold boot on each attempt, with no shared snapshot or userdata.
-    printf 'no\n' | "$AVDMGR" create avd --force --name "$avd" --package "$IMAGE" --device pixel_6 || return 1
+    local avd_dir="$ANDROID_AVD_HOME/$avd.avd"
+    local avd_ini="$ANDROID_AVD_HOME/$avd.ini"
+    printf 'no\n' | "$AVDMGR" create avd --force --name "$avd" --package "$IMAGE" --device pixel_6 --path "$avd_dir" || return 1
+    # An actual hardware config must be created by avdmanager. Do not invent it.
+    if [[ ! -s "$avd_dir/config.ini" ]]; then
+        echo "AVD hardware configuration missing: $avd_dir/config.ini" >&2
+        find "$ANDROID_USER_HOME" -maxdepth 3 -type f -print || true
+        return 1
+    fi
+    # Some versions of avdmanager use a legacy registry directory even with
+    # an explicit --path. Register the verified hardware config in the exact
+    # directory searched by the emulator, using an absolute path.
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_dir" > "$avd_ini" || return 1
+    cat "$avd_ini" | tee "$LOG_DIR/avd-$attempt.ini"
+    "$EMU" -list-avds > "$LOG_DIR/avd-list-$attempt.txt" 2>&1 || return 1
+    cat "$LOG_DIR/avd-list-$attempt.txt"
+    grep -Fxq "$avd" "$LOG_DIR/avd-list-$attempt.txt" || {
+        echo "Emulator cannot discover the AVD registry entry: $avd_ini" >&2
+        return 1
+    }
+    echo "PASS AVD discovery: $avd"
     "$EMU" -avd "$avd" -port 5554 -no-window -no-audio -no-boot-anim \
         -no-snapshot -no-metrics -gpu "$gpu" -accel on -cores 2 -memory 2048 \
         -camera-front none -camera-back none -verbose > "$LOG_DIR/emulator-$attempt.log" 2>&1 &
