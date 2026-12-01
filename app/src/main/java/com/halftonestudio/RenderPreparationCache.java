@@ -12,7 +12,7 @@ final class RenderPreparationCache<K,V> {
     private final long maxBytes;
     private final Weigher<V> weigher;
     private final LinkedHashMap<K,V> values=new LinkedHashMap<>(4,.75f,true);
-    private long retainedBytes;
+    private long retainedBytes,epoch;
     RenderPreparationCache(int capacity){this(capacity,Long.MAX_VALUE,null);}
     RenderPreparationCache(int capacity,long maxBytes,Weigher<V> weigher){
         if(capacity<1||maxBytes<1)throw new IllegalArgumentException("Invalid cache budget");
@@ -33,7 +33,14 @@ final class RenderPreparationCache<K,V> {
             retainedBytes-=weight(eldest.getValue());values.remove(eldest.getKey());
         }
     }
-    synchronized void clear(){values.clear();retainedBytes=0;}
+    /** Capture before doing expensive work; clear() invalidates outstanding insertions. */
+    synchronized long generation(){return epoch;}
+    synchronized boolean putIfCurrent(long generation,K key,V value){
+        if(generation!=epoch)return false;
+        put(key,value);
+        return true;
+    }
+    synchronized void clear(){values.clear();retainedBytes=0;epoch++;}
     synchronized int size(){return values.size();}
     synchronized long retainedBytes(){return retainedBytes;}
 }

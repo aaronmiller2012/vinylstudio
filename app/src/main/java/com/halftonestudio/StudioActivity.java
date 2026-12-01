@@ -169,6 +169,7 @@ public class StudioActivity extends Activity {
     private SpecialtyPrepared specialtyPrepared(long revision,Bitmap source,SnipMask snips,int fillMode,boolean circular,
             boolean draft,VinylEngine.Settings adjustments){
         int maxSide=draft?480:850;
+        final long baseTicket=specialtyBaseCache.generation(),litTicket=specialtyLitCache.generation();
         String baseKey=specialtySourceKey(revision,source,snips,fillMode,circular,maxSide);
         String fullKey=specialtyLightingKey(baseKey,adjustments);
         SpecialtyPrepared cached=specialtyLitCache.get(fullKey);
@@ -193,7 +194,7 @@ public class StudioActivity extends Activity {
             prepared.getPixels(input,0,w,0,0,w,h);
             base=new SpecialtyBase(prepared,input);
             if(Thread.currentThread().isInterrupted())throw new CancellationException("Stale photo preparation");
-            specialtyBaseCache.put(baseKey,base);
+            if(revision==photoRevision)specialtyBaseCache.putIfCurrent(baseTicket,baseKey,base);
         }
         Bitmap rendered=base.bitmap;
         int[] argb=base.pixels;
@@ -209,11 +210,12 @@ public class StudioActivity extends Activity {
             argb=bitmapArgb;
         }
         cached=new SpecialtyPrepared(rendered,base.bitmap,argb,base.pixels);
-        specialtyLitCache.put(fullKey,cached);
+        if(Thread.currentThread().isInterrupted())throw new CancellationException("Stale lighting render");
+        if(revision==photoRevision)specialtyLitCache.putIfCurrent(litTicket,fullKey,cached);
         return cached;
     }
     private boolean skipNextPhotoPaletteSuggestion=false;
-    private synchronized void changedPhoto(){projectReviewProgress.invalidate();photoRevision++;draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();invalidatePreparedPalette();portraitCache.photoChanged(photoRevision);specialtyBaseCache.clear();specialtyLitCache.clear();specialtyFieldCache.clear();GeometryTemplateCache.clear();if(!keepRetainedGeometry)newStyleGeometryMemo.clear();keepRetainedGeometry=false;
+    private synchronized void changedPhoto(){projectReviewProgress.invalidate();photoRevision++;preparedToneCache.clear();draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();invalidatePreparedPalette();portraitCache.photoChanged(photoRevision);specialtyBaseCache.clear();specialtyLitCache.clear();specialtyFieldCache.clear();GeometryTemplateCache.clear();if(!keepRetainedGeometry)newStyleGeometryMemo.clear();keepRetainedGeometry=false;
         boolean restoringPalette=skipNextPhotoPaletteSuggestion;
         skipNextPhotoPaletteSuggestion=false;
         if(!restoringPalette&&stippleActive()&&"Photo-derived".equals(tessPalette)&&photo!=null)suggestStipplePhotoColors();}
@@ -1325,11 +1327,8 @@ public class StudioActivity extends Activity {
         });
     // Only a frame generated for this photo in Prepare may remain visible during a drag.
     private long prepareLightingRevision=-1;
-    private static final class PreparedToneCache {
-        final int[] pixels;final long signature;
-        PreparedToneCache(int[] pixels,long signature){this.pixels=pixels;this.signature=signature;}
-    }
-    private volatile PreparedToneCache preparedToneCache;
+    /** Exact-key, byte-bounded lighting cache shared across Prepare and artwork. */
+    private final RenderToneCache preparedToneCache=new RenderToneCache();
     private final RenderDraftSourceCache draftSourceCache=new RenderDraftSourceCache();
     private volatile Bitmap tonalPreview;
     @Override public void onCreate(Bundle state){super.onCreate(state);
@@ -2707,7 +2706,7 @@ public class StudioActivity extends Activity {
     private void acceptCrop(PhotoCropEditor.CropResult result){
         settings.circleCrop=result.circular;photo=result.bitmap;changedPhoto();canvasGeometry=null;imageW=photo.getWidth();imageH=photo.getHeight();pixels=new int[imageW*imageH];photo.getPixels(pixels,0,imageW,0,0,imageW,imageH);
         latest=null;renderedSerial=-1;settings.marks=null;chosen=-1;artwork.resetZoom();
-        preparedToneCache=null;settings.snips.clear();snipDraft.clear();snipClosed=false;snipPan=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();
+        preparedToneCache.clear();settings.snips.clear();snipDraft.clear();snipClosed=false;snipPan=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();
         tonalPreview=null;rebuildLayers();setWorkflowStep(WorkflowFlow.SNIP);status.setText(getString(R.string.crop_applied_status));requestRender();saveLocalPhoto();
     }
     private void openCropForCurrent(float targetAspect,float targetWidth){
@@ -9344,7 +9343,7 @@ public class StudioActivity extends Activity {
             try{
                 if(Thread.currentThread().isInterrupted()||token!=serial||activeWorkspace!=0)return;
                 int[] input=draft?draftSourceCache.draft(source,sourceW,sourceH,w,h,revision):source;
-                int[] adjusted=ImageLevels.apply(input,w,h,snapshot);
+                int[] adjusted=preparedToneCache.prepare(input,w,h,revision,draft,snapshot);
                 if(Thread.currentThread().isInterrupted()||token!=serial||activeWorkspace!=0)return;
                 Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
                 boolean initialized=false;
@@ -9360,7 +9359,7 @@ public class StudioActivity extends Activity {
                 // Photo preparation is advisory. Preserve the original image
                 // when lighting preview cannot be allocated or processed.
                 if(token!=serial||Thread.currentThread().isInterrupted())return;
-                if(failure instanceof OutOfMemoryError){draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();}
+                if(failure instanceof OutOfMemoryError){preparedToneCache.clear();draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();}
                 android.util.Log.e("VinylStudio","Prepare photo preview failed",failure);
                 postUi(()->{if(token==serial&&activeWorkspace==0&&revision==photoRevision){
                     tonalPreview=null;prepareLightingRevision=-1;
@@ -9391,22 +9390,11 @@ public class StudioActivity extends Activity {
             final int[] previewInput=draft?
                 draftSourceCache.draft(input,w,h,vectorW,vectorH,sourceRevision):input;
             final long draftPreparationMs=(System.nanoTime()-draftStart)/1_000_000L;
-            long tonalKey=ImageLevels.isNeutral(s)?0L:tonalSignature(sourceRevision,s);
-            int[] tonalInput;
-            // One snapshot of both fields. An invalidation on another thread
-            // cannot produce an NPE between signature lookup and pixel access.
-            final PreparedToneCache cachedTone=preparedToneCache;
-            if(tonalKey==0L)tonalInput=previewInput;
-            else if(!draft&&cachedTone!=null&&tonalKey==cachedTone.signature)
-                tonalInput=cachedTone.pixels;
-            else{
-                tonalInput=TiledImageLevels.apply(previewInput,vectorW,vectorH,s);
-                // Never put a low-resolution draft into the final-size tone cache.
-                if(!draft)preparedToneCache=new PreparedToneCache(tonalInput,tonalKey);
-            }
+            final boolean neutralTone=ImageLevels.isNeutral(s);
+            final int[] tonalInput=preparedToneCache.prepare(previewInput,vectorW,vectorH,sourceRevision,draft,s);
             if(id!=serial||Thread.currentThread().isInterrupted())return;
             Bitmap tone=null;
-            if(tonalKey!=0L){tone=Bitmap.createBitmap(vectorW,vectorH,Bitmap.Config.ARGB_8888);
+            if(!neutralTone){tone=Bitmap.createBitmap(vectorW,vectorH,Bitmap.Config.ARGB_8888);
                 tone.setPixels(tonalInput,0,vectorW,0,0,vectorW,vectorH);}
             final Bitmap visibleTone=tone;
             if(id==serial&&visibleTone!=null){
@@ -9475,7 +9463,7 @@ public class StudioActivity extends Activity {
             if(failure instanceof OutOfMemoryError){
                 // Reclaim optional caches without modifying the photo or
                 // silently reducing physical cut resolution or vinyl widths.
-                draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();preparedToneCache=null;
+                draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();preparedToneCache.clear();
                 specialtyBaseCache.clear();specialtyLitCache.clear();specialtyFieldCache.clear();GeometryTemplateCache.clear();newStyleGeometryMemo.clear();
             }
             android.util.Log.e("VinylStudio","Standard artwork render failed",failure);
@@ -11250,7 +11238,7 @@ public class StudioActivity extends Activity {
             tessGapMm=projectGap;tessEdge=projectEdge;tessColors=projectColors;
             invalidateStipplePhotoPaletteRequest();
             tessHueBaseColors=projectHueBase;tessHueDegrees=projectHue;
-            tessPalette=projectPalette;stippleOrderNormalize();tessSelectedLayer=-1;layeredResult=null;latest=null;canvasGeometry=null;latestDiagnostics=null;tonalPreview=null;preparedToneCache=null;undo.clear();redo.clear();snipDraft.clear();snipClosed=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();chosen=-1;rebuildLayers();
+            tessPalette=projectPalette;stippleOrderNormalize();tessSelectedLayer=-1;layeredResult=null;latest=null;canvasGeometry=null;latestDiagnostics=null;tonalPreview=null;preparedToneCache.clear();undo.clear();redo.clear();snipDraft.clear();snipClosed=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();chosen=-1;rebuildLayers();
             // setWorkflowStep alone does not restore activeWorkspace; a stale Prepare
             // workspace cancels the artwork render even when the saved stage is Adjust.
             final int restoredStep=WorkflowFlow.phaseOf(savedStep)==WorkflowFlow.PREPARE?WorkflowFlow.ADJUST:savedStep;
@@ -14010,6 +13998,7 @@ public class StudioActivity extends Activity {
     }
     private void clearReconstructibleCaches(){
         portraitCache.clear();
+        preparedToneCache.clear();
         specialtyBaseCache.clear();specialtyLitCache.clear();specialtyFieldCache.clear();GeometryTemplateCache.clear();newStyleGeometryMemo.clear();draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();
         toolPanelCache.clear();projectThumbnails.evictAll();
     }
@@ -14063,7 +14052,7 @@ public class StudioActivity extends Activity {
             systemBackCallback=null;
         }
         cancelStartupRestore();super.onDestroy();handler.removeCallbacksAndMessages(null);
-        toolPanelCache.clear();projectThumbnails.evictAll();draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();
+        toolPanelCache.clear();projectThumbnails.evictAll();preparedToneCache.clear();draftSourceCache.clear();ScaleAwarePhotoSampler.clearLightCache();
         projectThumbnails.close();
         libraryJobs.close();
         renderController.close();specialtyFieldCache.clear();GeometryTemplateCache.clear();/* M8 U3: on a configuration change the memo is handed to the recreated activity. */if(!isChangingConfigurations())newStyleGeometryMemo.clear();}

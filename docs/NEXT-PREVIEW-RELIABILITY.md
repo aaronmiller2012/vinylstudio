@@ -29,3 +29,10 @@ Next integration: rebase on qualified 579 (including any CI fixes); review remai
 - Preserve the last Prepare lighting frame during a drag only when its photo revision matches. Reject stale draft callbacks by photo revision, editor generation, workspace and drag state.
 - Cancel deferred lighting on workspace transitions, project close and destruction. Cancel superseded specialty cut-preparation and layer-preview jobs immediately when slider changes invalidate their generation.
 - Add deterministic 1,000-update latest-only scheduler test and source-wiring guards to the existing render-speed gate. Physical cut geometry and style algorithms are unchanged. Measure latency and memory on the physical device before claiming a performance improvement.
+
+## Exact render cache and memory trimming
+
+- Replace the rolling-hash standard lighting cache with a shared Prepare/standard cache keyed by immutable source identity, revision, dimensions, quality, all effective lighting values and exact Snip coordinates. Keep draft and final entries distinct and bound retained pixel arrays to 16 MiB.
+- Reuse identical prepared pixels across unchanged lighting and geometry-only slider edits. Neutral lighting directly uses the source array. The tiled lighting implementation retains the established pixel arithmetic.
+- Give preparation caches invalidation epochs: work that began before clear() cannot repopulate the cache after photo replacement, memory trim or shutdown. Apply this to specialty crop/lighting insertion as well.
+- Add a host regression test for exact reuse, pixel parity, changed inputs, independent quality, cancellation, memory budget and in-flight trim. Physical-device timing is still required.
