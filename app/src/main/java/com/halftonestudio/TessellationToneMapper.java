@@ -58,10 +58,10 @@ final class TessellationToneMapper {
         // never influence the palette range. Deterministic bounded sampling.
         int[] histogram = new int[256];
         int population=0;
-        int stride=Math.max(1, photo.argb.length/12000);
-        for (int i=0;i<photo.argb.length;i+=stride) {
-            if ((i&4095)==0) CancellationCheckpoint.check();
-            if (!photo.valid[i]) continue;
+        int[] indices=TessellationSubjectSamples.indices(photo.valid,12000,CancellationCheckpoint::check);
+        for (int index=0;index<indices.length;index++) {
+            if ((index&255)==0) CancellationCheckpoint.check();
+            int i=indices[index];
             double l=PerceptualVinylColor.lab(photo.argb[i])[0];
             int bucket=Math.max(0,Math.min(255,(int)Math.round(l*255)));
             histogram[bucket]++;population++;
