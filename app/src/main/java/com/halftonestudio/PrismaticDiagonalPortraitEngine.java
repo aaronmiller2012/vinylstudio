@@ -257,6 +257,7 @@ public final class PrismaticDiagonalPortraitEngine {
             float range=lightMax-lightMin;
             adapt=StyleKit.clampF((75f-range)/35f,0f,1f);
             chromaWeight=.72f*(1f-.35f*adapt);
+            int[] localColors=new int[9];
             float[] swatchCosts=new float[lab.length];
             for(int lane=0;lane<lanes;lane++){
                 StyleKit.checkCancelled();
@@ -271,7 +272,7 @@ public final class PrismaticDiagonalPortraitEngine {
                     float[] sample=sampleWithinCell(f,px,py,cell*1.4f);
                     if(sample==null){previous=0;continue;}
                     px=sample[0];py=sample[1];
-                    float[] target=StyleKit.toLab(averageCellColor(f.photo,f,px,py,cell*(1.25f-.70f*feature)));
+                    float[] target=StyleKit.toLab(averageCellColor(f.photo,f,px,py,cell*(1.25f-.70f*feature),feature,localColors));
                     float[] local=StyleKit.toLab(f.photo.colorAt(px,py));
                     for(int ch=0;ch<3;ch++)target[ch]+=(local[ch]-target[ch])*.55f*feature;
                     // Fit the available vinyl lightness range for narrow palettes.
@@ -436,27 +437,22 @@ public final class PrismaticDiagonalPortraitEngine {
         }
         return null;
     }
-    /**
-     * Local mean reduces a single dark pixel's tendency to cover an entire cell.
-     * Sample at the center and a symmetric ring, ignoring the transparent Snip.
-     * This is a photo/color sample, not an additional bitmap allocation.
-     */
+    /** Edge-aware ring sample; scratch storage is reused across the band field. */
     private static int averageCellColor(StyleKit.Source src,Field f,float x,float y,
-                                        float cell){
+                                        float cell,float feature,int[] colors){
         float radius=cell*.205f;
-        float red=0,green=0,blue=0,weight=0;
-        for(int j=0;j<9;j++){if(((j)&63)==0)CancellationCheckpoint.check();
-            float px=x+(j==0?0:(float)Math.cos(TAU*(j-1)/8f)*radius);
-            float py=y+(j==0?0:(float)Math.sin(TAU*(j-1)/8f)*radius);
-            if(!f.isValid(px,py))continue;
-            int c=src.colorAt(px,py);
-            float w=j==0?2f:1f;
-            red+=w*((c>>16)&255);green+=w*((c>>8)&255);blue+=w*(c&255);weight+=w;
+        // sampleWithinCell guarantees the center belongs to the valid domain.
+        colors[0]=src.colorAt(x,y);
+        int count=1;
+        CancellationCheckpoint.check();
+        for(int j=0;j<8;j++){
+            float px=x+(float)Math.cos(TAU*j/8f)*radius;
+            float py=y+(float)Math.sin(TAU*j/8f)*radius;
+            if(f.isValid(px,py))colors[count++]=src.colorAt(px,py);
         }
-        if(weight==0)return src.colorAt(x,y);
-        return 0xff000000|(Math.round(red/weight)<<16)|
-            (Math.round(green/weight)<<8)|Math.round(blue/weight);
+        return PrismaticLocalColor.average(colors,count,feature);
     }
+
     /** A single pale sheet underneath opaque colored islands, with perceptual tone
      *  controlling the amount of upper material. Fill is never full in a highlight. */
     static float coverageForTone(float targetL,float baseL,float inkL){
