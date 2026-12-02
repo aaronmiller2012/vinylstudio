@@ -160,11 +160,28 @@ final class DeviceRegression {
         // Explicit fixture precondition: this case exercises Crop after the
         // welcome tour, not onboarding. Set only the sandbox Activity's guide
         // preferences before launch; production startup behavior is unchanged.
-        android.content.SharedPreferences prefs=in.getTargetContext().getSharedPreferences(
-            StudioActivity.class.getSimpleName(),android.content.Context.MODE_PRIVATE);
+        // Activity.getPreferences uses getLocalClassName(), not getSimpleName().
+        // The perf applicationId is suffixed, while the Java activity class is
+        // not. Therefore its actual Activity preferences use the FULL class name.
+        android.content.Context target=in.getTargetContext();
+        String packageName=target.getPackageName(),className=StudioActivity.class.getName();
+        String prefix=packageName+".";
+        String prefsName=className.startsWith(prefix)?className.substring(prefix.length()):className;
+        final String fixtureKey="crop_test_prelaunch_token";
+        final String token=Long.toString(SystemClock.elapsedRealtimeNanos());
+        android.content.SharedPreferences prefs=target.getSharedPreferences(prefsName,android.content.Context.MODE_PRIVATE);
         check(prefs.edit().putBoolean(VinylQuickStartGuide.KEY_SEEN,true)
-            .putBoolean(VinylQuickStartGuide.KEY_TIPS,false).commit(),"crop fixture preferences");
+            .putBoolean(VinylQuickStartGuide.KEY_TIPS,false).putString(fixtureKey,token)
+            .commit(),"crop fixture preferences");
         launch();
+        // A unique token proves that the pre-launch seed and Activity really
+        // share one preference store, rather than relying on an onboarding flag
+        // that onCreate could independently set.
+        check(onMain(()->prefsName.equals(activity.getLocalClassName())&&
+            token.equals(activity.getPreferences(android.content.Context.MODE_PRIVATE).getString(fixtureKey,null))&&
+            activity.getPreferences(android.content.Context.MODE_PRIVATE).getBoolean(VinylQuickStartGuide.KEY_SEEN,false)),
+            "Crop fixture preferences mismatch: seeded "+prefsName+"; actual "+onMain(()->activity.getLocalClassName()));
+        check(prefs.edit().remove(fixtureKey).commit(),"crop fixture token cleanup");
         long hostDeadline=SystemClock.elapsedRealtime()+15000;
         boolean hostFocused=false;
         while(SystemClock.elapsedRealtime()<hostDeadline){
@@ -172,7 +189,18 @@ final class DeviceRegression {
             if(hostFocused)break;
             SystemClock.sleep(100);
         }
-        check(hostFocused,"Crop host activity never gained focus before opening dialog");
+        if(!hostFocused){
+            String state=onMain(()->{
+                android.app.KeyguardManager kg=(android.app.KeyguardManager)activity.getSystemService(android.content.Context.KEYGUARD_SERVICE);
+                android.os.PowerManager pm=(android.os.PowerManager)activity.getSystemService(android.content.Context.POWER_SERVICE);
+                View decor=activity.getWindow().getDecorView();
+                return "attached="+decor.isAttachedToWindow()+", shown="+decor.isShown()+
+                    ", finishing="+activity.isFinishing()+", destroyed="+activity.isDestroyed()+
+                    ", focus="+decor.hasWindowFocus()+", keyguard="+(kg==null?"unknown":kg.isKeyguardLocked())+
+                    ", interactive="+(pm==null?"unknown":pm.isInteractive());
+            });
+            throw new AssertionError("Crop host activity never gained focus before opening dialog: "+state);
+        }
         final Bitmap source=Bitmap.createBitmap(24,16,Bitmap.Config.ARGB_8888);
         for(int y=0;y<16;y++)for(int x=0;x<24;x++)source.setPixel(x,y,Color.rgb(x*9,y*15,(x*3+y*7)&255));
         final int[] original=new int[24*16];source.getPixels(original,0,24,0,0,24,16);
