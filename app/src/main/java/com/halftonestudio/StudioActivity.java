@@ -1640,6 +1640,9 @@ public class StudioActivity extends Activity {
         return SliderRangePolicy.format(value,increment,label.contains("%"));
     }
     private void slider(LinearLayout parent,String label,float value,float min,float max,float increment,java.util.function.Consumer<Float> callback){
+        slider(parent,label,value,min,max,increment,callback,null);
+    }
+    private void slider(LinearLayout parent,String label,float value,float min,float max,float increment,java.util.function.Consumer<Float> callback,Runnable afterSettled){
         LinearLayout row=horizontal(parent);String friendly=VinylPlainLanguage.label(label);
         TextView key=text(friendly,14,TEXT,false);row.addView(key,new LinearLayout.LayoutParams(0,-2,1));
         addSettingHelp(row,friendly,ContextualLearning.sliderHelp(label,sliderValueText(label,min,increment),sliderValueText(label,max,increment)));
@@ -1648,8 +1651,9 @@ public class StudioActivity extends Activity {
         TextView display=text(sliderValueText(label,initialValue,increment),13,StudioTheme.ACCENT_INK,true);display.setGravity(Gravity.CENTER);display.setPadding(dp(10),0,dp(10),0);display.setBackground(shape(StudioTheme.ACCENT_SOFT,StudioTheme.R_CHIP));row.addView(display,new LinearLayout.LayoutParams(-2,dp(28)));
         SeekBar bar=new SeekBar(this);bar.setMax(SliderRangePolicy.steps(min,max,increment));bar.setProgress(initialProgress);bar.setContentDescription(friendly+", "+display.getText());styleSeekBar(bar);
         parent.addView(bar,new LinearLayout.LayoutParams(-1,dp(48)));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){boolean changed;@Override public void onStartTrackingTouch(SeekBar s){checkpoint();sliderDragging=true;changed=false;}@Override public void onStopTrackingTouch(SeekBar s){sliderDragging=false;invalidateToolPanels();if(changed)requestRender();changed=false;}@Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){if(!fromUser)return;changed=true;float v=SliderRangePolicy.value(progress,min,max,increment);display.setText(sliderValueText(label,v,increment));s.setContentDescription(friendly+", "+display.getText());if(progress%10==0)s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);int previousSerial=serial,previousAlt=alternateGeneration;callback.accept(v);
-            if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();}});
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){boolean changed;@Override public void onStartTrackingTouch(SeekBar s){checkpoint();sliderDragging=true;changed=false;}@Override public void onStopTrackingTouch(SeekBar s){sliderDragging=false;invalidateToolPanels();if(changed){requestRender();if(afterSettled!=null)afterSettled.run();}changed=false;}@Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){if(!fromUser)return;changed=true;float v=SliderRangePolicy.value(progress,min,max,increment);display.setText(sliderValueText(label,v,increment));s.setContentDescription(friendly+", "+display.getText());if(progress%10==0)s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);int previousSerial=serial,previousAlt=alternateGeneration;callback.accept(v);
+            if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();
+            if(!sliderDragging&&afterSettled!=null)bar.post(()->{if(bar.isAttachedToWindow()&&!sliderDragging)afterSettled.run();});}});
     }
     private void addSettingHelp(LinearLayout row,String label,String explanation){
         if(explanation==null)return;
@@ -1682,6 +1686,23 @@ public class StudioActivity extends Activity {
                 float mm=VinylEngine.toMm(SliderRangePolicy.value(progress,minIn,maxIn,stepIn));display.setText(inches(mm));seek.setContentDescription(friendly+", "+display.getText());int previousSerial=serial,previousAlt=alternateGeneration;onMillimeters.accept(mm);
                 if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();}
         });
+    }
+    /** Render-aware spacing limits; invalid imported values remain explicit until the user edits. */
+    private void asciiSpacingSlider(LinearLayout parent,String label,float valueMm,int layerIndex,java.util.function.Consumer<Float> setter){
+        float floor=AsciiSliderLimits.floorIn(settings,layerIndex);
+        if(!AsciiSliderLimits.hasRange(floor)){
+            parent.addView(text(String.format(Locale.US,"%s: saved %.3f in · required %.3f in. No safe spacing in the current control range. Increase Shape Size or review cut width/gap.",label,VinylEngine.toInches(valueMm),floor),12,0xffFFD093,true));
+            return;
+        }
+        parent.addView(text(String.format(Locale.US,"ASCII minimum spacing: %.3f in · physical glyph width only; cut count checked separately.",floor),12,MUTED,false));
+        if(AsciiSliderLimits.storedOutside(valueMm,floor)){
+            parent.addView(text(String.format(Locale.US,"Saved spacing %.3f in is outside the available range. It has not been changed.",VinylEngine.toInches(valueMm)),12,0xffFFD093,true));
+            if(VinylEngine.toInches(valueMm)<floor)
+                action(parent,String.format(Locale.US,"Use minimum spacing · %.3f in",floor),()->{
+                    checkpoint();setter.accept(VinylEngine.toMm(floor));refreshShelfPanel();requestRender();
+                });
+        }
+        inchSlider(parent,label,valueMm,floor,AsciiSliderLimits.HIGH,AsciiSliderLimits.STEP,setter);
     }
     /** Master controls never overwrite manually customized layers. Only the explicit
      * link action (which sets linkedControls=true first) propagates all values. */
@@ -7179,8 +7200,11 @@ public class StudioActivity extends Activity {
             });
         }
         linkedMasterControlsNotice(controls);
-        if(settings.linkedControls)
-            inchSlider(controls,"1 · Spacing",settings.masterSpacingMm,.065f,.40f,.005f,v->{settings.masterSpacingMm=v;setLinkedValues();});
+        if(settings.linkedControls){
+            if(AsciiSliderLimits.applies(settings,-1))
+                asciiSpacingSlider(controls,"1 · Spacing",settings.masterSpacingMm,-1,v->{settings.masterSpacingMm=v;setLinkedValues();});
+            else inchSlider(controls,"1 · Spacing",settings.masterSpacingMm,.065f,.40f,.005f,v->{settings.masterSpacingMm=v;setLinkedValues();});
+        }
         if(LineArtEngine.supportsShapeDefinition(settings.pattern))shapeControls();
         switch(settings.pattern){
             case VinylEngine.LINE:
@@ -7232,7 +7256,8 @@ public class StudioActivity extends Activity {
             case VinylEngine.DASH:case VinylEngine.ELLIPSE:case VinylEngine.DIAMOND:case VinylEngine.HEX:case VinylEngine.SQUARE:
             case VinylEngine.SPIRAL:case VinylEngine.TRIANGLE:case VinylEngine.OCTAGON:
             case VinylEngine.ROUNDED_SQUARE:case VinylEngine.TEARDROP:case VinylEngine.HEART:case VinylEngine.CAPSULE:case VinylEngine.ASCII:case VinylEngine.WORD_SCREEN:
-                slider(controls,"2 · Shape size · %",settings.shapeScale*100,30,95,1,v->settings.shapeScale=v/100f);
+                slider(controls,"2 · Shape size · %",settings.shapeScale*100,30,95,1,v->settings.shapeScale=v/100f,
+                    AsciiSliderLimits.applies(settings,-1)?this::refreshShelfPanel:null);
                 break;
             default:
                 if(settings.linkedControls){
@@ -7591,8 +7616,11 @@ public class StudioActivity extends Activity {
                         ()->chooseChannelLineStyle(index));
                     section(card,"This layer's screen");
                     card.addView(text(getString(R.string.ui_independent_screen_controls_affect_only_this),12,MUTED,false));
-                    inchSlider(card,"Line / dot spacing",layer.spacing,.065f,.40f,.005f,v->{settings.linkedControls=false;layer.spacing=v;});
-                    slider(card,"Screen angle · °",layer.angle,0,179,1,v->{settings.anglePreset=VinylEngine.ANGLES_CUSTOM;layer.angle=v;});
+                    if(AsciiSliderLimits.applies(settings,index))
+                        asciiSpacingSlider(card,"Line / dot spacing",layer.spacing,index,v->{settings.linkedControls=false;layer.spacing=v;});
+                    else inchSlider(card,"Line / dot spacing",layer.spacing,.065f,.40f,.005f,v->{settings.linkedControls=false;layer.spacing=v;});
+                    slider(card,"Screen angle · °",layer.angle,0,179,1,v->{settings.anglePreset=VinylEngine.ANGLES_CUSTOM;layer.angle=v;},
+                        AsciiSliderLimits.applies(settings,index)?this::refreshShelfPanel:null);
                     slider(card,"Coverage",layer.density,.30f,2f,.05f,v->{settings.linkedControls=false;layer.density=v;});
                     slider(card,"Contrast",layer.contrast,.5f,2f,.05f,v->{settings.linkedControls=false;layer.contrast=v;});
                     slider(card,"Line width · %",layer.lineWidthScale*100,40,155,5,v->layer.lineWidthScale=v/100f);
