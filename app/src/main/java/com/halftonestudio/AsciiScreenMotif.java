@@ -92,6 +92,10 @@ public final class AsciiScreenMotif {
             float scale=clamp((float)Math.sqrt(desired/c.area),low,1f);
             float actual=c.area*scale*scale;
             float score=Math.abs(actual-desired);
+            // Extra closed paths require additional blade starts and weeding.
+            // Keep this a bounded preference, never a substitute for area matching.
+            int paths=c.shape.contours==null?1:c.shape.contours.length;
+            score+=.0005f*Math.min(3,paths-1);
             if(!c.letter)score+=.025f;
             if(c.symbol=='.'&&desired>=.68f)score+=.035f;
             if(strength>.02f){

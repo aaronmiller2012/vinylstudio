@@ -131,9 +131,9 @@ public final class V3ShapeAreaToneTest {
             {"0","54b89f2b31bb784b13a84b6437eb58aa9def06b159f037d4ccfaf20f391228cf"},
             {"5","6700d65009d5febd92dd5e84f940d6ebf38ed885ea1b4099c8c17491f2e0da47"},
             // 581: calibrated filled area, variable glyph strokes, explicit path-budget refusal
-            // and angle-aware footprint clearance.
+            // angle-aware footprint clearance and bounded extra-contour preference.
             // Only ASCII changed; the Round and Line digests above remain untouched.
-            {"27","be96e62e86d18d9e88db9829f8eee402095b3c476c561104fec193dac30aebb7"}
+            {"27","2d2bcc2ecb0c094abb3790732a3955701777eb7a03225bd7a9ab9030af771fd0"}
         };
         int w=80,h=90;int[] p=new int[w*h];
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
