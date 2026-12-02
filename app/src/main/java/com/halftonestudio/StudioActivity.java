@@ -275,6 +275,7 @@ public class StudioActivity extends Activity {
     private int[] newStyleColors={0xff24252c,0xff71485e,0xffb36e89,0xffe3aa9e,
         0xfff1d6ba,0xff7695b1,0xff694b9d,0xffd87b45,0xffa9c886};
     private final int[][] newStylePaletteMemory=new int[VinylStyleSuite.NAMES.length][];
+    private final StyleHueMemory[] newStyleHueMemory=new StyleHueMemory[VinylStyleSuite.NAMES.length];
     private final int[] newStyleCountMemory=new int[VinylStyleSuite.NAMES.length];
     private final boolean[] newStyleManualMemory=new boolean[VinylStyleSuite.NAMES.length];
     /** RC165: distinguishes an explicit choice of photo-auto colors from legacy RC164 auto defaults. */
@@ -3030,7 +3031,10 @@ public class StudioActivity extends Activity {
             newStylePhotoAutoMemory[id]=false;
             selectedPaletteKey="camo:"+id;
         }
-        newStyleHueBaseColors=newStyleColors.clone();newStyleHueDegrees=0;
+        StyleHueMemory remembered=savedPalette&&!useCamoDefaults?newStyleHueMemory[id]:null;
+        if(remembered==null)remembered=StyleHueMemory.restore(newStyleColors,null,0);
+        // Keep the stored visible RGB values exact; do not re-rotate on activation.
+        newStyleHueBaseColors=remembered.baseColors();newStyleHueDegrees=remembered.degrees;
         activeWorkspace=2;activeSubtoolPosition=0;alternateGeneration++;
         setToolInternal(1);expandToolSheet();requestAlternate();
     }
@@ -3340,6 +3344,7 @@ public class StudioActivity extends Activity {
     private void rememberNewStylePalette(){
         if(newStyleId<0||newStyleId>=VinylStyleSuite.NAMES.length)return;
         newStylePaletteMemory[newStyleId]=newStyleColors.clone();
+        newStyleHueMemory[newStyleId]=StyleHueMemory.restore(newStyleColors,newStyleHueBaseColors,newStyleHueDegrees);
         newStyleRankMemory[newStyleId]=newStylePaletteRanks.clone();
         newStyleCountMemory[newStyleId]=newStyleColorCount;
         newStyleManualMemory[newStyleId]=newStyleMatchVinyl;
@@ -11430,6 +11435,12 @@ public class StudioActivity extends Activity {
             if(newStylePaletteMemory[i]!=null){
                 JSONArray colors=new JSONArray();for(int c:newStylePaletteMemory[i])colors.put(c);
                 entry.put("colors",colors);entry.put("count",newStyleCountMemory[i]);
+                StyleHueMemory hueMemory=newStyleHueMemory[i];
+                if(hueMemory!=null){
+                    JSONArray hueBases=new JSONArray();
+                    for(int c:hueMemory.baseColors())hueBases.put(c);
+                    entry.put("hueBaseColors",hueBases);entry.put("hueDegrees",hueMemory.degrees);
+                }
                 entry.put("paletteRanks",paletteRanksJson(SmartPaletteReduction.validRanks(newStyleRankMemory[i],9)));
                 entry.put("manual",newStyleManualMemory[i]);
                 entry.put("explicitPhotoAuto",newStylePhotoAutoMemory[i]);
@@ -11778,7 +11789,7 @@ public class StudioActivity extends Activity {
         }
         JSONArray memories=json.optJSONArray("newStylePaletteMemory");
         for(int i=0;i<VinylStyleSuite.NAMES.length;i++){
-            newStylePaletteMemory[i]=null;newStyleRankMemory[i]=null;newStyleCountMemory[i]=0;newStyleManualMemory[i]=false;
+            newStylePaletteMemory[i]=null;newStyleHueMemory[i]=null;newStyleRankMemory[i]=null;newStyleCountMemory[i]=0;newStyleManualMemory[i]=false;
             newStylePhotoAutoMemory[i]=false;
             newStyleSettingsSaved[i]=false;
             // D19: Confetti geometry memory is per project. Without a saved entry it must
@@ -11792,6 +11803,13 @@ public class StudioActivity extends Activity {
             if(colors!=null&&colors.length()>=8){
                 int[] slots=new int[9];for(int j=0;j<9;j++)slots[j]=colors.optInt(j,newStyleColors[j]);
                 newStylePaletteMemory[i]=slots;
+                JSONArray savedHueBases=item.optJSONArray("hueBaseColors");
+                int[] hueBases=null;
+                if(savedHueBases!=null&&savedHueBases.length()==9){
+                    hueBases=new int[9];
+                    for(int j=0;j<9;j++)hueBases[j]=savedHueBases.optInt(j,slots[j]);
+                }
+                newStyleHueMemory[i]=StyleHueMemory.restore(slots,hueBases,item.optInt("hueDegrees",0));
                 newStyleRankMemory[i]=loadPaletteRanks(item.optJSONArray("paletteRanks"),9);
                 newStyleCountMemory[i]=Math.max(NewStyleColorSlots.minimumSelectable(i),
                     Math.min(NewStyleColorSlots.maximumSelectable(i),item.optInt("count",6)));
