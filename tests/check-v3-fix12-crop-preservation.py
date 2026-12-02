@@ -22,3 +22,9 @@ assert 'out.put("cropQuarterTurns",cropQuarterTurns)' in studio
 assert 'restoreCropFrame(projectJson)' in studio and 'restoreCropFrame(obj)' in studio
 assert 'PhotoCropEditor.show(this,source,acceptedCropBounds,targetAspect,cropQuarterTurns,' in studio
 print('PASS crop rotation, oriented pixel bounds and saved-project wiring')
+
+assert 'PhotoCropRotation.frame(rotationAnchor,rotationAnchorTurns,nextTurns' in crop
+assert 'void setAspect(float r){rotationAnchor=null;' in crop
+assert 'void setCircle(boolean enabled){rotationAnchor=null;' in crop
+assert 'if(e.getX()!=lastX||e.getY()!=lastY)rotationAnchor=null;' in crop
+print('PASS stable rotation anchor and explicit frame-change invalidation')

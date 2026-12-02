@@ -68,8 +68,9 @@ IMAGE='system-images;android-35;google_apis;x86_64'
 # Ubuntu 24.04 runner images omit some of QEMU/Qt's native runtime libraries.
 # Install them BEFORE even invoking emulator -version; -no-audio is not a link-time workaround.
 if [[ "${GITHUB_ACTIONS:-false}" == true ]]; then
-    sudo apt-get -o Acquire::Retries=3 update
-    sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+    bash scripts/test-android-emulator-deps.sh
+    source scripts/android-emulator-deps.sh
+    install_android_emulator_deps \
         libpulse0 libnss3 libasound2t64 libdbus-1-3 libfontconfig1 libgl1 libegl1 \
         libglu1-mesa libgbm1 libdrm2 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 \
         libxkbcommon-x11-0 libxcomposite1 libxcursor1 libxi6 libxrandr2 libxtst6 \

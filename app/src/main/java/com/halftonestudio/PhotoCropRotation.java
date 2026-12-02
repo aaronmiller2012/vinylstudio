@@ -11,6 +11,18 @@ final class PhotoCropRotation {
         return clockwise?new float[]{1-b[3],b[0],1-b[1],b[2]}:
                          new float[]{b[1],1-b[2],b[3],1-b[0]};
     }
+    /** Reframe from a stable anchor rather than shrinking an already fitted rectangle. */
+    static float[] frame(float[] anchor,int from,int to,int w,int h,float aspect){
+        if(!valid(anchor)||w<1||h<1||!Float.isFinite(aspect)||aspect<0)
+            throw new IllegalArgumentException("Invalid rotation frame");
+        int delta=normalize(normalize(to)-normalize(from));
+        float[] result=anchor.clone();
+        for(int i=0;i<delta;i++)result=turn(result,true);
+        // Even turns retain the physical aspect. Odd turns may require fitting.
+        if(aspect>0&&(delta&1)!=0)
+            result=PhotoCropMath.fitAspect(result,width(w,h,to),height(w,h,to),aspect);
+        return result;
+    }
     static boolean valid(float[] b){
         return b!=null&&b.length==4&&Float.isFinite(b[0])&&Float.isFinite(b[1])&&
             Float.isFinite(b[2])&&Float.isFinite(b[3])&&b[0]>=0&&b[1]>=0&&

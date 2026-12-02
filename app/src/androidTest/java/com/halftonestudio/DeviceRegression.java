@@ -140,6 +140,20 @@ final class DeviceRegression {
                 for(int y=0;y<8;y++)for(int x=0;x<12;x++)
                     check(restored.bitmap.getPixel(x,y)==original[(y+4)*24+x+6],"inverse crop pixel "+x+","+y);
             }finally{restored.bitmap.recycle();}
+            // Four turns with a non-square aspect lock must not shrink the frame.
+            float[] anchor=PhotoCropMath.fitAspect(prior,24,16,.8f);
+            int[] expected=PhotoCropMath.pixelBounds(anchor,24,16);
+            accepted[0]=null;
+            dialog=onMain(()->PhotoCropEditor.show(activity,source,prior,.8f,0,false,r->accepted[0]=r,()->canceled[0]++));
+            for(int i=0;i<4;i++)tapCrop(dialog,"Rotate photo right 90 degrees");
+            tapCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult locked=accepted[0];
+            check(locked!=null&&locked.quarterTurns==0&&!locked.circular,"locked orientation cycle");
+            try{
+                check(locked.bitmap.getWidth()==expected[2]&&locked.bitmap.getHeight()==expected[3],"locked crop shrank after four turns");
+                for(int y=0;y<expected[3];y++)for(int x=0;x<expected[2];x++)
+                    check(locked.bitmap.getPixel(x,y)==original[(y+expected[1])*24+x+expected[0]],"locked crop pixel changed");
+            }finally{if(locked.bitmap!=source)locked.bitmap.recycle();}
             accepted[0]=null;
             dialog=onMain(()->PhotoCropEditor.show(activity,source,null,0,0,true,r->accepted[0]=r,()->canceled[0]++));
             tapCrop(dialog,"Rotate photo right 90 degrees");

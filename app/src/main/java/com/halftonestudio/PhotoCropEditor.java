@@ -107,6 +107,8 @@ public final class PhotoCropEditor {
         private float aspect; // width / height (image pixels), or 0 for free.
         private boolean circle=false;
         private int quarterTurns;
+        private int rotationAnchorTurns;
+        private float[] rotationAnchor;
         private float left,top,drawW,drawH,lastX,lastY;
         private int handle=-1;private boolean movedDuringGesture;
         CropView(Activity activity,Bitmap bitmap,float[] old,float ratio,int turns,boolean initialCircle){
@@ -119,14 +121,18 @@ public final class PhotoCropEditor {
         private int orientedWidth(){return PhotoCropRotation.width(image.getWidth(),image.getHeight(),quarterTurns);}
         private int orientedHeight(){return PhotoCropRotation.height(image.getWidth(),image.getHeight(),quarterTurns);}
         void rotate(boolean clockwise){
-            float[] next=PhotoCropRotation.turn(new float[]{normalized.left,normalized.top,normalized.right,normalized.bottom},clockwise);
-            quarterTurns=PhotoCropRotation.normalize(quarterTurns+(clockwise?1:-1));
+            if(rotationAnchor==null){
+                rotationAnchor=new float[]{normalized.left,normalized.top,normalized.right,normalized.bottom};
+                rotationAnchorTurns=quarterTurns;
+            }
+            int nextTurns=PhotoCropRotation.normalize(quarterTurns+(clockwise?1:-1));
+            float[] next=PhotoCropRotation.frame(rotationAnchor,rotationAnchorTurns,nextTurns,image.getWidth(),image.getHeight(),aspect);
+            quarterTurns=nextTurns;
             normalized.set(next[0],next[1],next[2],next[3]);
-            if(aspect>0)fitAspect(aspect);
             handle=-1;invalidate();
         }
-        void setAspect(float r){aspect=circle?1f:r;if(aspect>0)fitAspect(aspect);invalidate();}
-        void setCircle(boolean enabled){circle=enabled;if(enabled){aspect=1f;fitAspect(1f);}invalidate();}
+        void setAspect(float r){rotationAnchor=null;aspect=circle?1f:r;if(aspect>0)fitAspect(aspect);invalidate();}
+        void setCircle(boolean enabled){rotationAnchor=null;circle=enabled;if(enabled){aspect=1f;fitAspect(1f);}invalidate();}
         private void normalize(){
             if(aspect>0){fitAspect(aspect);return;}
             float l=Math.max(0,Math.min(.93f,normalized.left)),t=Math.max(0,Math.min(.93f,normalized.top));float rt=Math.max(l+.07f,Math.min(1,normalized.right)),b=Math.max(t+.07f,Math.min(1,normalized.bottom));normalized.set(l,t,Math.min(1,rt),Math.min(1,b));
@@ -187,6 +193,7 @@ public final class PhotoCropEditor {
             }
             if(a==MotionEvent.ACTION_MOVE){
                 if(handle<0)return true;
+                if(e.getX()!=lastX||e.getY()!=lastY)rotationAnchor=null;
                 if(Math.hypot(e.getX()-lastX,e.getY()-lastY)>1.5f)movedDuringGesture=true;
                 float dx=(e.getX()-lastX)/Math.max(1,drawW),dy=(e.getY()-lastY)/Math.max(1,drawH);
                 if(handle==4){
