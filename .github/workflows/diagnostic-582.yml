@@ -1,0 +1,48 @@
+name: 582 editor and tessellation diagnostic qualification
+on:
+  push:
+    branches: [development/582-handoff]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Tonal palette source contracts
+        run: python3 tests/check-v3-fix14-tonal-ui.py
+      - name: 582 editor state and regression checks
+        run: bash tests/run-v3-m3-editor-state-gate.sh
+  tessellation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run 84 paired geometry diagnostic cases
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tessellation-582"
+          bash tests/run-tessellation-diagnostic-582.sh 2>&1 | tee "$RUNNER_TEMP/tessellation-582/results.tsv"
+          grep -Fx 'COMPLETE 84 paired diagnostic cases' "$RUNNER_TEMP/tessellation-582/results.tsv"
+      - name: Archive diagnostic evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: tessellation-diagnostic-582
+          path: ${{ runner.temp }}/tessellation-582/
+          if-no-files-found: warn
+          retention-days: 14

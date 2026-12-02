@@ -136,7 +136,7 @@ boot_emulator(){
     }
     echo "PASS AVD discovery: $avd"
     "$EMU" -avd "$avd" -port 5554 -no-window -no-audio -no-boot-anim \
-        -no-snapshot -no-metrics -gpu "$gpu" -accel on -cores 2 -memory 2048 \
+        -no-snapshot -no-metrics -gpu "$gpu" -accel on -cores 2 -memory 3072 \
         -camera-front none -camera-back none -verbose > "$LOG_DIR/emulator-$attempt.log" 2>&1 &
     EMU_PID=$!
     local deadline=$((SECONDS+360))
@@ -194,6 +194,15 @@ run_isolated_case(){
     timeout 15 "$ADB" -s "$SERIAL" shell svc power stayon true
     timeout 15 "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP
     timeout 15 "$ADB" -s "$SERIAL" shell wm dismiss-keyguard
+    # On this dedicated AVD, a launcher ANR can steal input focus from the
+    # instrumentation Activity. Archive the actual preflight window state;
+    # only recover the specifically identified launcher, never suppress app ANRs.
+    local focus_dump="$LOG_DIR/$case_name-preflight-window.txt"
+    timeout 15 "$ADB" -s "$SERIAL" shell dumpsys window > "$focus_dump"
+    if grep -E 'mCurrentFocus=.*Application Not Responding: com\.google\.android\.apps\.nexuslauncher' "$focus_dump"; then
+        echo 'Recovering Nexus Launcher ANR before starting isolated test.'
+        timeout 15 "$ADB" -s "$SERIAL" shell am force-stop com.google.android.apps.nexuslauncher
+    fi
     timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only "$case_name" "$INSTRUMENT" | tee "$LOG_DIR/$case_name.txt"
     grep -Fq "case.$case_name=PASS" "$LOG_DIR/$case_name.txt"
     grep -Fq 'stage1=PASS: 1 on-device cases' "$LOG_DIR/$case_name.txt"

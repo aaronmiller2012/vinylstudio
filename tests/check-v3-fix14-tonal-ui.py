@@ -14,9 +14,15 @@ assert 'TonalPaletteMapping.fromPhysical(tonalColorOverrides,physical,sources,hu
 assert 'if(tonalStencilMode)return tonalDisplayedColors();' in s
 assert 'if(tonalStencilMode){\n            int[] colors=new int[8];int[] displayed=tonalDisplayedColors();' in s
 assert '!tonalStencilMode && !newStyleActive() && !tessellationMode' in s
-assert 'currentPaletteBases(),newStyleActive()||tonalStencilMode?0:currentVinylHue()' in s
+commit=s.split('private boolean commitNamedPalette(',1)[1].split('private int[] savedNewStyleColors(',1)[0]
+assert 'int[] snapshot=currentPaletteBases();' in commit
+assert 'snapshot,newStyleActive()||tonalStencilMode?0:currentVinylHue()' in commit
+assert 'if(!namedPaletteReady())return false;' in commit
+assert 'newStyleCaptureRenderedColors()' not in commit
 assert 'if(!applyTonalSourcePaletteColors(' in s  # Built-in presets follow source-tone order
-assert 'if(!applyTonalPhysicalColors(java.util.Arrays.copyOf(mapped,tonalLayerCount),saved.hueDegrees))return;' in s  # Named user palettes keep physical order
+assert 'if(!applyTonalPhysicalColors(java.util.Arrays.copyOf(mapped,tonalLayerCount),saved.hueDegrees,true))return;' in s
+assert 'alreadyBase?TonalPaletteMapping.fromBasePhysical(tonalColorOverrides,physical,sources)' in s
+# Named user palettes retain physical order and apply saved hue exactly once.
 assert 'if(tonalStencilMode&&!tonalReadyForPaletteEdit()){' in s
 assert 'for(int i=0;i<tonalLayerCount;i++)tonalColorOverrides[i]=mapped[i]' not in s
 assert '"Shapes","Adjust"' not in s
