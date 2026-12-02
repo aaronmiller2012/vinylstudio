@@ -71,8 +71,10 @@ public final class PhotoCropEditor {
         rotateLeft.setBackground(rounded(activity,0xff303A49,12));rotateRight.setBackground(rounded(activity,0xff303A49,12));
         LinearLayout.LayoutParams leftButton=new LinearLayout.LayoutParams(0,dp(activity,48),1);leftButton.rightMargin=dp(activity,8);
         rotation.addView(rotateLeft,leftButton);rotation.addView(rotateRight,new LinearLayout.LayoutParams(0,dp(activity,48),1));
-        rotateLeft.setOnClickListener(v->crop.rotate(false));rotateRight.setOnClickListener(v->crop.rotate(true));
-        TextView tip=button(activity,cropTip(initialCircle));tip.setTextSize(12);tip.setTextColor(0xffAFB9C7);root.addView(tip,new LinearLayout.LayoutParams(-1,dp(activity,37)));
+        TextView tip=button(activity,crop.orientationTip());tip.setTag("crop_orientation_readout");
+        tip.setTextSize(12);tip.setTextColor(0xffAFB9C7);root.addView(tip,new LinearLayout.LayoutParams(-1,dp(activity,37)));
+        rotateLeft.setOnClickListener(v->{crop.rotate(false);tip.setText(crop.orientationTip());});
+        rotateRight.setOnClickListener(v->{crop.rotate(true);tip.setText(crop.orientationTip());});
         HorizontalScrollView scroll=new HorizontalScrollView(activity);scroll.setHorizontalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,dp(activity,66)));
         LinearLayout options=new LinearLayout(activity);options.setGravity(Gravity.CENTER_VERTICAL);options.setPadding(dp(activity,12),0,dp(activity,12),0);scroll.addView(options);
@@ -82,7 +84,7 @@ public final class PhotoCropEditor {
         for(int i=0;i<names.length;i++){
             final int ix=i;TextView choice=button(activity,names[i]);choice.setBackground(rounded(activity,i==(initialCircle?circleChoice:0)?0xff45658F:0xff303A49,15));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(activity,41));lp.rightMargin=dp(activity,8);options.addView(choice,lp);
-            choice.setOnClickListener(v->{crop.setCircle(ix==circleChoice);tip.setText(cropTip(ix==circleChoice));crop.setAspect(ratios[ix]);for(int j=0;j<options.getChildCount();j++)options.getChildAt(j).setBackground(rounded(activity,j==ix?0xff45658F:0xff303A49,15));});
+            choice.setOnClickListener(v->{crop.setCircle(ix==circleChoice);crop.setAspect(ratios[ix]);tip.setText(crop.orientationTip());for(int j=0;j<options.getChildCount();j++)options.getChildAt(j).setBackground(rounded(activity,j==ix?0xff45658F:0xff303A49,15));});
         }
         if(targetRatio>0.01f){TextView lock=button(activity,String.format(java.util.Locale.US,"Target artwork proportion: %.3f",targetRatio));lock.setTextColor(0xffB6D3FA);lock.setTextSize(12);root.addView(lock,new LinearLayout.LayoutParams(-1,dp(activity,31)));}
         cancel.setOnClickListener(v->{dialog.dismiss();if(onCancel!=null)onCancel.run();});
@@ -120,6 +122,7 @@ public final class PhotoCropEditor {
         }
         private int orientedWidth(){return PhotoCropRotation.width(image.getWidth(),image.getHeight(),quarterTurns);}
         private int orientedHeight(){return PhotoCropRotation.height(image.getWidth(),image.getHeight(),quarterTurns);}
+        String orientationTip(){return (quarterTurns*90)+"° · "+cropTip(circle);}
         void rotate(boolean clockwise){
             if(rotationAnchor==null){
                 rotationAnchor=new float[]{normalized.left,normalized.top,normalized.right,normalized.bottom};

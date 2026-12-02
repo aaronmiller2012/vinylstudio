@@ -89,22 +89,71 @@ final class DeviceRegression {
         }
         return null;
     }
+    /** Wait for the production dialog to own the input window and for the target
+     * to be laid out at a stable screen position. A main-queue idle alone is not
+     * a WindowManager focus or input-channel synchronization point. */
     private void tapCrop(android.app.Dialog dialog,String label)throws Exception{
-        in.waitForIdleSync();
-        int[] position=onMain(()->{
-            View view=cropControl(dialog.getWindow().getDecorView(),label);
-            android.graphics.Rect visible=new android.graphics.Rect();
-            if(view==null||!view.isShown()||!view.isEnabled()||!view.isClickable()||
-                !view.getGlobalVisibleRect(visible)||visible.width()<1||visible.height()<1)return null;
-            int[] location=new int[2];view.getLocationOnScreen(location);
-            return new int[]{location[0]+view.getWidth()/2,location[1]+view.getHeight()/2};
-        });
-        check(position!=null,"Crop control absent or not usable: "+label);
+        long deadline=SystemClock.elapsedRealtime()+8000;
+        int[] position=null,previous=null;
+        while(SystemClock.elapsedRealtime()<deadline){
+            in.waitForIdleSync();
+            int[] current=onMain(()->{
+                if(!dialog.isShowing()||dialog.getWindow()==null)return null;
+                View decor=dialog.getWindow().getDecorView();
+                if(!decor.isAttachedToWindow()||!decor.hasWindowFocus())return null;
+                View view=cropControl(decor,label);
+                android.graphics.Rect visible=new android.graphics.Rect();
+                if(view==null||!view.isShown()||!view.isEnabled()||!view.isClickable()||
+                    !view.getGlobalVisibleRect(visible)||visible.width()<1||visible.height()<1)return null;
+                int[] location=new int[2];view.getLocationOnScreen(location);
+                return new int[]{location[0]+view.getWidth()/2,location[1]+view.getHeight()/2};
+            });
+            if(current!=null&&java.util.Arrays.equals(current,previous)){position=current;break;}
+            previous=current;
+            SystemClock.sleep(60);
+        }
+        check(position!=null,"Crop window not focused or control not usable: "+label);
         long now=SystemClock.uptimeMillis();
         MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,position[0],position[1],0);
-        MotionEvent up=MotionEvent.obtain(now,now+30,MotionEvent.ACTION_UP,position[0],position[1],0);
-        try{in.sendPointerSync(down);in.sendPointerSync(up);}finally{down.recycle();up.recycle();}
+        down.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        try{in.sendPointerSync(down);}finally{down.recycle();}
+        // Use actual elapsed event times, rather than a future-dated ACTION_UP.
+        SystemClock.sleep(55);
+        MotionEvent up=MotionEvent.obtain(now,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,position[0],position[1],0);
+        up.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        try{in.sendPointerSync(up);}finally{up.recycle();}
         in.waitForIdleSync();
+    }
+    private String cropOrientation(android.app.Dialog dialog)throws Exception{
+        return onMain(()->{
+            if(!dialog.isShowing()||dialog.getWindow()==null)return "dialog closed";
+            View view=dialog.getWindow().getDecorView().findViewWithTag("crop_orientation_readout");
+            return view instanceof android.widget.TextView?((android.widget.TextView)view).getText().toString():"orientation missing";
+        });
+    }
+    private void expectCropOrientation(android.app.Dialog dialog,int degrees)throws Exception{
+        long deadline=SystemClock.elapsedRealtime()+3000;
+        String observed="";
+        while(SystemClock.elapsedRealtime()<deadline){
+            observed=cropOrientation(dialog);
+            if(observed.startsWith(degrees+"° · "))return;
+            SystemClock.sleep(50);
+        }
+        throw new AssertionError("Crop orientation expected "+degrees+" degrees; observed "+observed);
+    }
+    /** Exactly one injected tap per expected turn. Never retry a behavioral failure. */
+    private void rotateCrop(android.app.Dialog dialog,boolean clockwise,int expectedDegrees)throws Exception{
+        tapCrop(dialog,clockwise?"Rotate photo right 90 degrees":"Rotate photo left 90 degrees");
+        expectCropOrientation(dialog,expectedDegrees);
+    }
+    private void finishCrop(android.app.Dialog dialog,String action)throws Exception{
+        tapCrop(dialog,action);
+        long deadline=SystemClock.elapsedRealtime()+3000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            if(onMain(()->!dialog.isShowing())){in.waitForIdleSync();return;}
+            SystemClock.sleep(50);
+        }
+        throw new AssertionError("Crop dialog did not close after "+action+"; "+cropOrientation(dialog));
     }
     void cropRotationDialog()throws Exception{
         requireSandbox();launch();
@@ -118,9 +167,9 @@ final class DeviceRegression {
             // Partial crop in source coordinates: x=6..17, y=4..11.
             float[] prior={.25f,.25f,.75f,.75f};
             dialog=onMain(()->PhotoCropEditor.show(activity,source,prior,0,0,false,r->accepted[0]=r,()->canceled[0]++));
-            tapCrop(dialog,"Rotate photo right 90 degrees");
-            tapCrop(dialog,"Apply");
-            PhotoCropEditor.CropResult result=accepted[0];
+            rotateCrop(dialog,true,90);
+            finishCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult result=onMain(()->accepted[0]);
             check(result!=null&&result.quarterTurns==1&&!result.circular,"right rotation not applied");
             try{
                 check(result.bitmap.getWidth()==8&&result.bitmap.getHeight()==12,"rotated crop dimensions");
@@ -131,9 +180,9 @@ final class DeviceRegression {
             final float[] oriented=result.bounds;
             accepted[0]=null;
             dialog=onMain(()->PhotoCropEditor.show(activity,source,oriented,0,1,false,r->accepted[0]=r,()->canceled[0]++));
-            tapCrop(dialog,"Rotate photo left 90 degrees");
-            tapCrop(dialog,"Apply");
-            PhotoCropEditor.CropResult restored=accepted[0];
+            rotateCrop(dialog,false,0);
+            finishCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult restored=onMain(()->accepted[0]);
             check(restored!=null&&restored.quarterTurns==0,"left rotation not applied");
             try{
                 check(restored.bitmap.getWidth()==12&&restored.bitmap.getHeight()==8,"inverse crop dimensions");
@@ -145,10 +194,11 @@ final class DeviceRegression {
             int[] expected=PhotoCropMath.pixelBounds(anchor,24,16);
             accepted[0]=null;
             dialog=onMain(()->PhotoCropEditor.show(activity,source,prior,.8f,0,false,r->accepted[0]=r,()->canceled[0]++));
-            for(int i=0;i<4;i++)tapCrop(dialog,"Rotate photo right 90 degrees");
-            tapCrop(dialog,"Apply");
-            PhotoCropEditor.CropResult locked=accepted[0];
-            check(locked!=null&&locked.quarterTurns==0&&!locked.circular,"locked orientation cycle");
+            expectCropOrientation(dialog,0);
+            for(int i=0;i<4;i++)rotateCrop(dialog,true,((i+1)%4)*90);
+            finishCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult locked=onMain(()->accepted[0]);
+            check(locked!=null&&locked.quarterTurns==0&&!locked.circular,"locked orientation cycle: "+(locked==null?"no crop result":locked.quarterTurns+" turns, circle="+locked.circular));
             try{
                 check(locked.bitmap.getWidth()==expected[2]&&locked.bitmap.getHeight()==expected[3],"locked crop shrank after four turns");
                 for(int y=0;y<expected[3];y++)for(int x=0;x<expected[2];x++)
@@ -156,9 +206,9 @@ final class DeviceRegression {
             }finally{if(locked.bitmap!=source)locked.bitmap.recycle();}
             accepted[0]=null;
             dialog=onMain(()->PhotoCropEditor.show(activity,source,null,0,0,true,r->accepted[0]=r,()->canceled[0]++));
-            tapCrop(dialog,"Rotate photo right 90 degrees");
-            tapCrop(dialog,"Apply");
-            PhotoCropEditor.CropResult circle=accepted[0];
+            rotateCrop(dialog,true,90);
+            finishCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult circle=onMain(()->accepted[0]);
             check(circle!=null&&circle.circular&&circle.quarterTurns==1,"circle rotation not retained");
             try{
                 Bitmap b=circle.bitmap;int w=b.getWidth(),h=b.getHeight();
@@ -169,9 +219,9 @@ final class DeviceRegression {
             }finally{circle.bitmap.recycle();}
             accepted[0]=null;
             dialog=onMain(()->PhotoCropEditor.show(activity,source,null,0,0,false,r->accepted[0]=r,()->canceled[0]++));
-            tapCrop(dialog,"Rotate photo right 90 degrees");
-            tapCrop(dialog,"Cancel");
-            check(accepted[0]==null&&canceled[0]==1,"cancel committed crop");
+            rotateCrop(dialog,true,90);
+            finishCrop(dialog,"Cancel");
+            check(onMain(()->accepted[0]==null&&canceled[0]==1),"cancel committed crop");
             int[] after=new int[original.length];source.getPixels(after,0,24,0,0,24,16);
             check(java.util.Arrays.equals(original,after),"source photograph changed");
         }finally{
