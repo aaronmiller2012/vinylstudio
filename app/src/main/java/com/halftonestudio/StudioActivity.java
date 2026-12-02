@@ -662,11 +662,17 @@ public class StudioActivity extends Activity {
     private void ensureStandardHueBase(){
         if(standardHueBaseColors[0]==0)rebaseStandardHue();
     }
+    private void syncActiveCmykAccentBases(){
+        int count=settings.layers.size();
+        if(settings.mode==VinylEngine.CMYK&&count>=4&&count<=8)
+            CmykAccentBank.syncActive(standardHueBaseColors,count,cmykAccentHueBaseColors);
+    }
     private void applyStandardHue(int degrees){
         ensureStandardHueBase();
         standardHueDegrees=PaletteHueShift.clampDegrees(degrees);
         for(int i=0;i<settings.layers.size()&&i<8;i++)
             settings.layers.get(i).color=PaletteHueShift.rotateOne(standardHueBaseColors[i],standardHueDegrees);
+        syncActiveCmykAccentBases();
         // Inactive custom layers must follow hue edits, so reactivation shows the
         // same palette, not an outdated color from the moment they were parked.
         if(settings.mode!=VinylEngine.CMYK){
@@ -682,6 +688,7 @@ public class StudioActivity extends Activity {
         ensureStandardHueBase();
         standardHueBaseColors[index]=PaletteHueShift.rotateOne(color,-standardHueDegrees);
         settings.layers.get(index).color=color;
+        syncActiveCmykAccentBases();
     }
     private int currentVinylHue(){
         return newStyleActive()?newStyleHueDegrees:
@@ -1741,7 +1748,8 @@ public class StudioActivity extends Activity {
         }
         countLayersCommitted(target,null);
     }
-    private void countLayersCommitted(int n,int[] precomputed){if(n==settings.layers.size())return;
+    private void countLayersCommitted(int n,int[] precomputed){countLayersCommitted(n,precomputed,false);}
+    private void countLayersCommitted(int n,int[] precomputed,boolean selectNewAccent){if(n==settings.layers.size())return;
         if(hasSolidBase(settings)){toast(getString(R.string.ui_remove_the_solid_background_before_changing));return;}
         if(settings.mode==VinylEngine.CMYK){
             if(n<4){toast(getString(R.string.ui_cmyk_needs_four_base_colors_choose));return;}
@@ -1774,9 +1782,11 @@ public class StudioActivity extends Activity {
                 }
             }
             System.arraycopy(nextBases,0,standardHueBaseColors,0,8);
+            syncActiveCmykAccentBases();
             if(settings.anglePreset==VinylEngine.ANGLES_PARALLEL)settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
             if(settings.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(settings);
-            chosen=-1;rebuildLayers();setToolInternal(3);requestRender();return;
+            chosen=selectNewAccent?settings.layers.size()-2:-1;
+            rebuildLayers();setToolInternal(3);requestRender();return;
         }
         checkpoint();ensureStandardHueBase();
         while(settings.layers.size()<n){int i=settings.layers.size();VinylEngine.Layer l;
@@ -7997,6 +8007,7 @@ public class StudioActivity extends Activity {
     private boolean commitNamedPalette(java.util.List<SavedVinylPaletteLibrary.Entry> prior,String id,String name){
         boolean cmyk=settings.mode==VinylEngine.CMYK &&
             !tonalStencilMode && !newStyleActive() && !tessellationMode && !layeredCellMode;
+        if(cmyk){ensureStandardHueBase();syncActiveCmykAccentBases();}
         int[] accents=cmyk?cmykAccentHueBaseColors.clone():new int[4];
         int black=0;
         if(cmyk){
@@ -8396,17 +8407,16 @@ public class StudioActivity extends Activity {
             if(slot<8)standardHueBaseColors[slot]=PaletteHueShift.rotateOne(parkedVinylLayers.get(i).color,-hue);
         }
     }
-    private void addLayer(){if(hasSolidBase(settings)){toast("Remove the solid base before changing the layer count");return;}if(settings.layers.size()>=8){toast(getString(R.string.ui_eight_layers_is_the_maximum));return;}
-        final int oldHue=standardHueDegrees;
+    private void addLayer(){
+        if(hasSolidBase(settings)){toast("Remove the solid base before changing the layer count");return;}
+        if(settings.layers.size()>=8){toast(getString(R.string.ui_eight_layers_is_the_maximum));return;}
         if(settings.mode==VinylEngine.CMYK){
-            if(!VinylEngine.CmykExtendedStack.hasAnchors(settings.layers)){toast(getString(R.string.ui_reapply_the_cmyk_preset_first));return;}
-            checkpoint();chosen=VinylEngine.CmykExtendedStack.addSpot(settings.layers,settings.masterSpacingMm,settings.masterDensity,settings.masterContrast);
-        }else{
-            countLayers(settings.layers.size()+1);return;
-        }
-        if(settings.anglePreset==VinylEngine.ANGLES_PARALLEL)settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
-        if(settings.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(settings);
-        rebaseStandardHueAfterCountEdit(oldHue);setTool(3);rebuildLayers();requestRender();}
+            cancelPaletteReduction();
+            // Reuse the count picker restoration path instead of resetting the
+            // hue bases and clearing dormant accent swatches.
+            countLayersCommitted(settings.layers.size()+1,null,true);
+        }else countLayers(settings.layers.size()+1);
+    }
     /** One confirmed deletion removes the intended physical color, not the
      * entire artwork. Structural lead/text sheets stay anchored. */
     private void confirmRemoveNewStyleLayer(int index){
@@ -11497,6 +11507,7 @@ public class StudioActivity extends Activity {
         out.put("standardHueBaseColors",standardHueBase);out.put("standardHueDegrees",standardHueDegrees);
         out.put("standardPaletteRanks",paletteRanksJson(standardPaletteRanks));
         out.put("tonalPaletteRanks",paletteRanksJson(tonalPaletteRanks));
+        syncActiveCmykAccentBases();
         JSONArray accentHueBase=new JSONArray();for(int c:cmykAccentHueBaseColors)accentHueBase.put(c);
         out.put("cmykAccentHueBaseColors",accentHueBase);
         out.put("tonalHueDegrees",tonalHueDegrees);
@@ -11945,6 +11956,8 @@ public class StudioActivity extends Activity {
             for(int i=3;i<settings.layers.size()-1;i++)
                 cmykAccentHueBaseColors[i-3]=standardHueBaseColors[i];
         }else java.util.Arrays.fill(cmykAccentHueBaseColors,0);
+        // Repair legacy stale active accent slots without touching dormant accents.
+        syncActiveCmykAccentBases();
         tonalHueDegrees=PaletteHueShift.clampDegrees(json.optInt("tonalHueDegrees",0));
         tonalLayerCount=Math.max(2,Math.min(8,json.optInt("tonalLayerCount",5)));
         tonalBlur=Math.max(0,Math.min(8,json.optInt("tonalBlur",1)));

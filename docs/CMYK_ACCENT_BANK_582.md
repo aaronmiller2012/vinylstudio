@@ -1,0 +1,7 @@
+# 582 — CMYK active/parked swatch audit
+
+Two source defects: manual edits and reversal changed the active hue-base array without updating the separate CMYK accent bank; named palette export preferred that stale bank. The Add Layer action used addSpot followed by a hue rebase that cleared dormant accent bases instead of the already safer count picker path.
+
+Fix: synchronize only active accent slots (indices 3 through count-2) after manual edits, hue application, count changes and before named palette/project serialization. On load repair stale active entries from the authoritative physical bases while retaining dormant entries. Route Add Layer through the count picker implementation, retaining selection of the inserted spot. Existing CMYK physical Y/K anchors, hue rotation, mounting preview behavior and deliberate deletion semantics are unchanged.
+
+Local javac: standalone CmykAccentBank and CmykAccentBank582Test passed 26,000 assertions across 1,000 randomized banks and counts 4–8. Added mandatory M3 host test and source wiring guard. Full application compile, device UI and named-palette round-trip remain pending. Tests cover the synchronization policy, not complete project serialization or rendered swatches. Explicit deletion/rebase, exact RGB preservation under nonzero hue, specialty/tonal palette behavior and cross-style transitions remain audit items. No release branch or version changes.
