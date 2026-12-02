@@ -536,6 +536,11 @@ public final class VinylEngine {
             }
             if(style==ASCII){
                 if(weight<=.0001f){asciiCarry=0f;continue;}
+                if(asciiFootprint<min&&weight>.012f){
+                    double suggested=AsciiScreenFootprint.suggestedSpacingIn(min,s.bridgeMm,s.shapeScale,ca,sa);
+                    throw new IllegalArgumentException(String.format(Locale.US,
+                        "ASCII layer %d: glyphs cannot meet the minimum cut width. Increase Spacing to at least %.3f in, increase Shape Size, or reduce the minimum gap/cut width if your vinyl permits.",li+1,suggested));
+                }
                 // Same CMYK/spot coverage and screen placement as regular Shapes.
                 // Text replaces only the motif geometry, never the color separator.
                 float probe=Math.max(sp*.35f,.55f);
