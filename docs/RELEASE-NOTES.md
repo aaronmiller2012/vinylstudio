@@ -2,6 +2,17 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 581 (3.11.5) — crop, registration and ASCII reliability candidate
+
+- Consolidates all 11 side-development commits on top of qualified build 580.
+- Restore visible left/right crop rotation and orientation readout; retain accepted crop frame and original image on reopen, prevent locked-ratio shrinkage, correct circular transparency, and clear coordinate-incompatible history on crop acceptance.
+- Separate early Cricut mat refusal from size-dialog estimates; honor saved layout and report correct selected mat dimensions.
+- Persist explicit automatic/manual registration ownership and preserve manual coordinates on editor refresh, save/reopen and canceled drag. Historical near-compact export normalization is retained pending dedicated exporter provenance work.
+- Rework ASCII glyph filled-area matching with variable legal stroke widths, angle-aware physical clearance and bounded extra-contour preference. Fail explicitly for contour-budget exhaustion or impossible minimum-width settings rather than silently returning incomplete/blank artwork. Preserve existing CMYK/spot separation, screen centers and layer order. No private image fixtures are included.
+- Extend host regression gates and real Android crop interaction tests. Emulator setup has a signed Ubuntu fallback; test taps wait for window focus and verify every rotation, retaining mandatory pixel checks.
+- Dynamic ASCII slider limits, adaptive budget allocation, cross-exporter registration ownership and Snip detail preservation remain follow-up work.
+- Candidate qualification pending: all mandatory host and Android jobs must succeed before publication. Physical phone and cutter checks remain separate.
+
 ## Build 580 (3.11.4) — side-development consolidation candidate
 
 - Includes the build 579 canvas-derived library preview and 16 subsequent side-development commits.

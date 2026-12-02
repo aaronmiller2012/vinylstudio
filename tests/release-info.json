@@ -1,7 +1,7 @@
 {
-  "version": "3.11.4",
-  "versionCode": 580,
-  "versionName": "3.11.4",
-  "apk": "VinylHalftoneStudio-v3.11.4-Product580.apk",
+  "version": "3.11.5",
+  "versionCode": 581,
+  "versionName": "3.11.5",
+  "apk": "VinylHalftoneStudio-v3.11.5-Product581.apk",
   "gate": "tests/run-v3-audit575-gate.sh"
 }
