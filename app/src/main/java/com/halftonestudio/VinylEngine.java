@@ -564,8 +564,8 @@ public final class VinylEngine {
                         // Never return a partly drawn sheet after exhausting the contour budget.
                         // The render is atomic; report the settings problem rather than hide the
                         // remaining rows of a face or other subject.
-                        if(asciiContours+paths+4>4990)throw new IllegalArgumentException(
-                            "ASCII layer "+(li+1)+" exceeds the cut path budget. Increase Spacing to render the complete image.");
+                        if(asciiContours+paths>AsciiBudgetAdvice.CONTOUR_LIMIT)throw new IllegalArgumentException(
+                            AsciiBudgetAdvice.message(li+1,asciiContours+paths,s.widthMm,r.heightMm,s.marginMm,sp));
                         asciiContours+=paths;ascii.accepted(row);
                         asciiCarry=Math.max(-.25f,Math.min(.25f,
                                 (adjusted-ascii.lastCoverage())*.65f));
