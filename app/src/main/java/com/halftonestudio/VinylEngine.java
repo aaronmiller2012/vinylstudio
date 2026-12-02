@@ -475,6 +475,7 @@ public final class VinylEngine {
         if(style==STAR&&ShapeAreaResponse.starSafeRadius(min)>lim*s.shapeScale*.5f+1e-5f)
             throw new IllegalArgumentException("Stars cannot meet the requested cut width at this spacing. Increase Spacing or Shape Size.");
         double a=Math.toRadians(layer.angle),ca=Math.cos(a),sa=Math.sin(a);
+        final float asciiFootprint=style==ASCII?AsciiScreenFootprint.size(sp,s.bridgeMm,s.shapeScale,ca,sa):0f;
         float extent=(float)Math.hypot(s.widthMm,r.heightMm)/2+sp*2;
         int steps=(int)Math.ceil(extent/sp);
         if((long)(2*steps+1)*(2*steps+1)>600000L)
@@ -542,9 +543,8 @@ public final class VinylEngine {
                         -coverage(at(src,w,h,x-probe,y,s.widthMm,r.heightMm),s,li);
                 float gy=coverage(at(src,w,h,x,y+probe,s.widthMm,r.heightMm),s,li)
                         -coverage(at(src,w,h,x,y-probe,s.widthMm,r.heightMm),s,li);
-                // Upright glyph bounding boxes cannot overlap on a rotated screen.
-                // 1/sqrt(2) is the worst-case axis projection of grid spacing.
-                float footprint=Math.min(lim,sp*.70710678f)*s.shapeScale;
+                // Angle-aware upright boxes retain the requested physical gap.
+                float footprint=asciiFootprint;
                 // Diffuse quantization residual only along the current physical
                 // screen row, never across colors, masks or photo boundaries.
                 // This recovers small legal marks when weak tones would vanish.

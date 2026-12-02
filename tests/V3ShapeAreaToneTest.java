@@ -130,9 +130,10 @@ public final class V3ShapeAreaToneTest {
         String[][] frozen={
             {"0","54b89f2b31bb784b13a84b6437eb58aa9def06b159f037d4ccfaf20f391228cf"},
             {"5","6700d65009d5febd92dd5e84f940d6ebf38ed885ea1b4099c8c17491f2e0da47"},
-            // 581: calibrated filled area, variable glyph strokes and explicit path-budget refusal.
+            // 581: calibrated filled area, variable glyph strokes, explicit path-budget refusal
+            // and angle-aware footprint clearance.
             // Only ASCII changed; the Round and Line digests above remain untouched.
-            {"27","ef95b3cd5b54a562c22da637fe57b121d1a0836d3a5a13698170e33243ba4f82"}
+            {"27","be96e62e86d18d9e88db9829f8eee402095b3c476c561104fec193dac30aebb7"}
         };
         int w=80,h=90;int[] p=new int[w*h];
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){

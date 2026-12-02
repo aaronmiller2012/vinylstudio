@@ -9,3 +9,13 @@ Host qualification: 13,103 new checks, RC63/RC64 ASCII tests, Fix8 cut tuning, a
 One private screenshot-derived A/B fixture (not committed) used 11-inch artwork, 4.2 mm spacing, .254 mm minimum, .88 shape scale, and .35 mm bridge. Smoothed luminance correlation 0.784 -> 0.985 (interior, scale-dependent); source-dark region mean luminance 187.9 -> 137.1 on a 0–255 scale. The original three sheets reached 4,986 contours each; the revised sheet counts were 4,559 / 3,704 / 4,621 / 4,300. This is a host raster comparison, not device timing or physical cutting qualification. Exact user project settings were unavailable.
 
 The original image and derived image previews are intentionally excluded from the public repository.
+
+## Follow-up: screen-angle-aware physical clearance
+
+The old upright bounding square used the worst-case diagonal projection regardless of screen angle. It could also undershoot the requested gap when shape scale approached 100%. The new footprint computes the allowable square from the nearest lattice neighbor's axis displacements and requested Euclidean clearance; a spacing-minus-gap cap also covers diagonal and farther neighbors. The resulting footprint is computed once per layer.
+
+Local tests: 200,006 randomized and boundary-case geometry assertions, 13,103 existing ASCII tone and complete-sheet checks, and the complete Shapes area gate. Round/Line geometry hashes retained; ASCII signature intentionally updated.
+
+Using the same private portrait fixture at 11 inches, 4.2 mm spacing, 0.254 mm minimum, 0.88 shape scale and 0.35 mm gap, a fresh comparison (800-pixel raster, Gaussian blur radius 5 px, 20 px interior crop, Rec.709 luminance) gives correlation 0.789 original / 0.981 prior correction / 0.991 angle-aware. Mean absolute luminance error 94.89 / 73.35 / 59.97 on 0–255 scale. Final contours Y/C/M/K = 4700/3864/4741/4239; all within the existing per-sheet budget. Some layers use more paths than the preceding revision; this is an area/detail improvement, not a blanket contour reduction. Different screen angles now permit different maximum glyph areas; broad palette validation and physical cuts remain pending.
+
+Private photographs and previews are not included in this commit.
