@@ -68,6 +68,7 @@ final class DeviceRegression {
     void inProcess(java.util.Map<String,StageCase> cases){
         cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
         cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
+        cases.put("m11_marks_refresh_preserves_panel",this::marksRefresh);
         cases.put("m7_b1_status_follows_style",this::b1);
         cases.put("m7_b2_subtitle_keeps_project_name",this::b2);
         cases.put("m7_b3_failed_import_restores_status",this::b3);
@@ -509,6 +510,43 @@ final class DeviceRegression {
             String pending=onMain(()->findText(activity.getWindow().getDecorView(),"Cuts pending render"));
             check(pending==null,"Colors panel still says 'Cuts pending render' for finished artwork");
         }finally{close();}
+    }
+    /** A real registration-layout action must not erase the current shelf. */
+    void marksRefresh()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();
+            onMain(()->{activity.openWorkspaceSubtoolForTest(5,1);return null;});
+            check(onMain(()->activity.toolForTest()==5),"Marks workspace not opened");
+            final String corners="Mark layout: corners",compact="Mark layout: above and below";
+            for(int turn=0;turn<2;turn++){
+                String before=onMain(()->{
+                    View root=activity.getWindow().getDecorView();
+                    View action=clickableText(root,corners);
+                    if(action!=null&&action.performClick())return corners;
+                    action=clickableText(root,compact);
+                    return action!=null&&action.performClick()?compact:null;
+                });
+                check(before!=null,"registration layout action disappeared");
+                String expected=before.equals(corners)?compact:corners;
+                check(onMain(()->{
+                    View root=activity.getWindow().getDecorView();
+                    return activity.toolForTest()==5&&clickableText(root,expected)!=null&&
+                        clickableText(root,"Reset all four marks")!=null;
+                }),"registration layout refresh erased or failed to update the panel");
+            }
+        }finally{close();}
+    }
+    private static View clickableText(View v,String prefix){
+        if(v instanceof android.widget.TextView&&v.isShown()&&v.isEnabled()&&v.isClickable()&&
+                String.valueOf(((android.widget.TextView)v).getText()).startsWith(prefix))return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                View found=clickableText(g.getChildAt(i),prefix);if(found!=null)return found;
+            }
+        }
+        return null;
     }
     private static String findText(View v,String needle){
         if(v instanceof android.widget.TextView&&v.isShown()&&String.valueOf(((android.widget.TextView)v).getText()).contains(needle))return needle;

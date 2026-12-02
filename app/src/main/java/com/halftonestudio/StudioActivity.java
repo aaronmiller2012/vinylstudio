@@ -2559,21 +2559,38 @@ public class StudioActivity extends Activity {
         setToolInternal(t);
         expandToolSheet();
     }
-    /** Refresh only the open shelf controls; preserve scroll, zoom, and canvas View identity. */
-    private void refreshShelfPanel(){
-        invalidateToolPanels();
-        if(sheetScroll==null||sheetContent==null)return;
-        final int y=sheetScroll.getScrollY();
-        // Keep the existing shelf window and navigation; only replace its parameter card.
-        sheetContent.removeAllViews();
+    /** One panel routing table for initial navigation and subsequent refreshes. */
+    private void populateShelfPanel(){
         switch(tool){
+            case 0:if(workflowStep==WorkflowFlow.CROP)cropStepPanel();else imageStepPanel();break;
             case 1:if(alternateActive())halftonePanel();else if(settings.mode==VinylEngine.STENCIL)stencilAdjustPanel();else halftonePanel();break;
             case 2:if(newStyleActive())newStyleColorsPanel();else colorPaletteOnlyPanel();break;
             case 3:if(newStyleActive())newStyleLayersPanel();else unifiedLayersPanel();break;
             case 4:curvesPanel();break;
-            default:return;
+            case 5:marksPanel();break;
+            case 6:if(boundaryPanelSelected)boundaryPanel();else cutPanel();break;
+            case 7:exportStepPanel();break;
+            case 8:snipPanel();break;
+            case 9:typeStepPanel();break;
+            case 10:levelsPanel();break;
         }
         decorateCollapsibleSections();
+    }
+    /** Refresh only the open shelf controls; preserve scroll, zoom, and canvas View identity. */
+    private void refreshShelfPanel(){
+        invalidateToolPanels();
+        if(sheetScroll==null||sheetContent==null||tool<0||tool>10)return;
+        final int y=sheetScroll.getScrollY();
+        final LinearLayout host=sheetContent;
+        // Construct a replacement before removing the attached panel. An invalid
+        // tool or failed construction must not first erase the existing controls.
+        LinearLayout replacement=new LinearLayout(this);
+        replacement.setOrientation(LinearLayout.VERTICAL);
+        sheetContent=replacement;
+        try{populateShelfPanel();}finally{sheetContent=host;}
+        host.removeAllViews();
+        host.addView(replacement,new LinearLayout.LayoutParams(-1,-2));
+        if(tool==3)updateVisibleLayerCutLabels();
         sheetScroll.post(()->sheetScroll.scrollTo(0,y));
     }
     private String toolPanelCacheKey(int t){
@@ -2611,20 +2628,7 @@ public class StudioActivity extends Activity {
             final LinearLayout host=sheetContent;
             sheetContent=ready;
             try{
-                switch(tool){
-                    case 0:if(workflowStep==WorkflowFlow.CROP)cropStepPanel();else imageStepPanel();break;
-                    case 1:if(alternateActive())halftonePanel();else if(settings.mode==VinylEngine.STENCIL)stencilAdjustPanel();else halftonePanel();break;
-                    case 2:if(newStyleActive())newStyleColorsPanel();else colorPaletteOnlyPanel();break;
-                    case 3:if(newStyleActive())newStyleLayersPanel();else unifiedLayersPanel();break;
-                    case 4:curvesPanel();break;
-                    case 5:marksPanel();break;
-                    case 6:if(boundaryPanelSelected)boundaryPanel();else cutPanel();break;
-                    case 7:exportStepPanel();break;
-                    case 8:snipPanel();break;
-                    case 9:typeStepPanel();break;
-                    case 10:levelsPanel();break;
-                }
-                decorateCollapsibleSections();
+                populateShelfPanel();
             }finally{
                 sheetContent=host;
                 android.os.Trace.endSection();
@@ -9556,6 +9560,10 @@ public class StudioActivity extends Activity {
     /** Cancels the top style dialog exactly as Back does. */
     void cancelStylePickerForTest(){if(!openStyleDialogs.isEmpty())openStyleDialogs.get(openStyleDialogs.size()-1).cancel();}
     void selectWorkspaceForTest(int index){selectWorkspace(index);}
+    void openWorkspaceSubtoolForTest(int workspace,int position){
+        if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");
+        openWorkspaceSubtool(workspace,position);
+    }
     void saveLibraryForTest(String name){if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");saveProjectToLibrary(name,true,null);}
     String libraryIdForTest(){return currentLibraryId;}
     void openLibraryForTest(String id,String name){if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");loadProject(null,id,name);}
