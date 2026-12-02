@@ -8555,16 +8555,18 @@ public class StudioActivity extends Activity {
         if(outputDeviceId!=OutputDeviceProfile.CRICUT||imageW<=0||imageH<=0)return false;
         final String mat=selectedCricutMat();
         final CricutSizeAdvisor.Estimate low;
-        try{low=CricutSizeAdvisor.estimate(VinylEngine.toInches(settings.widthMm),imageW,imageH,settings.registration,
-            settings.markSizeMm,settings.registrationClearanceMm,Math.min(SheetFrame.SPECIALTY_PADDING_MM,settings.outerSpacingMm),
-            settings.circleCrop,settings.marks);}
+        final double widthIn=VinylEngine.toInches(settings.widthMm);
+        try{low=CricutSizeAdvisor.minimumEstimate(widthIn,imageW,imageH,settings.registration,
+            settings.markSizeMm,settings.registrationClearanceMm,settings.outerSpacingMm,
+            settings.circleCrop,sizeAdvisorMarks(widthIn,true));}
         catch(IllegalArgumentException invalid){return false;} // the exporter reports the layout error
         if(CricutMatPreflight.fitsMat(low.sheetWidthMm,low.sheetHeightMm,mat))return false;
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(getString(R.string.ui_cricut_mat_size_warning))
-            .setMessage(String.format(Locale.US,"With registration marks each cut sheet is at least %.2f × %.2f in. "+
-                "That does not fit the selected %s mat (cutting area about 11.5 × 11.5 in). "+
+            .setMessage(String.format(Locale.US,"Each cut sheet is at least %.2f × %.2f in%s. "+
+                "That does not fit the selected %s mat (cutting area about %s in). "+
                 "Nothing was exported and the artwork was not resized.",
-                low.sheetWidthMm/25.4,low.sheetHeightMm/25.4,CricutMatPreflight.matLabel(mat)))
+                low.sheetWidthMm/25.4,low.sheetHeightMm/25.4,settings.registration?" including registration marks":"",
+                CricutMatPreflight.matLabel(mat),CricutMatPreflight.MAT_12X24.equals(mat)?"11.5 × 23.5":"11.5 × 11.5"))
             .setNegativeButton("Cancel",null)
             .setNeutralButton(getString(R.string.ui_change_size),(d,w)->showFinishedSizeDialog());
         // M10: prefer keeping the 12 x 12 mat by switching the mark layout when that alone makes it fit.
@@ -8583,11 +8585,15 @@ public class StudioActivity extends Activity {
     }
     /** Sheet envelope for the artwork at this width: the same registration frame as the exporters.
      *  Custom marks only apply at the current width (a size change resets them). */
+    private float[][] sizeAdvisorMarks(double widthIn,boolean currentWidth){
+        if(currentWidth&&settings.marks!=null)return settings.marks;
+        return CricutSizeAdvisor.layoutMarks(settings.markLayout,widthIn,imageW,imageH,
+            settings.markSizeMm,settings.registrationClearanceMm);
+    }
     private CricutSizeAdvisor.Estimate sizeEstimate(double widthIn,boolean currentWidth){
         return CricutSizeAdvisor.estimate(widthIn,imageW,imageH,settings.registration,settings.markSizeMm,
             settings.registrationClearanceMm,settings.outerSpacingMm,settings.circleCrop,
-            currentWidth?settings.marks:CricutSizeAdvisor.layoutMarks(settings.markLayout,widthIn,imageW,imageH,
-                settings.markSizeMm,settings.registrationClearanceMm));
+            sizeAdvisorMarks(widthIn,currentWidth));
     }
     /** Size feedback against the selected mat. Each exporter still performs the authoritative
      *  fail-closed check on the actual marked sheet. Other cutters are not limited here. */

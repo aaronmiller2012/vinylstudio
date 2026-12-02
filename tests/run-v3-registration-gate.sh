@@ -13,3 +13,8 @@ for suite in RegistrationCutGeometryRC148Test RegistrationDragRC144Test Registra
     java -ea -Xmx768m -cp "$TMP" com.halftonestudio."$suite"
 done
 printf 'PASS 553 registration geometry, drag, system and mark suites\n'
+
+# Early mat refusal must remain a lower envelope, not the Size dialog's estimate.
+javac --release 17 -cp "$TMP" -sourcepath app/src/main/java:tests/android-host-stubs -d "$TMP" tests/CricutEarlyFitBoundTest.java
+java -ea -cp "$TMP" com.halftonestudio.CricutEarlyFitBoundTest
+python3 tests/check-early-mat-fit-wiring.py

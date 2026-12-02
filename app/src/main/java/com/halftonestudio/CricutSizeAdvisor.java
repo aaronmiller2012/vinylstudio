@@ -37,6 +37,23 @@ public final class CricutSizeAdvisor {
     public static Estimate estimate(double artWidthIn,double sourceWidth,double sourceHeight,
                                     boolean registration,float markSizeMm,float clearanceMm,
                                     float paddingMm,boolean circleCrop,float[][] customMarks){
+        float pad=registration?Math.max(SheetFrame.SPECIALTY_PADDING_MM,paddingMm):paddingMm;
+        return estimateWithPadding(artWidthIn,sourceWidth,sourceHeight,registration,markSizeMm,
+            clearanceMm,pad,circleCrop,customMarks);
+    }
+    /** Lower envelope for early refusal, never the size-dialog upper estimate.
+     * With no registration, some specialty exporters need no margin at all.
+     * The actual exported sheet remains the authoritative mat-fit check. */
+    public static Estimate minimumEstimate(double artWidthIn,double sourceWidth,double sourceHeight,
+                                    boolean registration,float markSizeMm,float clearanceMm,
+                                    float paddingMm,boolean circleCrop,float[][] customMarks){
+        float pad=registration?Math.min(SheetFrame.SPECIALTY_PADDING_MM,paddingMm):0f;
+        return estimateWithPadding(artWidthIn,sourceWidth,sourceHeight,registration,markSizeMm,
+            clearanceMm,pad,circleCrop,customMarks);
+    }
+    private static Estimate estimateWithPadding(double artWidthIn,double sourceWidth,double sourceHeight,
+                                    boolean registration,float markSizeMm,float clearanceMm,
+                                    float paddingMm,boolean circleCrop,float[][] customMarks){
         if(!Double.isFinite(artWidthIn)||artWidthIn<=0||
            !Double.isFinite(sourceWidth)||!Double.isFinite(sourceHeight)||
            sourceWidth<=0||sourceHeight<=0)
@@ -52,7 +69,7 @@ public final class CricutSizeAdvisor {
             return new Estimate(w,h,w+2*pad,h+2*pad);
         }
         RegistrationMarks.Layout layout=RegistrationMarks.artworkLayout((float)w,(float)h,
-            markSizeMm,clearanceMm,customMarks,Math.max(SheetFrame.SPECIALTY_PADDING_MM,paddingMm),circleCrop);
+            markSizeMm,clearanceMm,customMarks,paddingMm,circleCrop);
         double boardW=w+2*(double)layout.paddingMm,boardH=h+2*(double)layout.paddingMm;
         return new Estimate(w,h,boardW,boardH);
     }

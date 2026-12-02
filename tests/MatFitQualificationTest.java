@@ -66,8 +66,8 @@ public final class MatFitQualificationTest {
         Export short12=export(CricutMatPreflight.MAT_12X12,sheets);
         CricutSizeAdvisor.Estimate high=CricutSizeAdvisor.estimate(widthMm/25.4,imageW,imageH,true,markMm,clearance,
             outerSpacing,false,null);
-        CricutSizeAdvisor.Estimate low=CricutSizeAdvisor.estimate(widthMm/25.4,imageW,imageH,true,markMm,clearance,
-            Math.min(SheetFrame.SPECIALTY_PADDING_MM,outerSpacing),false,null);
+        CricutSizeAdvisor.Estimate low=CricutSizeAdvisor.minimumEstimate(widthMm/25.4,imageW,imageH,true,markMm,clearance,
+            outerSpacing,false,null);
         if(long24.rejected==null){
             double w=long24.w,h=long24.h;
             check(high.sheetWidthMm>=w-.02&&high.sheetHeightMm>=h-.02,
