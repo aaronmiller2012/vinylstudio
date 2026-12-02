@@ -49,7 +49,9 @@ finish(){
         done
         if [[ -x "$ADB" ]]; then
             timeout 10 "$ADB" devices -l > "$LOG_DIR/adb-devices-final.txt" 2>&1
-            timeout 15 "$ADB" -s "$SERIAL" logcat -d -t 1500 > "$LOG_DIR/logcat.txt" 2>&1
+            # Capture a larger history: the old 1,500-line tail often contained
+            # only background Settings traffic and missed the actual launch.
+            timeout 20 "$ADB" -s "$SERIAL" logcat -d -t 15000 > "$LOG_DIR/logcat.txt" 2>&1
             timeout 15 "$ADB" -s "$SERIAL" shell dumpsys window windows > "$LOG_DIR/windows-final.txt" 2>&1
             timeout 15 "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$LOG_DIR/activities-final.txt" 2>&1
             grep -E 'mCurrentFocus|mFocusedApp|topResumedActivity' "$LOG_DIR/windows-final.txt" "$LOG_DIR/activities-final.txt" || true
@@ -188,6 +190,10 @@ run_isolated_case(){
     local cleared
     cleared="$(timeout 45 "$ADB" -s "$SERIAL" shell pm clear com.halftonestudio.perf | tr -d '\r')"
     [[ "$cleared" == Success ]] || { echo "Cannot establish isolated perf state: $cleared" >&2; return 2; }
+    # Dedicated CI emulator only. Wake before unlocking, keep the screen on.
+    timeout 15 "$ADB" -s "$SERIAL" shell svc power stayon true
+    timeout 15 "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP
+    timeout 15 "$ADB" -s "$SERIAL" shell wm dismiss-keyguard
     timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only "$case_name" "$INSTRUMENT" | tee "$LOG_DIR/$case_name.txt"
     grep -Fq "case.$case_name=PASS" "$LOG_DIR/$case_name.txt"
     grep -Fq 'stage1=PASS: 1 on-device cases' "$LOG_DIR/$case_name.txt"
