@@ -1,0 +1,85 @@
+pattern_id,pattern,width_mm,duplicate,page_rejected,no_sample,base,inset_rejected,clip_empty,emitted,contours
+0,"Square",101.6,0,330,471,4,0,13,430,430
+0,"Square",203.2,0,330,471,4,0,12,431,431
+0,"Square",279.4,0,330,471,4,0,12,431,431
+1,"Equilateral triangles",101.6,0,1146,1146,16,0,55,927,927
+1,"Equilateral triangles",203.2,0,1145,1147,16,0,54,928,928
+1,"Equilateral triangles",279.4,0,1145,1147,16,0,54,928,928
+2,"Hexagon honeycomb",101.6,0,488,196,0,0,8,176,178
+2,"Hexagon honeycomb",203.2,0,488,196,0,0,7,177,179
+2,"Hexagon honeycomb",279.4,0,488,197,0,0,5,178,180
+3,"Trihexagonal",101.6,0,1622,597,8,0,31,464,464
+3,"Trihexagonal",203.2,31,1622,597,8,0,24,471,471
+3,"Trihexagonal",279.4,28,1622,595,8,0,23,474,474
+4,"Rhombille diamonds",101.6,0,1504,584,5,0,29,482,483
+4,"Rhombille diamonds",203.2,0,1503,585,5,0,27,484,485
+4,"Rhombille diamonds",279.4,0,1503,585,5,0,27,484,485
+5,"Octagon + square",101.6,0,660,979,10,27,12,808,808
+5,"Octagon + square",203.2,0,627,1012,10,0,26,821,821
+5,"Octagon + square",279.4,0,626,1013,10,0,25,822,822
+6,"Pentagonal weave",101.6,0,660,967,11,47,25,786,786
+6,"Pentagonal weave",203.2,0,660,967,11,48,23,787,787
+6,"Pentagonal weave",279.4,0,660,967,11,48,23,787,787
+7,"Rhombitrihexagonal",101.6,0,3281,1166,20,34,29,913,913
+7,"Rhombitrihexagonal",203.2,31,3279,1168,20,0,50,926,926
+7,"Rhombitrihexagonal",279.4,85,3279,1169,20,0,50,925,925
+8,"Truncated hexagonal (3.12.12)",101.6,0,1520,577,6,28,6,465,467
+8,"Truncated hexagonal (3.12.12)",203.2,0,1520,577,6,30,6,463,465
+8,"Truncated hexagonal (3.12.12)",279.4,0,1520,577,6,32,6,461,463
+9,"Truncated trihexagonal (4.6.12)",101.6,0,3308,1153,20,29,26,907,907
+9,"Truncated trihexagonal (4.6.12)",203.2,31,3308,1153,20,31,22,909,909
+9,"Truncated trihexagonal (4.6.12)",279.4,28,3290,1172,20,30,22,909,909
+10,"Snub trihexagonal (3.3.3.3.6)",101.6,0,1217,735,6,0,38,608,609
+10,"Snub trihexagonal (3.3.3.3.6)",203.2,0,1216,736,6,0,38,608,609
+10,"Snub trihexagonal (3.3.3.3.6)",279.4,0,1216,737,6,0,36,609,610
+11,"Kisrhombille (30-60-90)",101.6,0,4887,1065,14,0,75,859,859
+11,"Kisrhombille (30-60-90)",203.2,0,4887,1065,14,0,70,864,864
+11,"Kisrhombille (30-60-90)",279.4,0,4875,1069,14,0,69,873,873
+12,"Tetrakis square",101.6,0,1000,1038,12,0,73,877,877
+12,"Tetrakis square",203.2,0,1000,1038,12,0,69,881,881
+12,"Tetrakis square",279.4,0,1000,1034,12,0,60,894,894
+13,"Elongated triangular (3.3.3.4.4)",101.6,0,1674,783,11,0,40,651,651
+13,"Elongated triangular (3.3.3.4.4)",203.2,0,1674,783,11,0,34,657,657
+13,"Elongated triangular (3.3.3.4.4)",279.4,0,1674,783,11,0,32,659,659
+14,"Deltoidal trihexagonal",101.6,0,3198,1140,14,0,40,930,930
+14,"Deltoidal trihexagonal",203.2,0,3198,1140,14,0,38,932,932
+14,"Deltoidal trihexagonal",279.4,0,3198,1142,14,0,35,933,933
+15,"Triakis triangular",101.6,0,2851,1129,10,0,63,921,921
+15,"Triakis triangular",203.2,0,2850,1130,10,0,56,928,928
+15,"Triakis triangular",279.4,0,2850,1126,10,0,58,930,930
+16,"Floret pentagonal",101.6,0,786,514,2,0,11,422,422
+16,"Floret pentagonal",203.2,0,786,514,2,0,11,422,422
+16,"Floret pentagonal",279.4,0,786,514,2,0,11,422,422
+17,"Prismatic pentagonal",101.6,0,1087,543,4,0,25,446,446
+17,"Prismatic pentagonal",203.2,0,1087,543,4,0,24,447,447
+17,"Prismatic pentagonal",279.4,0,1086,543,4,0,23,448,448
+22,"Interlocking Basketweave",101.6,0,402,519,5,0,17,449,449
+22,"Interlocking Basketweave",203.2,0,471,726,4,0,31,616,616
+22,"Interlocking Basketweave",279.4,0,471,726,4,0,31,616,616
+23,"Framed Square Lattice",101.6,0,1054,554,1,0,20,513,513
+23,"Framed Square Lattice",203.2,0,1170,833,9,0,36,688,688
+23,"Framed Square Lattice",279.4,0,1170,833,9,0,34,690,690
+25,"Triangular Ribbon Weave",101.6,0,2809,1833,28,500,121,925,928
+25,"Triangular Ribbon Weave",203.2,0,3356,2538,40,700,165,1265,1265
+25,"Triangular Ribbon Weave",279.4,0,3323,2571,40,700,119,1311,1311
+26,"Stepped Cross Interlock",101.6,0,762,619,5,0,19,485,490
+26,"Stepped Cross Interlock",203.2,0,871,818,8,0,27,676,682
+26,"Stepped Cross Interlock",279.4,0,871,818,8,0,27,676,682
+28,"Isometric Ribbon Cubes",101.6,0,2398,937,8,0,112,703,717
+28,"Isometric Ribbon Cubes",203.2,0,2565,1293,16,0,150,944,944
+28,"Isometric Ribbon Cubes",279.4,0,2564,1294,16,0,98,996,997
+29,"Crosshair Grid",101.6,0,1108,833,14,66,8,617,617
+29,"Crosshair Grid",203.2,0,1192,1190,20,72,18,868,870
+29,"Crosshair Grid",279.4,0,1192,1190,20,72,15,871,873
+30,"Rounded Hexagon Network",101.6,0,697,415,2,0,12,354,354
+30,"Rounded Hexagon Network",203.2,0,757,583,4,0,20,481,482
+30,"Rounded Hexagon Network",279.4,0,757,583,4,0,20,481,482
+31,"Diagonal Framed Squares",101.6,0,455,623,3,0,22,508,508
+31,"Diagonal Framed Squares",203.2,0,338,908,4,0,32,689,689
+31,"Diagonal Framed Squares",279.4,0,338,908,4,0,27,694,694
+34,"Nested Hexagon Frames",101.6,0,4361,2440,42,118,14,1831,1831
+34,"Nested Hexagon Frames",203.2,0,4347,2444,42,128,19,1826,1826
+34,"Nested Hexagon Frames",279.4,0,4347,2441,42,132,18,1826,1826
+35,"Inset Rhombus Cubes",101.6,0,1853,1540,18,144,23,1147,1147
+35,"Inset Rhombus Cubes",203.2,0,2023,2147,34,175,15,1606,1606
+35,"Inset Rhombus Cubes",279.4,0,2023,2146,35,176,15,1605,1605
