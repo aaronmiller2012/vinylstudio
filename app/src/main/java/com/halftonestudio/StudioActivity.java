@@ -2723,7 +2723,7 @@ public class StudioActivity extends Activity {
         // Do not allow Undo to reattach a previous frame's settings to a new crop.
         undo.clear();redo.clear();
         settings.circleCrop=result.circular;photo=result.bitmap;changedPhoto();canvasGeometry=null;imageW=photo.getWidth();imageH=photo.getHeight();pixels=new int[imageW*imageH];photo.getPixels(pixels,0,imageW,0,0,imageW,imageH);
-        latest=null;renderedSerial=-1;settings.marks=null;chosen=-1;artwork.resetZoom();
+        latest=null;renderedSerial=-1;settings.marks=null;settings.marksAutoCompact=false;chosen=-1;artwork.resetZoom();
         preparedToneCache.clear();settings.snips.clear();snipDraft.clear();snipClosed=false;snipPan=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();
         tonalPreview=null;rebuildLayers();setWorkflowStep(WorkflowFlow.SNIP);status.setText(getString(R.string.crop_applied_status));requestRender();saveLocalPhoto();
     }
@@ -8504,13 +8504,13 @@ public class StudioActivity extends Activity {
         slider(ctrl,"Mark diameter (mm)",settings.markSizeMm,2f,12f,.5f,v->{settings.markSizeMm=v;requestRegistrationRender();});
         ctrl.addView(text(getString(R.string.ui_size_changes_the_real_cut_shape),12,MUTED,false));
         inchSlider(ctrl,"Registration clearance",settings.registrationClearanceMm,.02f,.20f,.01f,v->{settings.registrationClearanceMm=v;requestRegistrationRender();});
-        action(ctrl,"Reset all four marks",()->{checkpoint();settings.marks=null;markIndex=0;requestRegistrationRender();});
+        action(ctrl,"Reset all four marks",()->{checkpoint();settings.marks=null;settings.marksAutoCompact=false;markIndex=0;requestRegistrationRender();});
         // M5: compact layout lets 11 in landscape artwork fit a 12 x 12 mat (291.4 mm sheet).
         boolean compact=settings.markLayout==RegistrationMarks.PLACEMENT_ABOVE_BELOW;
         action(ctrl,compact?"Mark layout: above and below ✓ (use corners)":"Mark layout: corners ✓ (use above and below)",()->{
             checkpoint();
             settings.markLayout=compact?RegistrationMarks.PLACEMENT_CORNERS:RegistrationMarks.PLACEMENT_ABOVE_BELOW;
-            settings.marks=null;materializedCompactMarks=null;markIndex=0;
+            settings.marks=null;settings.marksAutoCompact=false;markIndex=0;
             requestRegistrationRender();refreshShelfPanel();
         });
         ctrl.addView(text("Above and below places two marks over and two under the artwork, so no side margin is needed. Changing layout replaces all four marks.",12,MUTED,false));
@@ -8575,7 +8575,7 @@ public class StudioActivity extends Activity {
             settings.circleCrop,settings.markLayout,mat);
         if(better>=0)
             b.setPositiveButton(better==RegistrationMarks.PLACEMENT_ABOVE_BELOW?"Use above-and-below marks":"Use corner marks",(d,w)->{
-                checkpoint();settings.markLayout=better;settings.marks=null;materializedCompactMarks=null;markIndex=0;
+                checkpoint();settings.markLayout=better;settings.marks=null;settings.marksAutoCompact=false;markIndex=0;
                 requestRegistrationRender();refreshShelfPanel();
                 toast("Registration marks moved so the sheet fits the "+CricutMatPreflight.matLabel(mat)+" mat. Export again.");});
         else if(CricutMatPreflight.MAT_12X12.equals(mat)&&low.fits12x24)
@@ -8681,7 +8681,7 @@ public class StudioActivity extends Activity {
                     checkpoint();settings.widthMm=mm;
                     // Custom coordinates refer to the previous physical artwork size.
                     // Force defaults outside new bounds for every renderer and export.
-                    settings.marks=null;markIndex=0;currentMarkIssue=null;
+                    settings.marks=null;settings.marksAutoCompact=false;markIndex=0;currentMarkIssue=null;
                     invalidateToolPanels();requestRender();
                 }
                 dialog.dismiss();rebuildNavigation();
@@ -9265,29 +9265,11 @@ public class StudioActivity extends Activity {
         if(activeWorkspace==4&&tool==5)refreshShelfPanel();
         return true;
     }
-    /** Last compact mark set placed automatically (a clone; null when none). */
-    private float[][] materializedCompactMarks;
-    /**
-     * M5 compact registration layout. Above/below marks are written as ordinary explicit marks so
-     * every preview, check and exporter sees the same four points; RegistrationMarks.layout()
-     * recognises them and drops the side margin. Marks the user dragged (no longer equal to the
-     * last automatic set) are never moved. Corners (the default) keep the legacy null-marks path.
-     */
+    /** Refresh only an explicitly automatic placement; do not infer ownership from coordinates. */
     private void materializeMarkLayout(){
-        if(RegistrationMarks.normalizePlacement(settings.markLayout)!=RegistrationMarks.PLACEMENT_ABOVE_BELOW){
-            materializedCompactMarks=null;return;
-        }
         if(photo==null)return;
         float w=settings.widthMm,h=settings.widthMm*imageH/(float)Math.max(1,imageW);
-        // Automatic: none yet, unchanged since we placed them, or (after reopening a project) a
-        // saved set that is still the compact pattern for this artwork. Dragged marks are kept.
-        boolean automatic=settings.marks==null||(materializedCompactMarks!=null&&
-            java.util.Arrays.deepEquals(settings.marks,materializedCompactMarks))||
-            RegistrationMarks.isAboveBelowNear(settings.marks,w,h,settings.markSizeMm,settings.registrationClearanceMm);
-        if(!automatic)return;
-        settings.marks=RegistrationMarks.positionsFor(settings.markLayout,w,h,settings.markSizeMm,
-            settings.registrationClearanceMm,settings.circleCrop);
-        materializedCompactMarks=RegistrationMarks.copyPositions(settings.marks);
+        RegistrationPlacementState.refresh(settings,w,h);
     }
     private void requestRegistrationRender(){
         materializeMarkLayout();
@@ -9585,7 +9567,7 @@ public class StudioActivity extends Activity {
     /** Same mutation as the Artwork size dialog's accepted width. */
     void setArtworkWidthForTest(float mm){
         if(Math.abs(settings.widthMm-mm)>0.005f){
-            checkpoint();settings.widthMm=mm;settings.marks=null;markIndex=0;currentMarkIssue=null;
+            checkpoint();settings.widthMm=mm;settings.marks=null;settings.marksAutoCompact=false;markIndex=0;currentMarkIssue=null;
             invalidateToolPanels();requestRender();
         }
     }
@@ -11082,7 +11064,7 @@ public class StudioActivity extends Activity {
     /** UI thread: a freshly imported and cropped photo becomes the working project. */
     private void commitImportedPhoto(Bitmap original,PhotoCropEditor.CropResult selection){
         includeSourcePhotoInCutZip=false;currentLibraryId=null;projectLabel="Photo project";
-        restoredOriginalSource=null;originalPhoto=original;settings.marks=null;undo.clear();redo.clear();
+        restoredOriginalSource=null;originalPhoto=original;settings.marks=null;settings.marksAutoCompact=false;undo.clear();redo.clear();
         encodedProjectOriginal=false;projectSession.markEdited();
         // Synchronous on purpose: must be durable before the encoded original is deleted.
         //noinspection ApplySharedPref
@@ -11331,7 +11313,7 @@ public class StudioActivity extends Activity {
             JSONObject item=new JSONObject();item.put("kind",operation.kind);JSONArray coords=new JSONArray();
             for(float value:operation.xy)coords.put(value);item.put("points",coords);snips.put(item);
         }out.put("snips",snips);
-        JSONArray marks=new JSONArray();if(s.marks!=null)for(float[] p:s.marks)marks.put(new JSONArray().put(p[0]).put(p[1]));out.put("marks",marks);
+        JSONArray marks=new JSONArray();if(s.marks!=null)for(float[] p:s.marks)marks.put(new JSONArray().put(p[0]).put(p[1]));out.put("marks",marks);out.put("marksAutoCompact",RegistrationPlacementState.restoredAutomatic(s.marksAutoCompact,s.markLayout,s.marks));
         JSONArray previousLayers=out.optJSONArray("layers");
         JSONArray layers=new JSONArray();int layerIndex=0;
         for(VinylEngine.Layer l:s.layers){
@@ -11562,7 +11544,7 @@ public class StudioActivity extends Activity {
             l.enabled=o.optBoolean("enabled",true);l.excludeFromExport=o.optBoolean("excludeFromExport",false);l.angle=(float)o.optDouble("angle",45);l.spacing=(float)o.optDouble("spacing",3);l.density=(float)o.optDouble("density",1);l.contrast=(float)o.optDouble("contrast",1);l.strength=(float)o.optDouble("strength",l.cmykChannel==0&&s.mode==VinylEngine.CMYK?1.12:1);
             l.lineStyleOverride=Math.max(-1,Math.min(VinylEngine.PATTERNS.length-1,o.optInt("lineStyleOverride",-1)));l.lineWidthScale=finiteRange(o.optDouble("lineWidthScale",1),.3f,1.8f,1f);
             l.lineGammaOverride=finiteRange(o.optDouble("lineGammaOverride",0),0f,4f,0f);l.angleFineTuneDeg=finiteRange(o.optDouble("angleFineTuneDeg",0),-12f,12f,0f);
-            JSONArray cv=o.optJSONArray("curve");if(cv!=null&&cv.length()==5)for(int j=0;j<5;j++)l.curve[j]=(float)cv.optDouble(j,j/4f);normalizeLoadedLayer(l);s.layers.add(l);}JSONArray m=json.optJSONArray("marks");if(m!=null&&m.length()==4){s.marks=new float[4][2];for(int i=0;i<4;i++){JSONArray p=m.getJSONArray(i);s.marks[i][0]=(float)p.getDouble(0);s.marks[i][1]=(float)p.getDouble(1);}}if(s.mode==VinylEngine.CMYK){if(VinylEngine.CmykExtendedStack.hasAnchors(s.layers))VinylEngine.CmykExtendedStack.canonicalize(s.layers);else s.mode=VinylEngine.SPOT;}
+            JSONArray cv=o.optJSONArray("curve");if(cv!=null&&cv.length()==5)for(int j=0;j<5;j++)l.curve[j]=(float)cv.optDouble(j,j/4f);normalizeLoadedLayer(l);s.layers.add(l);}JSONArray m=json.optJSONArray("marks");if(m!=null&&m.length()==4){s.marks=new float[4][2];for(int i=0;i<4;i++){JSONArray p=m.getJSONArray(i);s.marks[i][0]=(float)p.getDouble(0);s.marks[i][1]=(float)p.getDouble(1);}}s.marksAutoCompact=RegistrationPlacementState.restoredAutomatic(json.optBoolean("marksAutoCompact",false),s.markLayout,s.marks);if(s.mode==VinylEngine.CMYK){if(VinylEngine.CmykExtendedStack.hasAnchors(s.layers))VinylEngine.CmykExtendedStack.canonicalize(s.layers);else s.mode=VinylEngine.SPOT;}
         if(s.linkedControls){for(VinylEngine.Layer l:s.layers){l.spacing=s.masterSpacingMm;l.density=s.masterDensity;l.contrast=s.masterContrast;}}
         if(s.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(s);
         return s;}
@@ -13000,6 +12982,7 @@ public class StudioActivity extends Activity {
         private long stylusNearbyUntil=0;
         private float[] originalVertex=null;
         private float[][] originalMarks=null;
+        private boolean originalMarksAutoCompact;
         private boolean marksStartedDefault=false;
         private int activeToolType=MotionEvent.TOOL_TYPE_UNKNOWN;
         private boolean stylusActive=false,holdCompare=false;
@@ -13796,6 +13779,7 @@ public class StudioActivity extends Activity {
             }
             if(draggedMark>=0){
                 settings.marks=marksStartedDefault?null:originalMarks;
+                settings.marksAutoCompact=originalMarksAutoCompact;
             }
             snipVertex=draggedMark=-1;markDragFixedPad=-1f;
             dragWasRecorded=false;originalVertex=null;
@@ -13918,6 +13902,7 @@ public class StudioActivity extends Activity {
                             markDragFixedPad=viewedPad;
                             marksViewportPad=viewedPad;
                             marksStartedDefault=(settings.marks==null);
+                            originalMarksAutoCompact=settings.marksAutoCompact;
                             if(settings.marks!=null){originalMarks=new float[settings.marks.length][];
                                 for(int j=0;j<settings.marks.length;j++)originalMarks[j]=settings.marks[j].clone();}
                             break;
@@ -13993,10 +13978,7 @@ public class StudioActivity extends Activity {
                     float dragX=RegistrationViewportMath.clampTouch(x,getWidth(),marginPx);
                     float dragY=RegistrationViewportMath.clampTouch(y,getHeight(),marginPx);
                     float[] pos=viewToArtwork(dragX,dragY);
-                    if(settings.marks==null)settings.marks=RegistrationMarks.automaticPositions(
-                        gw,gh,settings.markSizeMm,settings.registrationClearanceMm,settings.circleCrop);
-                    settings.marks[draggedMark][0]=RegistrationCutGeometry.clampManual(pos[0],gw,settings.markSizeMm,settings.registrationClearanceMm);
-                    settings.marks[draggedMark][1]=RegistrationCutGeometry.clampManual(pos[1],gh,settings.markSizeMm,settings.registrationClearanceMm);
+                    RegistrationPlacementState.move(settings,draggedMark,pos[0],pos[1],gw,gh);
                     invalidate();
                 }else if((tool!=8||snipPan)&&!scaler.isInProgress()){
                     panX+=x-lastX;panY+=y-lastY;clamp();invalidate();

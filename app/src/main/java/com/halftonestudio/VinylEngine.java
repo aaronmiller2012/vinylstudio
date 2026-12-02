@@ -139,6 +139,8 @@ public final class VinylEngine {
         public String screenWords="VINYL STUDIO";
         // Positions measured from top-left of artwork, NOT from padded SVG artboard.
         public float[][] marks=null;
+        /** True only for an explicitly automatic, materialized compact layout. */
+        public boolean marksAutoCompact=false;
         /** Shared nondestructive polygon snips, applied before all separations. */
         public SnipMask snips=new SnipMask();
         public static Settings defaults(){Settings s=new Settings();s.mode=CMYK;
@@ -149,7 +151,7 @@ public final class VinylEngine {
             for(int i=0;i<4;i++){if(((i)&63)==0)CancellationCheckpoint.check();Layer l=new Layer(names[i],colors[i]);l.cmykChannel=channels[i];l.angle=angles[i];l.strength=1f;l.spacing=s.masterSpacingMm;s.layers.add(l);}
             ClassicCmykLines.apply(s);
             return s;}
-        public Settings copy(){Settings s=new Settings();s.separationBackground=separationBackground;s.widthMm=widthMm;s.marginMm=marginMm;s.outerSpacingMm=outerSpacingMm;s.minimumMm=minimumMm;s.bridgeMm=bridgeMm;s.registrationClearanceMm=registrationClearanceMm;s.mode=mode;s.dither=dither;s.pattern=pattern;s.paper=paper;s.stencilCleanup=stencilCleanup;s.stencilSmoothing=stencilSmoothing;s.stencilPaperBackground=stencilPaperBackground;s.markStyle=markStyle;s.markSizeMm=markSizeMm;s.registration=registration;s.substrateAware=substrateAware;s.substrateTolerance=substrateTolerance;s.circleCrop=circleCrop;s.cricutMat=cricutMat;s.markLayout=markLayout;s.snipFillMode=snipFillMode;
+        public Settings copy(){Settings s=new Settings();s.separationBackground=separationBackground;s.widthMm=widthMm;s.marginMm=marginMm;s.outerSpacingMm=outerSpacingMm;s.minimumMm=minimumMm;s.bridgeMm=bridgeMm;s.registrationClearanceMm=registrationClearanceMm;s.mode=mode;s.dither=dither;s.pattern=pattern;s.paper=paper;s.stencilCleanup=stencilCleanup;s.stencilSmoothing=stencilSmoothing;s.stencilPaperBackground=stencilPaperBackground;s.markStyle=markStyle;s.markSizeMm=markSizeMm;s.registration=registration;s.substrateAware=substrateAware;s.substrateTolerance=substrateTolerance;s.circleCrop=circleCrop;s.cricutMat=cricutMat;s.markLayout=markLayout;s.marksAutoCompact=marksAutoCompact;s.snipFillMode=snipFillMode;
             s.paletteId=paletteId;s.exposureStops=exposureStops;s.photoContrast=photoContrast;s.levelsBlack=levelsBlack;s.levelsWhite=levelsWhite;s.levelsGamma=levelsGamma;s.levelsShadows=levelsShadows;s.levelsHighlights=levelsHighlights;s.edgePriority=edgePriority;s.blackColorProtection=blackColorProtection;s.shadowColorRecovery=shadowColorRecovery;s.portraitMidtones=portraitMidtones;s.linkedControls=linkedControls;s.masterSpacingMm=masterSpacingMm;s.masterDensity=masterDensity;s.masterContrast=masterContrast;
             s.screenRotationDeg=screenRotationDeg;s.anglePreset=anglePreset;
             s.lineMaxFraction=lineMaxFraction;s.lineGamma=lineGamma;s.lineSmoothing=lineSmoothing;s.lineSampleMm=lineSampleMm;s.lineContinuity=lineContinuity;s.linePresenceRecovery=linePresenceRecovery;s.opaqueLineBalance=opaqueLineBalance;s.lineHighlightRetention=lineHighlightRetention;s.classicCmykLines=classicCmykLines;s.portraitBackgroundGuard=portraitBackgroundGuard;s.lineInvert=lineInvert;s.contourStrength=contourStrength;s.detailBoost=detailBoost;s.shapeDefinition=shapeDefinition;s.crossAngleDeg=crossAngleDeg;

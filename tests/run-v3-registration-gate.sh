@@ -18,3 +18,7 @@ printf 'PASS 553 registration geometry, drag, system and mark suites\n'
 javac --release 17 -cp "$TMP" -sourcepath app/src/main/java:tests/android-host-stubs -d "$TMP" tests/CricutEarlyFitBoundTest.java
 java -ea -cp "$TMP" com.halftonestudio.CricutEarlyFitBoundTest
 python3 tests/check-early-mat-fit-wiring.py
+
+javac --release 17 -cp "$TMP" -sourcepath app/src/main/java:tests/android-host-stubs:tests -d "$TMP" tests/RegistrationPlacementStateTest.java
+java -ea -cp "$TMP" com.halftonestudio.RegistrationPlacementStateTest
+python3 tests/check-registration-ownership.py
