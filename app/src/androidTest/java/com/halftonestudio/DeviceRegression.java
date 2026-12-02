@@ -73,6 +73,7 @@ final class DeviceRegression {
         cases.put("m7_b2_subtitle_keeps_project_name",this::b2);
         cases.put("m7_b3_failed_import_restores_status",this::b3);
         cases.put("m7_b8_unchanged_slider_release_no_render",this::b8);
+        cases.put("m11_slider_accessibility_undo",this::sliderAccessibilityUndo);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -462,11 +463,15 @@ final class DeviceRegression {
             float pad=onMain(()->(float)bar.getPaddingLeft()),track=w-pad-onMain(()->(float)bar.getPaddingRight());
             float thumbX=xy[0]+pad+track*progress/(float)Math.max(1,max),y=xy[1]+h/2f;
             int before=onMain(()->activity.committedRenderRequestsForTest());
+            int historyBefore=onMain(()->activity.undoDepthForTest());
             touch(thumbX,y,thumbX,y);
             SystemClock.sleep(300);
             int afterTap=onMain(()->activity.committedRenderRequestsForTest());
             int progressAfter=onMain(bar::getProgress);
-            if(progressAfter==progress)check(afterTap==before,"unchanged slider release requested "+(afterTap-before)+" render(s)");
+            if(progressAfter==progress){
+                check(afterTap==before,"unchanged slider release requested "+(afterTap-before)+" render(s)");
+                check(onMain(()->activity.undoDepthForTest())==historyBefore,"unchanged touch added undo history");
+            }
             check(waitSettled(120_000),"did not settle after tap");
             int beforeDrag=onMain(()->activity.committedRenderRequestsForTest());
             touch(thumbX,y,Math.min(xy[0]+w-pad-2,thumbX+track*.15f),y);
@@ -474,6 +479,33 @@ final class DeviceRegression {
             check(onMain(bar::getProgress)!=progressAfter,"drag did not change the slider");
             check(afterDrag-beforeDrag==1,"a drag+release requested "+(afterDrag-beforeDrag)+" committed renders, expected exactly 1");
             check(waitSettled(120_000),"did not settle after drag");
+        }finally{close();}
+    }
+    /** Real accessibility action, followed by editor Undo and restored thumb position. */
+    void sliderAccessibilityUndo()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style("multilayer.tonal");
+            check(waitSettled(120_000),"Tonal did not settle");
+            onMain(()->{activity.selectWorkspaceForTest(2);return null;});in.waitForIdleSync();
+            SeekBar bar=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(bar!=null,"no slider in Adjust");
+            int start=onMain(bar::getProgress),max=onMain(bar::getMax);
+            check(max>0,"slider has no range");
+            int target=start<max?start+1:start-1;
+            int before=onMain(()->activity.undoDepthForTest());
+            boolean accepted=onMain(()->{
+                Bundle args=new Bundle();
+                args.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,target);
+                return bar.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),args);
+            });
+            check(accepted&&onMain(bar::getProgress)==target,"accessibility adjustment failed");
+            check(onMain(()->activity.undoDepthForTest())==Math.min(40,before+1),"accessibility adjustment did not checkpoint");
+            check(waitSettled(120_000),"accessibility render did not settle");
+            onMain(()->{activity.undoForTest();return null;});
+            in.waitForIdleSync();
+            SeekBar restored=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(restored!=null&&onMain(restored::getProgress)==start,"Undo did not restore slider");
         }finally{close();}
     }
     private void touch(float x0,float y0,float x1,float y1){

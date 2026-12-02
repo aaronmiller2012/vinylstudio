@@ -1651,7 +1651,11 @@ public class StudioActivity extends Activity {
         TextView display=text(sliderValueText(label,initialValue,increment),13,StudioTheme.ACCENT_INK,true);display.setGravity(Gravity.CENTER);display.setPadding(dp(10),0,dp(10),0);display.setBackground(shape(StudioTheme.ACCENT_SOFT,StudioTheme.R_CHIP));row.addView(display,new LinearLayout.LayoutParams(-2,dp(28)));
         SeekBar bar=new SeekBar(this);bar.setMax(SliderRangePolicy.steps(min,max,increment));bar.setProgress(initialProgress);bar.setContentDescription(friendly+", "+display.getText());styleSeekBar(bar);
         parent.addView(bar,new LinearLayout.LayoutParams(-1,dp(48)));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){boolean changed;@Override public void onStartTrackingTouch(SeekBar s){checkpoint();sliderDragging=true;changed=false;}@Override public void onStopTrackingTouch(SeekBar s){sliderDragging=false;invalidateToolPanels();if(changed){requestRender();if(afterSettled!=null)afterSettled.run();}changed=false;}@Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){if(!fromUser)return;changed=true;float v=SliderRangePolicy.value(progress,min,max,increment);display.setText(sliderValueText(label,v,increment));s.setContentDescription(friendly+", "+display.getText());if(progress%10==0)s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);int previousSerial=serial,previousAlt=alternateGeneration;callback.accept(v);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            final SliderEditSession edit=new SliderEditSession();
+            @Override public void onStartTrackingTouch(SeekBar s){edit.beginTouch();sliderDragging=true;}
+            @Override public void onStopTrackingTouch(SeekBar s){sliderDragging=false;if(edit.finishTouch()){requestRender();if(afterSettled!=null)afterSettled.run();}}
+            @Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){if(!fromUser)return;edit.beforeUserChange(StudioActivity.this::checkpoint);float v=SliderRangePolicy.value(progress,min,max,increment);display.setText(sliderValueText(label,v,increment));s.setContentDescription(friendly+", "+display.getText());if(progress%10==0)s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);int previousSerial=serial,previousAlt=alternateGeneration;callback.accept(v);
             if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();
             if(!sliderDragging&&afterSettled!=null)bar.post(()->{if(bar.isAttachedToWindow()&&!sliderDragging)afterSettled.run();});}});
     }
@@ -1679,10 +1683,10 @@ public class StudioActivity extends Activity {
         styleSeekBar(bar);
         parent.addView(bar,new LinearLayout.LayoutParams(-1,dp(48)));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            boolean changed; // B8: a touch that did not move the value must not start a render
-            @Override public void onStartTrackingTouch(SeekBar seek){checkpoint();sliderDragging=true;changed=false;}
-            @Override public void onStopTrackingTouch(SeekBar seek){sliderDragging=false;invalidateToolPanels();if(changed)requestRender();changed=false;}
-            @Override public void onProgressChanged(SeekBar seek,int progress,boolean user){if(!user)return;changed=true;
+            final SliderEditSession edit=new SliderEditSession();
+            @Override public void onStartTrackingTouch(SeekBar seek){edit.beginTouch();sliderDragging=true;}
+            @Override public void onStopTrackingTouch(SeekBar seek){sliderDragging=false;if(edit.finishTouch())requestRender();}
+            @Override public void onProgressChanged(SeekBar seek,int progress,boolean user){if(!user)return;edit.beforeUserChange(StudioActivity.this::checkpoint);
                 float mm=VinylEngine.toMm(SliderRangePolicy.value(progress,minIn,maxIn,stepIn));display.setText(inches(mm));seek.setContentDescription(friendly+", "+display.getText());int previousSerial=serial,previousAlt=alternateGeneration;onMillimeters.accept(mm);
                 if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();}
         });
@@ -7792,6 +7796,7 @@ public class StudioActivity extends Activity {
         TextView amount=text(String.format(Locale.US,"%+d°",currentVinylHue()),14,ACCENT,true);
         header.addView(amount);
         SeekBar bar=new SeekBar(this);bar.setMax(360);bar.setProgress(currentVinylHue()+180);
+        bar.setTag("vinyl-palette-hue-slider");
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         bar.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         bar.setContentDescription(bar.getContext().getString(R.string.quality_rotate_all_vinyl_swatch_hues_minus_180_to_plus_180_degrees));
@@ -7806,11 +7811,19 @@ public class StudioActivity extends Activity {
             p.rightMargin=dp(4);preview.addView(chip,p);previewChips.add(chip);
         }
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onStartTrackingTouch(SeekBar seek){checkpoint();sliderDragging=true;}
+            final SliderEditSession edit=new SliderEditSession();
+            @Override public void onStartTrackingTouch(SeekBar seek){edit.beginTouch();sliderDragging=true;}
             @Override public void onProgressChanged(SeekBar seek,int progress,boolean fromUser){
                 if(!fromUser)return;
                 int newValue=progress-180;
                 if(newValue==currentVinylHue())return;
+                // A rejected auto-palette edit must not clear redo or create undo history.
+                if(newStyleActive()&&!newStyleMatchVinyl&&
+                        (newStyleResult==null||alternateReadyGeneration!=alternateGeneration||alternatePreviewDraft)){
+                    toast(getString(R.string.ui_finish_rendering_photo_colors_before_editing));
+                    seek.setProgress(currentVinylHue()+180);return;
+                }
+                edit.beforeUserChange(StudioActivity.this::checkpoint);
                 applyCurrentVinylHue(newValue);
                 if(currentVinylHue()!=newValue){seek.setProgress(currentVinylHue()+180);return;}
                 amount.setText(String.format(Locale.US,"%+d°",newValue));
@@ -7818,11 +7831,23 @@ public class StudioActivity extends Activity {
                 for(int i=0;i<previewChips.size();i++)
                     previewChips.get(i).setBackground(shape(updated[i],5));
                 refreshHueArtwork();
+                // Keyboard and accessibility changes have no touch-stop callback.
+                if(!sliderDragging)bar.post(()->{
+                    if(!bar.isAttachedToWindow()||sliderDragging)return;
+                    boolean hadFocus=bar.hasFocus();
+                    refreshShelfPanel();
+                    if(hadFocus&&sheetContent!=null){
+                        View replacement=sheetContent.findViewWithTag("vinyl-palette-hue-slider");
+                        if(replacement!=null)replacement.requestFocus();
+                    }
+                });
             }
             @Override public void onStopTrackingTouch(SeekBar seek){
                 sliderDragging=false;
-                refreshShelfPanel(); // Refresh all eight editable swatch cards after drag.
-                refreshHueArtwork();
+                if(edit.finishTouch()){
+                    refreshShelfPanel(); // Refresh editable swatch cards after a changed drag.
+                    refreshHueArtwork();
+                }
             }
         });
         LinearLayout paletteActions=horizontal(host);
@@ -9623,6 +9648,7 @@ public class StudioActivity extends Activity {
     String editorSubtitleForTest(){return editorSubtitle==null?"":String.valueOf(editorSubtitle.getText());}
     void beginPhotoImportForTest(Uri uri){beginPhotoImport(uri);}
     int committedRenderRequestsForTest(){return committedRenderRequests;}
+    int undoDepthForTest(){return undo.size();}
     String styleKeyForTest(){return styleSelection().toString();}
     String currentStyleNameForTest(){return currentStyleName();}
     android.view.View artworkViewForTest(){return artwork;}
