@@ -18,7 +18,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Tonal palette source contracts
-        run: python3 tests/check-v3-fix14-tonal-ui.py
+        run: |
+          python3 tests/check-v3-fix14-tonal-ui.py
+          python3 tests/check-v3-fix15-tonal-order.py
+      - name: Perceptual swatch regression
+        run: bash tests/run-v3-perceptual-swatch-gate.sh
       - name: 582 editor state and regression checks
         run: bash tests/run-v3-m3-editor-state-gate.sh
   tessellation:

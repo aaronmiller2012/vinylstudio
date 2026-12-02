@@ -9,7 +9,17 @@ python3 - <<'PY'
 from pathlib import Path
 s=Path('app/src/main/java/com/halftonestudio/StudioActivity.java').read_text()
 assert 'if(a.length()!=8&&a.length()!=9)continue;' in s
-assert 'if(newStyleActive())return newStyleColors.clone();' in s
+# Manual and photo-auto specialty palettes use a detached snapshot of 9 physical slots.
+capture=s.split('private int[] currentPaletteBases(){',1)[1].split('private void promptSaveNamedPalette()',1)[0]
+assert 'if(newStyleActive()){' in capture
+assert 'NamedPaletteSnapshot.capture(newStyleColors,false,false,null,null)' in capture
+assert 'if(!specialtyFinalReady())return null;' in capture
+assert 'NewStyleColorSlots.slot(newStyleId,layer.name,i)' in capture
+assert 'NamedPaletteSnapshot.capture(newStyleColors,true,true,slots,colors)' in capture
+policy=Path('app/src/main/java/com/halftonestudio/NamedPaletteSnapshot.java').read_text()
+assert 'current.length!=8&&current.length!=9' in policy
+assert 'int[] copy=current.clone();' in policy
+assert 'if(!ready)return null;' in policy
 assert s.count('savedNewStyleColors(')>=4
 assert 'OpaqueOverlayPaletteMapping.saved(Arrays.copyOf(saved.baseColors,8)' in s
 assert 'newStylePresetForKey(key,base)' in s

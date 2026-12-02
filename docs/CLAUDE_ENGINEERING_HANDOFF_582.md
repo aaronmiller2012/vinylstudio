@@ -38,3 +38,12 @@ Last command is a dedicated emulator test harness; do not run its app-reset oper
 - JTS FAQ: https://locationtech.github.io/jts/jts-faq.html (precision and topology robustness).
 
 Prioritize confirmed defects, isolate changes in reviewable commits, preserve the baseline and record evidence. No large speculative rewrite solely to spend token budget. At every milestone, report what was changed, exact pass/fail evidence, outstanding risks, and the next dependency.
+
+
+## Final qualification checkpoint (2026-12-02)
+
+Evidence commit 4832723c238b6074f4c290f03518754f1cf666ea: independent workflow [46920455235](https://github.com/aaronmiller2012/vinylstudio/actions/runs/46920455235) passed; full workflow [46920455347](https://github.com/aaronmiller2012/vinylstudio/actions/runs/46920455347) failed only at the first reported host gate, Perceptual swatch regression. Both recent Android jobs passed, including real crop rotation/pixel/cancel and styled library preview/save/reopen/repair cases. Verified exact instrumentation results from job 143600111075. The earlier launcher recovery changes correlate with success; they do not independently prove the root cause.
+
+The perceptual gate's four Java checks passed. Its old inline Python assertion expected a direct clone of specialty swatches, superseded by NamedPaletteSnapshot. Updated to require detached manual and render-ready automatic capture, physical-slot mapping and 8/9-slot bounds. The legacy Fix15 tonal-order guard also expected the former saved-palette call; updated to preserve separate displayed-color and base-color mapping contracts. Added both the perceptual gate and Fix15 check to the independent diagnostic workflow so failures surface early. No production code, geometry, thresholds, release identity or publication conditions changed in this checkpoint. Verify the newly triggered workflow; full host qualification must pass before publication. Later full-gate failures may still emerge because the runner stops on the first failure.
+
+Handoff preparation is complete enough to start engineering; release qualification is NOT complete. Physical S22 Ultra/tablet and cutter tests remain open. Do not claim APK readiness until all required gates actually pass.
