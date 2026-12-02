@@ -318,6 +318,11 @@ public final class TessellationMotifEngine {
         catch(IllegalArgumentException invalid){return false;}
     }
     public static StyleKit.Result generate(int[] argb,int w,int h,Options opts){
+        return generate(argb,w,h,opts,null);
+    }
+    /** Opt-in host diagnostics; the production geometry and budgets remain identical. */
+    static StyleKit.Result generate(int[] argb,int w,int h,Options opts,TessellationDiagnostics diagnostics){
+        if(diagnostics!=null)diagnostics.reset();
         if(opts==null)throw new IllegalArgumentException("Options required");opts.validate();Options o=opts.copy();
         StyleKit.Source src=new StyleKit.Source(argb,w,h,o.allowed,o.widthMm);
         if(!src.anyValid())throw new IllegalArgumentException("No visible subject");
@@ -363,14 +368,27 @@ public final class TessellationMotifEngine {
         // vertex), which became two overlapping cut paths on one sheet at 11 in. Keep the first.
         java.util.HashSet<String> seen=new java.util.HashSet<>();
         for(float[] raw:cells){CancellationCheckpoint.check();
-            if(!seen.add(cellKey(raw)))continue;
+            if(!seen.add(cellKey(raw))){
+                if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.DUPLICATE,0);
+                continue;
+            }
             if((used&63)==0)StyleKit.checkCancelled();
             float[] cropped=clipTo(raw,page);
-            if(cropped.length<6||Math.abs(signed(cropped))<o.minimumMm*o.minimumMm*3)continue;
-            int color=photoRgb(src,cropped,reference?fractionalDetail:0f);if(color==0)continue;
+            if(cropped.length<6||Math.abs(signed(cropped))<o.minimumMm*o.minimumMm*3){
+                if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.PAGE_REJECTED,0);
+                continue;
+            }
+            int color=photoRgb(src,cropped,reference?fractionalDetail:0f);
+            if(color==0){
+                if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.NO_SAMPLE,0);
+                continue;
+            }
             float baseLuma=(.2126f*((color>>>16)&255)+.7152f*((color>>>8)&255)+.0722f*(color&255))/255f;
             int layer=tonalMapper.select(color);
-            if(layer==TessellationToneMapper.BASE)continue; // expose matching solid-base vinyl
+            if(layer==TessellationToneMapper.BASE){ // expose matching solid-base vinyl
+                if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.BASE,0);
+                continue;
+            }
             // Keep a real edge-parallel physical gap. Short smooth regions show more base color,
             // while important features keep large photo-colored cells.
             float margin=o.gapMm*.5f + Math.max(0,.34f-baseLuma)*o.gapMm*.24f;
@@ -387,8 +405,18 @@ public final class TessellationMotifEngine {
                 float extra=margin+src.mmPerPx*.75f;
                 tile=concave?TessellationReferenceLayouts.insetConcave(cropped,extra):inset(cropped,extra);
             }
-            if(tile.length<6||Math.abs(signed(tile))<o.minimumMm*o.minimumMm*3)continue;
-            addMaskClipped(res.layers.get(layer),tile,src,o.minimumMm);used++;
+            if(tile.length<6||Math.abs(signed(tile))<o.minimumMm*o.minimumMm*3){
+                if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.INSET_REJECTED,0);
+                continue;
+            }
+            StyleKit.Layer target=res.layers.get(layer);
+            int before=target.loops.size();
+            addMaskClipped(target,tile,src,o.minimumMm);used++;
+            if(diagnostics!=null){
+                int pieces=target.loops.size()-before;
+                diagnostics.record(pieces==0?TessellationDiagnostics.Outcome.CLIP_EMPTY:
+                    TessellationDiagnostics.Outcome.EMITTED,pieces);
+            }
             if(used>MAX_CELLS)
                 throw new IllegalArgumentException("Tessellation exceeds cell budget; reduce Detail");
         }

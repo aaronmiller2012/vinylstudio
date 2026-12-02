@@ -1,0 +1,22 @@
+# 582 — tessellation and prismatic engineering research
+
+## Baseline and decisions
+Read docs/PRISMATIC_ADAPTIVE_RESULTS_2026-12-01.md: 72 pairs, 144 renders, 0 promising, 57 no clear gain, 6 complexity review, 9 safety review. Retain the default legacy prismatic sampling and continuity. Do not promote the combined adaptive flag. Isolate each proposed intervention and use the existing A/B workflow.
+
+TessellationMotifEngine currently samples a 7x7 grid in the polygon bounds; reference motifs apply center weighting, the tone mapper uses subject-only lightness percentiles and weighted perceptual distance, and cut conditioning uses physical inset plus extra allowance at clipped Snip edges. Geometry is bounded by 2,300 attempted overlay cells and 4,800 paths per sheet. The existing summary counts attempted overlays even when clipping emits no polygons. The new optional counters distinguish duplicate, page rejected, no sample, exposed base, inset rejected, empty clip and emitted outcomes. An emitted tile can contain multiple contours; a contour is not necessarily a physical cut piece. The production summary, budgets, and SVG output are intentionally unchanged until the diagnostic comparison is run.
+
+## New diagnostic
+Run bash tests/run-tessellation-diagnostic-582.sh. This compares diagnostic and ordinary SVGs across 28 patterns and 4/8/11-inch widths with an oval synthetic portrait and 80 detail (84 paired cases). The benchmark reports raw geometry only, not topology after manufacturing preparation. The standalone diagnostic accounting test was compiled and executed locally: 10,003 assertions passed. The full 84-case benchmark has been authored but not executed; do not claim its results. Added the pure test to the M3 host gate.
+
+## Claude engineering priorities (do not enable experimental geometry by default)
+1. Establish baseline: run all 84 cases, classify losses per layout, then expand to 2/4/8 physical swatches, detail 0/50/100, full/oval/sparse/disconnected Snips, real approved photographs and 4/8/11-inch sizes. Compare identical final palettes and photo/Snip inputs. Width alone is not fit: validate both dimensions plus registration against the selected mat. Retain any larger-size historical host tests as stress tests, not Cricut fit claims.
+2. Photo sampling: investigate the zero-sample fallback (vertex-average point may lie outside a concave cell); test a polygon-interior valid source sample or exact masked coverage in isolation. Preserve tile topology, selected swatches and color ownership. Test tiny and concave tiles, one-pixel valid intersections, transparent/cropped regions. Do not treat intentional base exposure as lost detail.
+3. Feature quality: compare uniform vs current weighted vs edge-aware sampling independently; prioritize eyes, mouth, nose, silhouette and hair. Do not warp shared edges of exact tessellations merely to increase saliency. Evaluate local region scores and visual A/B alongside existing SSIM, edge correlation and perceptual color error.
+4. Manufacturing: compare pre/post-conditioning contour and component counts, holes, total cut length, minimum neck and gap, overlaps, page fit, physical scrap-cut and weeding results. Do not use bounding boxes alone as minimum-width proof. Never increase complexity solely to increase apparent detail. Investigate existing prismatic findings before new modes; compare 0.254 mm app lower bound and actual material/cutter settings separately.
+5. Qualification: existing qualification/portrait-quality-results.csv is an unfilled historical 552/553 assessment. Do not mark it passed or overwrite historical evidence. Create a separate current candidate assessment with approved real photos and blinded operator review. Keep shared-edge, deterministic SVG, swatch identity, Snip exclusion, and post-conditioning physical safety as hard gates. Synthetic metrics are review aids, not proof of real cutability.
+
+Research references:
+- Hausner, Simulating Decorative Mosaics (SIGGRAPH 2001): https://www.dgp.toronto.edu/papers/ahausner_SIGGRAPH2001.pdf — feature alignment and tile orientation as expressive information; investigate without violating exact layout geometry.
+- Wang et al., Image Quality Assessment: From Error Visibility to Structural Similarity (2004): https://pubmed.ncbi.nlm.nih.gov/15376593/ — local structural comparison complements perceptual review; not a facial-recognition or manufacturing metric.
+
+No release metadata changes, no experimental flag changes, no Android qualification claim.
