@@ -12,10 +12,18 @@ public final class SliderRangePolicy {
     public static int progress(float value,float min,float max,float increment) {
         int steps=steps(min,max,increment);
         float v=Float.isFinite(value)?Math.max(min,Math.min(max,value)):min;
-        return Math.max(0,Math.min(steps,Math.round((v-min)/increment)));
+        if(v<=min)return 0;
+        if(v>=max)return steps;
+        // The last interval can be shorter than a regular increment. Compare the
+        // actual neighboring thumb values rather than rounding a uniform grid.
+        int lower=Math.min(steps,Math.max(0,(int)Math.floor(((double)v-min)/increment)));
+        int upper=lower<steps?lower+1:lower;
+        return (double)v-value(lower,min,max,increment)<(double)value(upper,min,max,increment)-v?lower:upper;
     }
     public static float value(int progress,float min,float max,float increment) {
-        return Math.max(min,Math.min(max,min+Math.max(0,progress)*increment));
+        if(progress<=0)return min;
+        if(progress>=steps(min,max,increment))return max;
+        return Math.max(min,Math.min(max,min+progress*increment));
     }
     /** The value represented by the actual thumb, including imported/off-step values. */
     public static float normalize(float raw,float min,float max,float step){
