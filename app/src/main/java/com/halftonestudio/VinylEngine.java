@@ -534,6 +534,7 @@ public final class VinylEngine {
                 if(style==CROSS&&2f*rad*.36f<min)continue;
             }
             if(style==ASCII){
+                if(weight<=.0001f){asciiCarry=0f;continue;}
                 // Same CMYK/spot coverage and screen placement as regular Shapes.
                 // Text replaces only the motif geometry, never the color separator.
                 float probe=Math.max(sp*.35f,.55f);
@@ -552,14 +553,17 @@ public final class VinylEngine {
                         adjusted,min,gx,gy,row,col);
                 if(glyph!=null){
                     int paths=glyph.contours==null?1:glyph.contours.length;
-                    if(asciiContours+paths+4<=4990){
-                        int before=r.shapes.get(li).size();
-                        add(r,li,glyph);
-                        if(r.shapes.get(li).size()>before){
-                            asciiContours+=paths;ascii.accepted(row);
-                            asciiCarry=Math.max(-.25f,Math.min(.25f,
-                                    (adjusted-ascii.lastCoverage())*.65f));
-                        }else asciiCarry=0f;
+                    int before=r.shapes.get(li).size();
+                    add(r,li,glyph);
+                    if(r.shapes.get(li).size()>before){
+                        // Never return a partly drawn sheet after exhausting the contour budget.
+                        // The render is atomic; report the settings problem rather than hide the
+                        // remaining rows of a face or other subject.
+                        if(asciiContours+paths+4>4990)throw new IllegalArgumentException(
+                            "ASCII layer "+(li+1)+" exceeds the cut path budget. Increase Spacing to render the complete image.");
+                        asciiContours+=paths;ascii.accepted(row);
+                        asciiCarry=Math.max(-.25f,Math.min(.25f,
+                                (adjusted-ascii.lastCoverage())*.65f));
                     }else asciiCarry=0f;
                 }else asciiCarry=Math.min(.25f,(adjusted)*.65f);
                 continue;

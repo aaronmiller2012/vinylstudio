@@ -130,9 +130,9 @@ public final class V3ShapeAreaToneTest {
         String[][] frozen={
             {"0","54b89f2b31bb784b13a84b6437eb58aa9def06b159f037d4ccfaf20f391228cf"},
             {"5","6700d65009d5febd92dd5e84f940d6ebf38ed885ea1b4099c8c17491f2e0da47"},
-            // ASCII re-frozen in Fix8: '\\' was a zero-width sliver (wrong bar
-            // normal) and '/' '\\' collapsed at minimum size. Round and Line are unchanged.
-            {"27","4c72b96775b6bfa6494912ebb89aa2c999d59e91483ff80064145e1ddd500f0d"}
+            // 581: calibrated filled area, variable glyph strokes and explicit path-budget refusal.
+            // Only ASCII changed; the Round and Line digests above remain untouched.
+            {"27","ef95b3cd5b54a562c22da637fe57b121d1a0836d3a5a13698170e33243ba4f82"}
         };
         int w=80,h=90;int[] p=new int[w*h];
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
@@ -153,9 +153,9 @@ public final class V3ShapeAreaToneTest {
             byte[] digest=MessageDigest.getInstance("SHA-256").digest(svg.toString().getBytes(StandardCharsets.UTF_8));
             StringBuilder hex=new StringBuilder();
             for(byte b:digest)hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-            require(hex.toString().equals(entry[1]),"Unrelated Round, Line or ASCII output changed for style "+style);
+            require(hex.toString().equals(entry[1]),"Frozen route output changed for style "+style+" actual="+hex);
         }
     }
     public static void main(String[] args) throws Exception {areaCalibration();endToEnd();unchangedRouteHashes();
-        System.out.println("PASS area-normalized Shapes: dark star coverage, 6/11/15in, Snip, CMYK, min core, deterministic SVG; Round/Line/ASCII frozen");}
+        System.out.println("PASS area-normalized Shapes: dark star coverage, 6/11/15in, Snip, CMYK, min core, deterministic SVG; Round/Line and revised ASCII frozen");}
 }
