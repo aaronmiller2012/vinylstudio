@@ -42,6 +42,14 @@ public final class TonalPaletteMapping {
         return next;
     }
 
+    /** Named palettes store unrotated bases. Map them without an inverse hue shift. */
+    public static int[] fromBasePhysical(int[] oldOverrides,int[] bases,int[] sourceOrder){
+        validate(bases,sourceOrder,oldOverrides);
+        int[] next=oldOverrides.clone();
+        for(int i=0;i<bases.length;i++)next[sourceOrder[i]]=bases[i];
+        return next;
+    }
+
     public static int[] physicalOrder(int[] sourceOrder, int count) {
         if (sourceOrder == null || count < 1 || count > sourceOrder.length)
             throw new IllegalArgumentException("No tonal physical layers available");

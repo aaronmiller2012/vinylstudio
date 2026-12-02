@@ -804,6 +804,9 @@ public class StudioActivity extends Activity {
         tonalBaseSource=SmartPaletteReduction.remap(tonalBaseSource,p);
     }
     private boolean applyTonalPhysicalColors(int[] physical,int hue){
+        return applyTonalPhysicalColors(physical,hue,false);
+    }
+    private boolean applyTonalPhysicalColors(int[] physical,int hue,boolean alreadyBase){
         MultilayerStencilEngine.Result result=tonalResult;
         if(result==null||result.layers.size()!=tonalLayerCount||
                 alternateReadyGeneration!=alternateGeneration||alternatePreviewDraft){
@@ -811,7 +814,8 @@ public class StudioActivity extends Activity {
         }
         int[] sources=new int[tonalLayerCount];
         for(int i=0;i<sources.length;i++)sources[i]=result.layers.get(i).sourceIndex;
-        int[] mapped=TonalPaletteMapping.fromPhysical(tonalColorOverrides,physical,sources,hue);
+        int[] mapped=alreadyBase?TonalPaletteMapping.fromBasePhysical(tonalColorOverrides,physical,sources):
+            TonalPaletteMapping.fromPhysical(tonalColorOverrides,physical,sources,hue);
         System.arraycopy(mapped,0,tonalColorOverrides,0,tonalColorOverrides.length);
         tonalPaletteRanks=SmartPaletteReduction.identity(8);
         tonalHueDegrees=PaletteHueShift.clampDegrees(hue);
@@ -7951,8 +7955,27 @@ public class StudioActivity extends Activity {
                 .putString(PALETTE_LIBRARY_KEY,encoded.toString()).commit();
         }catch(Exception e){android.util.Log.e("VinylStudio","Saving palette library failed",e);return false;}
     }
+    private boolean namedPaletteReady(){
+        if(tonalStencilMode&&!tonalReadyForPaletteEdit()){
+            toast(getString(R.string.ui_finish_rendering_stencil_colors_before_saving));return false;
+        }
+        if(newStyleActive()&&!newStyleMatchVinyl&&!specialtyFinalReady()){
+            toast(getString(R.string.ui_finish_rendering_photo_colors_before_editing));return false;
+        }
+        return true;
+    }
     private int[] currentPaletteBases(){
-        if(newStyleActive())return newStyleColors.clone();
+        if(newStyleActive()){
+            if(newStyleMatchVinyl)return NamedPaletteSnapshot.capture(newStyleColors,false,false,null,null);
+            if(!specialtyFinalReady())return null;
+            int n=newStyleResult.layers.size();
+            int[] slots=new int[n],colors=new int[n];
+            for(int i=0;i<n;i++){
+                StyleKit.Layer layer=newStyleResult.layers.get(i);
+                slots[i]=NewStyleColorSlots.slot(newStyleId,layer.name,i);colors[i]=layer.color;
+            }
+            return NamedPaletteSnapshot.capture(newStyleColors,true,true,slots,colors);
+        }
         if(tessellationMode||layeredCellMode)return tessHueBaseColors.clone();
         if(tonalStencilMode){
             int[] colors=new int[8];int[] displayed=tonalDisplayedColors();
@@ -7971,9 +7994,7 @@ public class StudioActivity extends Activity {
         return bases;
     }
     private void promptSaveNamedPalette(){
-        if(tonalStencilMode&&!tonalReadyForPaletteEdit()){
-            toast(getString(R.string.ui_finish_rendering_stencil_colors_before_saving));return;
-        }
+        if(!namedPaletteReady())return;
         final EditText name=new EditText(this);name.setSingleLine(true);
         name.setHint(getString(R.string.ui_e_g_forest_portrait_or_pink));
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT|
@@ -8010,6 +8031,10 @@ public class StudioActivity extends Activity {
         dialog.show();
     }
     private boolean commitNamedPalette(java.util.List<SavedVinylPaletteLibrary.Entry> prior,String id,String name){
+        // Recheck after the naming or replacement dialog, not only when it opens.
+        if(!namedPaletteReady())return false;
+        int[] snapshot=currentPaletteBases();
+        if(snapshot==null)return false;
         boolean cmyk=settings.mode==VinylEngine.CMYK &&
             !tonalStencilMode && !newStyleActive() && !tessellationMode && !layeredCellMode;
         if(cmyk){ensureStandardHueBase();syncActiveCmykAccentBases();}
@@ -8021,11 +8046,9 @@ public class StudioActivity extends Activity {
             int[] fallback=VinylPalettes.get(0,8);
             for(int i=0;i<4;i++)if(accents[i]==0)accents[i]=fallback[i+3];
         }
-        // Save the actual photo-derived colors shown on screen, not unused
-        // fallback swatches, when storing a new-style palette in Auto mode.
-        if(newStyleActive()&&!newStyleMatchVinyl)newStyleCaptureRenderedColors();
+        // Library saving must not alter the active editor's auto swatches or hue bases.
         SavedVinylPaletteLibrary.Entry entry=new SavedVinylPaletteLibrary.Entry(id,name,
-            currentPaletteBases(),newStyleActive()||tonalStencilMode?0:currentVinylHue(),cmyk,black,accents);
+            snapshot,newStyleActive()||tonalStencilMode?0:currentVinylHue(),cmyk,black,accents);
         java.util.ArrayList<SavedVinylPaletteLibrary.Entry> updated;
         try{updated=SavedVinylPaletteLibrary.saveFirst(prior,entry);}
         catch(IllegalArgumentException error){toast(friendlyFailure(error,"Unable to apply the selected settings"));return false;}
@@ -8066,8 +8089,8 @@ public class StudioActivity extends Activity {
         }else if(tonalStencilMode){
             int[] mapped=PaletteOrientation.reverseActive(Arrays.copyOf(saved.baseColors,8),
                 tonalLayerCount,reversed,false);
-            if(!applyTonalPhysicalColors(java.util.Arrays.copyOf(mapped,tonalLayerCount),saved.hueDegrees))return;
-            for(int i=tonalLayerCount;i<8;i++)tonalColorOverrides[i]=PaletteHueShift.rotateOne(mapped[i],-tonalHueDegrees);
+            if(!applyTonalPhysicalColors(java.util.Arrays.copyOf(mapped,tonalLayerCount),saved.hueDegrees,true))return;
+            for(int i=tonalLayerCount;i<8;i++)tonalColorOverrides[i]=mapped[i];
             tonalPaletteRanks=SmartPaletteReduction.identity(8);
             requestAlternate();
         }else{
