@@ -112,7 +112,7 @@ final class DeviceRegression {
             previous=current;
             SystemClock.sleep(60);
         }
-        check(position!=null,"Crop window not focused or control not usable: "+label);
+        check(position!=null,"Crop window not focused or control not usable: "+label+"; "+cropOrientation(dialog));
         long now=SystemClock.uptimeMillis();
         MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,position[0],position[1],0);
         down.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
@@ -156,7 +156,23 @@ final class DeviceRegression {
         throw new AssertionError("Crop dialog did not close after "+action+"; "+cropOrientation(dialog));
     }
     void cropRotationDialog()throws Exception{
-        requireSandbox();launch();
+        requireSandbox();
+        // Explicit fixture precondition: this case exercises Crop after the
+        // welcome tour, not onboarding. Set only the sandbox Activity's guide
+        // preferences before launch; production startup behavior is unchanged.
+        android.content.SharedPreferences prefs=in.getTargetContext().getSharedPreferences(
+            StudioActivity.class.getSimpleName(),android.content.Context.MODE_PRIVATE);
+        check(prefs.edit().putBoolean(VinylQuickStartGuide.KEY_SEEN,true)
+            .putBoolean(VinylQuickStartGuide.KEY_TIPS,false).commit(),"crop fixture preferences");
+        launch();
+        long hostDeadline=SystemClock.elapsedRealtime()+15000;
+        boolean hostFocused=false;
+        while(SystemClock.elapsedRealtime()<hostDeadline){
+            hostFocused=onMain(()->!activity.isFinishing()&&activity.getWindow().getDecorView().hasWindowFocus());
+            if(hostFocused)break;
+            SystemClock.sleep(100);
+        }
+        check(hostFocused,"Crop host activity never gained focus before opening dialog");
         final Bitmap source=Bitmap.createBitmap(24,16,Bitmap.Config.ARGB_8888);
         for(int y=0;y<16;y++)for(int x=0;x<24;x++)source.setPixel(x,y,Color.rgb(x*9,y*15,(x*3+y*7)&255));
         final int[] original=new int[24*16];source.getPixels(original,0,24,0,0,24,16);

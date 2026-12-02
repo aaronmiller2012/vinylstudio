@@ -50,6 +50,9 @@ finish(){
         if [[ -x "$ADB" ]]; then
             timeout 10 "$ADB" devices -l > "$LOG_DIR/adb-devices-final.txt" 2>&1
             timeout 15 "$ADB" -s "$SERIAL" logcat -d -t 1500 > "$LOG_DIR/logcat.txt" 2>&1
+            timeout 15 "$ADB" -s "$SERIAL" shell dumpsys window windows > "$LOG_DIR/windows-final.txt" 2>&1
+            timeout 15 "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$LOG_DIR/activities-final.txt" 2>&1
+            grep -E 'mCurrentFocus|mFocusedApp|topResumedActivity' "$LOG_DIR/windows-final.txt" "$LOG_DIR/activities-final.txt" || true
         fi
         for log in "$LOG_DIR"/emulator-*.log; do
             [[ -f "$log" ]] || continue
@@ -173,8 +176,23 @@ timeout 90 "$ADB" -s "$SERIAL" install -r "$APP"
 timeout 90 "$ADB" -s "$SERIAL" install -r "$TEST"
 INSTRUMENT="$("$ADB" -s "$SERIAL" shell pm list instrumentation | tr -d '\r' | awk '/target=com.halftonestudio.perf\)/{sub(/^instrumentation:/,"",$1); print $1; exit}')"
 [[ -n "$INSTRUMENT" ]] || { echo 'Perf instrumentation target missing'; exit 2; }
-# Only startup failures are retried. A failed behavioral assertion must block release.
-timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only library_styled_preview_save_reopen_repair,crop_rotation_dialog_pixels_and_cancel "$INSTRUMENT" | tee "$LOG_DIR/device-result.txt"
-grep -Fq 'case.library_styled_preview_save_reopen_repair=PASS' "$LOG_DIR/device-result.txt"
-grep -Fq 'case.crop_rotation_dialog_pixels_and_cancel=PASS' "$LOG_DIR/device-result.txt"
-grep -Fq 'stage1=PASS: 2 on-device cases' "$LOG_DIR/device-result.txt"
+# Each case gets its own process and fresh perf-only app state. Crop testing must
+# not race teardown/autosave from the library case. Never clear a production app.
+# Only startup failures are retried; behavioral assertions fail closed.
+[[ "$SERIAL" == emulator-5554 && "$INSTRUMENT" == com.halftonestudio.perf*/* ]] || {
+    echo 'Refusing to reset non-perf test target' >&2; exit 2;
+}
+run_isolated_case(){
+    local case_name="$1"
+    "$ADB" -s "$SERIAL" shell am force-stop com.halftonestudio.perf
+    local cleared
+    cleared="$(timeout 45 "$ADB" -s "$SERIAL" shell pm clear com.halftonestudio.perf | tr -d '\r')"
+    [[ "$cleared" == Success ]] || { echo "Cannot establish isolated perf state: $cleared" >&2; return 2; }
+    timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only "$case_name" "$INSTRUMENT" | tee "$LOG_DIR/$case_name.txt"
+    grep -Fq "case.$case_name=PASS" "$LOG_DIR/$case_name.txt"
+    grep -Fq 'stage1=PASS: 1 on-device cases' "$LOG_DIR/$case_name.txt"
+}
+run_isolated_case crop_rotation_dialog_pixels_and_cancel
+run_isolated_case library_styled_preview_save_reopen_repair
+cat "$LOG_DIR/crop_rotation_dialog_pixels_and_cancel.txt" "$LOG_DIR/library_styled_preview_save_reopen_repair.txt" > "$LOG_DIR/device-result.txt"
+echo 'PASS both isolated Android behavioral cases'
