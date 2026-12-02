@@ -47,8 +47,8 @@ public final class PhotoCropEditor {
     public static void show(Activity activity,Bitmap original,float[] prior,float targetRatio,Consumer<CropResult> onApply,Runnable onCancel){
         show(activity,original,prior,targetRatio,0,false,onApply,onCancel);
     }
-    static void show(Activity activity,Bitmap original,float[] prior,float targetRatio,int turns,boolean initialCircle,Consumer<CropResult> onApply,Runnable onCancel){
-        if(original==null)return;
+    static Dialog show(Activity activity,Bitmap original,float[] prior,float targetRatio,int turns,boolean initialCircle,Consumer<CropResult> onApply,Runnable onCancel){
+        if(original==null)return null;
         Dialog dialog=new Dialog(activity,android.R.style.Theme_Material_NoActionBar_Fullscreen);
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101319);
         dialog.setContentView(root);
@@ -96,6 +96,7 @@ public final class PhotoCropEditor {
         });
         dialog.setOnCancelListener(ignored->{if(onCancel!=null)onCancel.run();});
         dialog.show();Window window=dialog.getWindow();if(window!=null){window.setLayout(-1,-1);PlatformCompat.colorSystemBars(window,0xff101319);}
+        return dialog;
     }
     private static final class CropView extends View {
         private final Bitmap image;private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -233,11 +234,16 @@ public final class PhotoCropEditor {
                 // Transparent corners are intentional paper-negative space, not printed ink.
                 // PNG project snapshots preserve this circle on reopen.
                 Bitmap cut=Bitmap.createBitmap(rw,rh,Bitmap.Config.ARGB_8888);
-                Canvas output=new Canvas(cut);output.drawBitmap(result,0,0,null);
+                Canvas output=new Canvas(cut);
                 Paint mask=new Paint(Paint.ANTI_ALIAS_FLAG);
                 mask.setColor(Color.WHITE);
-                mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+                // Draw the alpha mask FIRST on a transparent bitmap, then
+                // composite the entire cropped image through that mask.
+                // A DST_IN circle primitive over an existing image does not
+                // necessarily touch pixels outside the primitive's coverage.
                 output.drawCircle(rw/2f,rh/2f,Math.min(rw,rh)/2f,mask);
+                mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+                output.drawBitmap(result,0,0,mask);
                 mask.setXfermode(null);
                 if(result!=image)result.recycle();
                 result=cut;

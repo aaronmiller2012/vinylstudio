@@ -67,6 +67,7 @@ final class DeviceRegression {
     // ---------------------------------------------------------------- in-process cases
     void inProcess(java.util.Map<String,StageCase> cases){
         cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
+        cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
         cases.put("m7_b1_status_follows_style",this::b1);
         cases.put("m7_b2_subtitle_keeps_project_name",this::b2);
         cases.put("m7_b3_failed_import_restores_status",this::b3);
@@ -74,6 +75,96 @@ final class DeviceRegression {
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
+    }
+    /** Locate actual visible production-dialog controls, not private crop internals. */
+    private static View cropControl(View v,String label){
+        if(label.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return v;
+        if(v instanceof android.widget.TextView&&label.contentEquals(((android.widget.TextView)v).getText()))return v;
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){
+                View found=cropControl(group.getChildAt(i),label);
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+    private void tapCrop(android.app.Dialog dialog,String label)throws Exception{
+        in.waitForIdleSync();
+        int[] position=onMain(()->{
+            View view=cropControl(dialog.getWindow().getDecorView(),label);
+            android.graphics.Rect visible=new android.graphics.Rect();
+            if(view==null||!view.isShown()||!view.isEnabled()||!view.isClickable()||
+                !view.getGlobalVisibleRect(visible)||visible.width()<1||visible.height()<1)return null;
+            int[] location=new int[2];view.getLocationOnScreen(location);
+            return new int[]{location[0]+view.getWidth()/2,location[1]+view.getHeight()/2};
+        });
+        check(position!=null,"Crop control absent or not usable: "+label);
+        long now=SystemClock.uptimeMillis();
+        MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,position[0],position[1],0);
+        MotionEvent up=MotionEvent.obtain(now,now+30,MotionEvent.ACTION_UP,position[0],position[1],0);
+        try{in.sendPointerSync(down);in.sendPointerSync(up);}finally{down.recycle();up.recycle();}
+        in.waitForIdleSync();
+    }
+    void cropRotationDialog()throws Exception{
+        requireSandbox();launch();
+        final Bitmap source=Bitmap.createBitmap(24,16,Bitmap.Config.ARGB_8888);
+        for(int y=0;y<16;y++)for(int x=0;x<24;x++)source.setPixel(x,y,Color.rgb(x*9,y*15,(x*3+y*7)&255));
+        final int[] original=new int[24*16];source.getPixels(original,0,24,0,0,24,16);
+        final PhotoCropEditor.CropResult[] accepted={null};
+        final int[] canceled={0};
+        android.app.Dialog dialog=null;
+        try{
+            // Partial crop in source coordinates: x=6..17, y=4..11.
+            float[] prior={.25f,.25f,.75f,.75f};
+            dialog=onMain(()->PhotoCropEditor.show(activity,source,prior,0,0,false,r->accepted[0]=r,()->canceled[0]++));
+            tapCrop(dialog,"Rotate photo right 90 degrees");
+            tapCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult result=accepted[0];
+            check(result!=null&&result.quarterTurns==1&&!result.circular,"right rotation not applied");
+            try{
+                check(result.bitmap.getWidth()==8&&result.bitmap.getHeight()==12,"rotated crop dimensions");
+                for(int y=0;y<12;y++)for(int x=0;x<8;x++)
+                    check(result.bitmap.getPixel(x,y)==original[(11-x)*24+6+y],"clockwise crop pixel "+x+","+y);
+            }finally{result.bitmap.recycle();}
+            // Reframe using saved orientation/bounds, then reverse it.
+            final float[] oriented=result.bounds;
+            accepted[0]=null;
+            dialog=onMain(()->PhotoCropEditor.show(activity,source,oriented,0,1,false,r->accepted[0]=r,()->canceled[0]++));
+            tapCrop(dialog,"Rotate photo left 90 degrees");
+            tapCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult restored=accepted[0];
+            check(restored!=null&&restored.quarterTurns==0,"left rotation not applied");
+            try{
+                check(restored.bitmap.getWidth()==12&&restored.bitmap.getHeight()==8,"inverse crop dimensions");
+                for(int y=0;y<8;y++)for(int x=0;x<12;x++)
+                    check(restored.bitmap.getPixel(x,y)==original[(y+4)*24+x+6],"inverse crop pixel "+x+","+y);
+            }finally{restored.bitmap.recycle();}
+            accepted[0]=null;
+            dialog=onMain(()->PhotoCropEditor.show(activity,source,null,0,0,true,r->accepted[0]=r,()->canceled[0]++));
+            tapCrop(dialog,"Rotate photo right 90 degrees");
+            tapCrop(dialog,"Apply");
+            PhotoCropEditor.CropResult circle=accepted[0];
+            check(circle!=null&&circle.circular&&circle.quarterTurns==1,"circle rotation not retained");
+            try{
+                Bitmap b=circle.bitmap;int w=b.getWidth(),h=b.getHeight();
+                check(w==h&&w>=8,"rotated circle not square");
+                check(Color.alpha(b.getPixel(0,0))==0&&Color.alpha(b.getPixel(w-1,0))==0&&
+                      Color.alpha(b.getPixel(0,h-1))==0&&Color.alpha(b.getPixel(w-1,h-1))==0,"circle corners not transparent");
+                check(Color.alpha(b.getPixel(w/2,h/2))==255,"circle center lost");
+            }finally{circle.bitmap.recycle();}
+            accepted[0]=null;
+            dialog=onMain(()->PhotoCropEditor.show(activity,source,null,0,0,false,r->accepted[0]=r,()->canceled[0]++));
+            tapCrop(dialog,"Rotate photo right 90 degrees");
+            tapCrop(dialog,"Cancel");
+            check(accepted[0]==null&&canceled[0]==1,"cancel committed crop");
+            int[] after=new int[original.length];source.getPixels(after,0,24,0,0,24,16);
+            check(java.util.Arrays.equals(original,after),"source photograph changed");
+        }finally{
+            final android.app.Dialog active=dialog;
+            if(active!=null)onMain(()->{if(active.isShowing())active.dismiss();return null;});
+            source.recycle();close();
+        }
     }
     /** Real Bitmap/Canvas/JPEG and project library, not a source-text check. */
     void libraryPreview() throws Exception {

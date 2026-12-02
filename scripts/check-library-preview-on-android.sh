@@ -173,6 +173,7 @@ timeout 90 "$ADB" -s "$SERIAL" install -r "$TEST"
 INSTRUMENT="$("$ADB" -s "$SERIAL" shell pm list instrumentation | tr -d '\r' | awk '/target=com.halftonestudio.perf\)/{sub(/^instrumentation:/,"",$1); print $1; exit}')"
 [[ -n "$INSTRUMENT" ]] || { echo 'Perf instrumentation target missing'; exit 2; }
 # Only startup failures are retried. A failed behavioral assertion must block release.
-timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only library_styled_preview_save_reopen_repair "$INSTRUMENT" | tee "$LOG_DIR/device-result.txt"
+timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only library_styled_preview_save_reopen_repair,crop_rotation_dialog_pixels_and_cancel "$INSTRUMENT" | tee "$LOG_DIR/device-result.txt"
 grep -Fq 'case.library_styled_preview_save_reopen_repair=PASS' "$LOG_DIR/device-result.txt"
-grep -Fq 'stage1=PASS: 1 on-device cases' "$LOG_DIR/device-result.txt"
+grep -Fq 'case.crop_rotation_dialog_pixels_and_cancel=PASS' "$LOG_DIR/device-result.txt"
+grep -Fq 'stage1=PASS: 2 on-device cases' "$LOG_DIR/device-result.txt"

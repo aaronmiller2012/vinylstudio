@@ -7,7 +7,7 @@ assert 'result.circular' in studio and 'out.put("circleCrop",s.circleCrop)' in s
 assert 'insideCutBoundary(shape,r.settings.widthMm,r.heightMm,r.settings.marginMm,r.settings.circleCrop)' in engine
 assert '"Circle"' in crop and 'void setCircle(boolean enabled)' in crop
 assert 'frame.centerX()' in crop and 'handle==5&&circle' in crop
-assert 'PorterDuff.Mode.DST_IN' in crop and 'Bitmap.Config.ARGB_8888' in crop
+assert 'PorterDuff.Mode.SRC_IN' in crop and 'Bitmap.Config.ARGB_8888' in crop
 writer=(src/'StudioProjectArchiveWriter.java').read_text()
 archive=(src/'ProjectArchiveReader.java').read_text()
 assert 'writeImage(zip,"photo.png",photo)' in writer and 'writeImage(zip,"original.png",original)' in writer
