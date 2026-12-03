@@ -751,8 +751,13 @@ final class DeviceRegression {
             expectColors(six,"undo grow");
             check(waitSettled(120_000),"CMYK render did not settle");
         }finally{
-            try{onMain(()->{activity.deleteNamedPaletteForTest(paletteName);activity.restorePristineEditorForTest();return null;});}
-            finally{close();}
+            try{
+                // Persist the reset before instrumentation ends the process: navigation schedules
+                // the debounced editor autosave (B7), so wait it out as b9set does.
+                onMain(()->{activity.deleteNamedPaletteForTest(paletteName);activity.restorePristineEditorForTest();
+                    activity.selectWorkspaceForTest(2);return null;});
+                SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+1000);
+            }finally{close();}
         }
     }
     private void expectBank(int[] expected,String why)throws Exception{
