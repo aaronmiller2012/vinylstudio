@@ -81,6 +81,7 @@ final class DeviceRegression {
         cases.put("m582_legacy_cut_width_floor",this::legacyCutWidthFloor);
         cases.put("m582_named_palette_hue",this::namedPaletteHue);
         cases.put("m582_cmyk_solid_base_keeps_accents",this::cmykSolidBaseKeepsAccents);
+        cases.put("m582_layer_count_refreshes_panel",this::layerCountRefreshesPanel);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -695,6 +696,53 @@ final class DeviceRegression {
             expectColors(seven,"dormant accents lost across the snapshot round trip");
             check(waitSettled(120_000),"CMYK render did not settle");
         }finally{close();}
+    }
+    /** 582 (SM-T510 UI pass): opening Layers after a render cached its card; tapping a sheet
+     * count then rendered the new stack under the cached card, which still listed the old
+     * sheets and offered Delete/Skip buttons for layers at the old indexes. Real chip clicks. */
+    void layerCountRefreshesPanel()throws Exception{
+        requireSandbox();launch();
+        try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic
+            importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            onMain(()->{activity.cmykPresetForTest();return null;});
+            check(waitSettled(120_000),"CMYK render did not settle");
+            for(int target:new int[]{8,5,4}){
+                final int n=target;
+                // Layers opened after the render: exactly the cached card the tablet reused.
+                onMain(()->{activity.selectWorkspaceForTest(3);activity.selectWorkspaceForTest(4);return null;});
+                check(onMain(()->activity.toolForTest())==3,"Layers workspace not opened");
+                check(onMain(()->{View chip=clickableDescription(activity.getWindow().getDecorView(),n+" vinyl colors");
+                    return chip!=null&&chip.performClick();}),"count chip "+n+" not clickable");
+                check(onMain(()->activity.layerCountForTest())==n,"count "+n+" not applied");
+                check(waitSettled(120_000),"render after count "+n+" did not settle");
+                String stale=onMain(()->{
+                    View root=activity.getWindow().getDecorView();
+                    if(activity.toolForTest()!=3)return "left the Layers workspace";
+                    for(int i=1;i<=8;i++){
+                        boolean card=findText(root,String.format(java.util.Locale.US,"%02d  L%d · ",i,i))!=null;
+                        boolean delete=clickableText(root,"Delete L"+i)!=null;
+                        if(i<=n&&!card)return "missing card L"+i;
+                        if(i>n&&(card||delete))return "stale card or Delete L"+i+" for a "+n+"-color stack";
+                    }
+                    return null;
+                });
+                check(stale==null,"Layers panel after choosing "+n+" colors: "+stale);
+            }
+        }finally{
+            try{onMain(()->{activity.restorePristineEditorForTest();activity.selectWorkspaceForTest(2);return null;});
+                SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+500);}
+            finally{close();}
+        }
+    }
+    private static View clickableDescription(View v,String description){
+        if(v.isShown()&&v.isEnabled()&&v.isClickable()&&description.contentEquals(String.valueOf(v.getContentDescription())))return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){View f=clickableDescription(g.getChildAt(i),description);if(f!=null)return f;}
+        }
+        return null;
     }
     /** 582 audit 5 (legacy solid base): a saved CMYK project whose stack is
      * [solid Snip base, Y, C, M, accents..., K] with dormant accents parked. Opening it, moving

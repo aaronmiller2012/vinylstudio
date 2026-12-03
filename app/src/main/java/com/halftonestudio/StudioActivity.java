@@ -1828,7 +1828,8 @@ public class StudioActivity extends Activity {
             if(settings.anglePreset==VinylEngine.ANGLES_PARALLEL)settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
             if(settings.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(settings);
             chosen=selectNewAccent?settings.layers.size()-2:-1;
-            rebuildLayers();setToolInternal(3);requestRender();return;
+            // 582: the count and accent colors changed; a cached Layers card would show the old stack.
+            invalidateToolPanels();rebuildLayers();setToolInternal(3);requestRender();return;
         }
         checkpoint();ensureStandardHueBase();
         while(settings.layers.size()<n){int i=settings.layers.size();VinylEngine.Layer l;
@@ -1855,7 +1856,7 @@ public class StudioActivity extends Activity {
         // The complete Layer object follows each physical color; no preset reapply or hue reset.
         if(settings.anglePreset==VinylEngine.ANGLES_PARALLEL)settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
         if(settings.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(settings);
-        chosen=-1;rebuildLayers();setToolInternal(3);requestRender();
+        chosen=-1;invalidateToolPanels();rebuildLayers();setToolInternal(3);requestRender();
     }
     private void layerCountControl(LinearLayout parent){
         section(parent,"Vinyl colors · "+settings.layers.size()+" (4 recommended)");
@@ -2674,7 +2675,10 @@ public class StudioActivity extends Activity {
             "|"+chosen+"|"+tonalSelectedLayer+"|"+tessSelectedLayer+"|"+newStyleId+"|"+newStyleVariant+"|"+newStyleColorCount+"|"+newStyleDetail+"|"+
             tonalLayerCount+"|"+tessLayerCount+"|"+tonalCutLayerPreview+"|"+
             tonalStencilMode+"|"+layeredCellMode+"|"+tessellationMode+"|"+showStackControls+
-            "|"+boundaryPanelSelected+"|"+panelOpen+"|"+chosenProfile;
+            "|"+boundaryPanelSelected+"|"+panelOpen+"|"+chosenProfile+
+            // 582: every standard sheet-count change (count picker, solid Snip base) builds a new
+            // Layers card; the tablet showed a 5-sheet card over a 9-sheet render without this.
+            "|"+settings.layers.size();
     }
     private void setToolInternal(int t){
         VinylCrashReport.breadcrumb("workspace="+activeWorkspace+" tool="+t);
