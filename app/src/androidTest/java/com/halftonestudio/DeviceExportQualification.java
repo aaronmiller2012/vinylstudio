@@ -69,7 +69,7 @@ final class DeviceExportQualification {
                 cases++;
                 String json=exportCase(key,timeout);
                 if(json.contains("\"ok\":false"))failures++;
-                if(json.contains("\"qualified\":true"))qualified++;else if(json.contains("INSPECTION_ONLY"))inspection++;
+                if(json.contains("\"qualified\":true"))qualified++;else if(json.contains("INSPECTION_ONLY")||json.contains("qualified=false"))inspection++;
                 emit(out,json);
             }
         }catch(Throwable fatal){android.util.Log.e("VinylExportQual","fatal",fatal);out.putString("export.fatal",String.valueOf(fatal));failures++;}
@@ -83,6 +83,7 @@ final class DeviceExportQualification {
     }
 
     private String exportCase(String key,long timeout) throws Exception {
+        if("private".equals(arg("exportDest","public")))return privateCase(key,timeout);
         boolean activated=onMain(()->activity.activateStyleForTest(key));
         boolean settled=activated&&waitSettled(timeout);
         // Specialty cut-ready stages (e.g. stipple dots) finish after the render; give them time.
@@ -118,6 +119,36 @@ final class DeviceExportQualification {
             esc(String.join(";",saved)),esc(problem));
     }
     private static String cut(String s,int n){return s.length()>n?s.substring(0,n):s;}
+
+    /** 582 directive: no exports in public Downloads during testing. The same final render and
+     * the same sealed, verified bundle as "Save SVGs" (DEST_FILES), kept in this app's own
+     * external files folder (export-qual/<width>in/<style>) for host-side geometry checks. */
+    private String privateCase(String key,long timeout) throws Exception {
+        boolean activated=onMain(()->activity.activateStyleForTest(key));
+        boolean settled=activated&&waitSettled(timeout);
+        String result="",state="",status="";long ms=-1;List<String> kept=new ArrayList<>();
+        boolean ok=settled;String problem=settled?"":"render did not settle";
+        final String folder="export-qual/"+arg("widthIn","4")+"in/"+key.replaceAll("[^A-Za-z0-9._-]","_");
+        if(settled){
+            onMain(()->{activity.privateExportFolderForTest(folder);return null;});
+            for(int attempt=0;attempt<3;attempt++){
+                long t0=SystemClock.elapsedRealtime();
+                onMain(()->{activity.exportToForTest(StudioActivity.DEST_PRIVATE_FOR_TEST);return null;});
+                waitExport(timeout);ms=SystemClock.elapsedRealtime()-t0;
+                result=onMain(()->activity.exportResultForTest());
+                if(!result.startsWith("NOT_STARTED")&&!result.equals("NOT_READY"))break;
+                SystemClock.sleep(3000);waitSettled(timeout);
+            }
+            kept=onMain(()->activity.exportSavedForTest());
+            state=onMain(()->activity.exportStateForTest());
+            if(!result.startsWith("PRIVATE ")){ok=false;problem="prepare: "+result;}
+        }else status=onMain(()->activity.statusTextForTest());
+        onMain(()->{activity.discardExportForTest();return null;});
+        return String.format(Locale.US,"{\"event\":\"export\",\"style\":\"%s\",\"ok\":%b,\"qualified\":%b,\"prepareMs\":%d,"+
+            "\"files\":\"%s\",\"state\":\"%s\",\"folder\":\"%s\",\"names\":\"%s\",\"status\":\"%s\",\"problem\":\"%s\"}",
+            esc(key),ok,result.contains("qualified=true"),ms,esc(result),esc(state),esc(folder),esc(String.join(";",kept)),
+            esc(cut(status,300)),esc(problem));
+    }
 
     /** Independent read-back: the app-owned Downloads rows with these names, newest first. */
     private int verifyInMediaStore(List<String> names){

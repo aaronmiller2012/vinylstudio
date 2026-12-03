@@ -6060,6 +6060,9 @@ public class StudioActivity extends Activity {
     // Every destination publishes the SAME sealed VerifiedExportBundle. Geometry is prepared,
     // serialized and validated once per artwork snapshot; destinations never re-render.
     static final int DEST_ZIP=0,DEST_FILES=1,DEST_CRICUT=2,DEST_SHARE=3;
+    /** 582 device qualification (perf sandbox only): keep the sealed, verified bundle in this
+     * app's own external files folder; never MediaStore Downloads, a chosen folder or another app. */
+    static final int DEST_PRIVATE_FOR_TEST=-2;
     /** Destination chosen on the Export page for the export being prepared. */
     private int exportDestination=DEST_ZIP;
     /** The adopted export and the exact snapshot it was prepared from (UI thread). */
@@ -6165,6 +6168,7 @@ public class StudioActivity extends Activity {
     private String exportKind(PreparedExport ready){return ready.bundle.dxf()?"DXF":"SVG";}
 
     private void deliverExport(PreparedExport ready,int destination){
+        if(destination==DEST_PRIVATE_FOR_TEST){keepPreparedExportForTest(ready);return;}
         if(destination!=DEST_ZIP&&!ready.qualified()){
             setExportState(ExportState.NEEDS_ATTENTION,"inspection-only");
             showExportDialog(new AlertDialog.Builder(this).setTitle(R.string.export_inspection_only_title)
@@ -6502,6 +6506,32 @@ public class StudioActivity extends Activity {
         if(!exportBusy()&&lastExportResultForTest.isEmpty())lastExportResultForTest="NOT_STARTED "+exportStateText();
     }
     boolean exportBusyForTest(){return exportBusy();}
+    private String privateExportFolderForTest="export-qual/default";
+    void privateExportFolderForTest(String relative){requirePerfSandbox();privateExportFolderForTest=relative;}
+    /** Copies every bundle entry (sheets, manifest and reports) exactly as prepared and verified. */
+    private void keepPreparedExportForTest(PreparedExport ready){
+        requirePerfSandbox();
+        File root=getExternalFilesDir(null);
+        File dir=new File(root,privateExportFolderForTest);
+        if(root==null||!dir.getAbsolutePath().startsWith(root.getAbsolutePath()+File.separator)){
+            lastExportResultForTest="PRIVATE_FAILED bad folder";return;}
+        List<String> names=new ArrayList<>();
+        try{
+            File[] old=dir.listFiles();if(old!=null)for(File f:old)if(f.isFile()&&!f.delete())throw new IOException("cannot clear "+f);
+            if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("cannot create "+dir);
+            for(ExportManifest.Entry e:ready.bundle.entries()){
+                if(!VerifiedExportBundle.safeName(e.name))throw new IOException("unsafe name "+e.name);
+                try(InputStream in=ready.bundle.open(e);OutputStream out=new FileOutputStream(new File(dir,e.name))){
+                    byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+                }
+                names.add(e.name);
+            }
+            try(OutputStream out=new FileOutputStream(new File(dir,"manifest-bytes.txt"))){out.write(ready.bundle.manifestBytes());}
+            lastExportSavedForTest=names;
+            lastExportResultForTest=String.format(Locale.US,"PRIVATE qualified=%b critical=%d narrow=%d unverified=%d sheets=%d files=%d kind=%s",
+                ready.qualified(),ready.critical,ready.narrow,ready.unverified,ready.sheets(),names.size(),exportKind(ready));
+        }catch(IOException failure){lastExportResultForTest="PRIVATE_FAILED "+failure.getMessage();}
+    }
     String exportResultForTest(){return lastExportResultForTest;}
     List<String> exportSavedForTest(){return new ArrayList<>(lastExportSavedForTest);}
     String exportStateForTest(){return exportState.name()+"|"+exportStateDetail;}
