@@ -9862,6 +9862,12 @@ public class StudioActivity extends Activity {
         return stippleCutJob==null||stippleCutJob.isDone();
     }
     String statusTextForTest(){return status==null?"":String.valueOf(status.getText());}
+    /** Bench/regression: the latest render ended in an explicit refusal and nothing is running. */
+    boolean renderFailedForTest(){
+        if(renderBusy)return false;
+        if(alternateActive())return alternateStatus!=null&&alternateStatus.startsWith("Render failed");
+        return status!=null&&String.valueOf(status.getText()).startsWith(getString(R.string.status_render_failed,""));
+    }
     String alternateStatusForTest(){return alternateStatus==null?"":alternateStatus;}
     boolean specialtyFinalReadyForTest(){return specialtyFinalReady();}
     String alternateStatusLabelForTest(){return alternateStatusLabel==null?null:String.valueOf(alternateStatusLabel.getText());}

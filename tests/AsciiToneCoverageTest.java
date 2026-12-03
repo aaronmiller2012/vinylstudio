@@ -75,13 +75,34 @@ public final class AsciiToneCoverageTest {
         check(fill[0]>fill[1]*1.35&&fill[1]>fill[2]*2,"dark-to-light black separation lost: "+Arrays.toString(fill));
         check(vertical[0]>0&&vertical[1]/vertical[0]>.88&&vertical[1]/vertical[0]<1.12,"dark sheet truncated along rows");
         check(VinylEngine.validateExport(r)==null,"valid render not exportable");
-        // Too-dense artwork must fail explicitly, not return a partly populated sheet.
+        // Too-dense artwork must never return a partly populated sheet. 582 P1: it is either
+        // refused explicitly or rendered WHOLE at a coarser, reported spacing (saved unchanged).
         Arrays.fill(px,0xff000000);s=settings(279.4f,2.5f);
-        boolean refused=false;
-        try{VinylEngine.generate(px,w,h,s);}catch(IllegalArgumentException expected){
-            refused=expected.getMessage()!=null&&(expected.getMessage().contains("cut path budget")||expected.getMessage().contains("5,000-shape"));
+        VinylEngine.Result dense=null;String refusal=null;
+        try{dense=VinylEngine.generate(px,w,h,s);}catch(IllegalArgumentException expected){refusal=expected.getMessage();}
+        if(dense==null){
+            check(refusal!=null&&(refusal.contains("cut path budget")||refusal.contains("5,000-shape")),"unexplained refusal: "+refusal);
+        }else{
+            check(s.masterSpacingMm==2.5f,"saved spacing mutated by the budget fit");
+            check(AsciiBudgetAdvice.fittedSummary(dense,-1)!=null,"over-budget screen returned without reporting the fitted spacing");
+            int nonEmpty=0;
+            for(int i=0;i<dense.settings.layers.size();i++){
+                check(VinylEngine.svgElementsForLayer(dense,i)<5000,"fitted path budget");
+                if(dense.shapes.get(i).isEmpty())continue;
+                nonEmpty++;
+                // A uniform black fixture covers every quadrant equally; a sheet truncated
+                // part-way through the screen would leave the last rows or columns empty.
+                double[] q=new double[4];
+                for(VinylEngine.Shape shape:dense.shapes.get(i)){
+                    float[] b=shape.bounds();double cx=(b[0]+b[2])*.5,cy=(b[1]+b[3])*.5;
+                    q[(cy<dense.heightMm/2?0:2)+(cx<s.widthMm/2?0:1)]+=area(shape);
+                }
+                double lo=Math.min(Math.min(q[0],q[1]),Math.min(q[2],q[3])),hi=Math.max(Math.max(q[0],q[1]),Math.max(q[2],q[3]));
+                check(lo>0&&lo/hi>.85,"fitted dense sheet "+(i+1)+" is incomplete: "+Arrays.toString(q));
+            }
+            check(nonEmpty>0,"fitted dense artwork is empty");
+            check(VinylEngine.validateExport(dense)==null,"fitted dense render not exportable");
         }
-        check(refused,"over-budget screen silently returned incomplete artwork");
         Arrays.fill(px,0x00000000);s=settings(152.4f,4.2f);
         for(List<VinylEngine.Shape> layer:VinylEngine.generate(px,w,h,s).shapes)check(layer.isEmpty(),"transparent crop gained marks");
     }

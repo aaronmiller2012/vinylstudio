@@ -183,6 +183,9 @@ public final class VinylEngine {
         public final ArrayList<List<Shape>> shapes=new ArrayList<>();
         public final float[][] marks;
         public final ArrayList<LinePresenceTracker.Metrics> lineMetrics=new ArrayList<>();
+        /** 582 P1: per layer, the ASCII spacing actually used when the saved spacing exceeded the
+         * cut-path budget (0 = the saved spacing was used). Never written back to settings. */
+        public float[] asciiFitSpacingMm;
         /** Shared immutable image analysis for this render; never saved into projects. */
         ScaleAwarePhotoSampler photoSampler;
         /** Transient source-sized tonal factors; released before preview/export. */
@@ -352,6 +355,7 @@ public final class VinylEngine {
             result.opaqueLineImageWidth=w;result.opaqueLineImageHeight=h;
         }
         for(int i=0;i<s.layers.size();i++){if(((i)&63)==0)CancellationCheckpoint.check();result.shapes.add(new ArrayList<>());result.lineMetrics.add(new LinePresenceTracker.Metrics());}
+        result.asciiFitSpacingMm=new float[s.layers.size()];
         if(s.mode==STENCIL)StencilSeparationEngine.generate(result,pixels,w,h);
         else if(s.mode==MOSAIC)generateMosaic(result,pixels,w,h);
         else{
@@ -467,11 +471,35 @@ public final class VinylEngine {
     }
     private static boolean in(float x,float y,float w,float h,float margin){return x>=margin&&x<=w-margin&&y>=margin&&y<=h-margin;}
     private static void generateDots(Result r,int[] src,int w,int h,int li,int style){
+        final float requested=Math.max(.5f,r.settings.layers.get(li).spacing);
+        if(style!=ASCII){generateDots(r,src,w,h,li,style,requested);return;}
+        try{generateDots(r,src,w,h,li,style,requested);return;}
+        catch(AsciiBudgetAdvice.Exceeded over){
+            // 582 P1 automatic path-budget allocation (handoff: ASCII_BUDGET_HANDOFF_582): the
+            // layer is rendered whole at the smallest coarser slider step that fits the budget.
+            // The saved spacing is not changed and the step used is reported with the result;
+            // a layer is never truncated. Deterministic in settings + raster, so preview,
+            // final and export agree. Beyond the slider maximum the render is still refused.
+            final List<Shape> list=r.shapes.get(li);
+            final List<List<Shape>> fitted=new ArrayList<>();
+            final int step=AsciiBudgetAdvice.smallestFittingStep(AsciiBudgetAdvice.maxFitSteps(requested),k->{
+                list.clear();
+                try{generateDots(r,src,w,h,li,style,AsciiBudgetAdvice.fitSpacingMm(requested,k));}
+                catch(AsciiBudgetAdvice.Exceeded again){return false;}
+                fitted.add(new ArrayList<>(list));return true;
+            });
+            list.clear();
+            if(step<0)throw new AsciiBudgetAdvice.Exceeded(li+1,over.contours,AsciiBudgetAdvice.unreachable(li+1,requested));
+            list.addAll(fitted.get(fitted.size()-1)); // the last fitting test is the smallest step
+            if(r.asciiFitSpacingMm!=null)r.asciiFitSpacingMm[li]=AsciiBudgetAdvice.fitSpacingMm(requested,step);
+        }
+    }
+    private static void generateDots(Result r,int[] src,int w,int h,int li,int style,float spacingMm){
         final ScaleAwarePhotoSampler.Coverage shade=p->coverage(p,r.settings,li);
         Settings s=r.settings;Layer layer=s.layers.get(li);
         final AsciiScreenMotif ascii=style==ASCII?new AsciiScreenMotif():null;
         int asciiContours=0;
-        float sp=Math.max(.5f,layer.spacing),min=Math.max(s.minimumMm,.2f);
+        float sp=spacingMm,min=Math.max(s.minimumMm,.2f);
         // Shapes return to the original regular CMYK-separated grid.
         // Wavy Lines has an independent ribbon generator and is unaffected.
         float lim=sp-s.bridgeMm;
@@ -567,7 +595,7 @@ public final class VinylEngine {
                         // Never return a partly drawn sheet after exhausting the contour budget.
                         // The render is atomic; report the settings problem rather than hide the
                         // remaining rows of a face or other subject.
-                        if(asciiContours+paths>AsciiBudgetAdvice.CONTOUR_LIMIT)throw new IllegalArgumentException(
+                        if(asciiContours+paths>AsciiBudgetAdvice.CONTOUR_LIMIT)throw new AsciiBudgetAdvice.Exceeded(li+1,asciiContours+paths,
                             AsciiBudgetAdvice.message(li+1,asciiContours+paths,s.widthMm,r.heightMm,s.marginMm,sp));
                         asciiContours+=paths;ascii.accepted(row);
                         asciiCarry=Math.max(-.25f,Math.min(.25f,

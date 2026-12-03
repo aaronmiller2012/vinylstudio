@@ -191,12 +191,18 @@ final class DeviceBench {
         long end=SystemClock.elapsedRealtime()+timeoutMs;
         // Let the request reach the render lane before the first poll.
         Thread.sleep(120);
-        int stable=0;
+        int stable=0;long failedSince=-1;
         while(SystemClock.elapsedRealtime()<end){
             boolean s=onMain(()->activity.renderSettledForTest());
             // Two consecutive settled polls: a debounced re-render can start right after a final.
             stable=s?stable+1:0;
             if(stable>=2)return true;
+            // An explicit refusal ("Render failed: …") is terminal: stop once it has held for
+            // 1.5 s with nothing running, instead of waiting out the whole timeout.
+            if(onMain(()->activity.renderFailedForTest())){
+                long now=SystemClock.elapsedRealtime();
+                if(failedSince<0)failedSince=now;else if(now-failedSince>=1500)return false;
+            }else failedSince=-1;
             Thread.sleep(40);
         }
         return false;

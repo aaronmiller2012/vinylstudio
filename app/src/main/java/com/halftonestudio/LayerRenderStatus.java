@@ -20,6 +20,8 @@ public final class LayerRenderStatus {
                 max=Math.max(max,VinylEngine.svgElementsForLayer(result,i));
             }
             String status=active+" layers · SVG max "+max+"/5k · "+result.count()+" total";
+            String fit=AsciiBudgetAdvice.fittedSummary(result,-1); // 582 P1: never a silent density change
+            if(fit!=null)status+=" · "+fit;
             return diagnosticIssue==null?status:status+" · "+diagnosticIssue;
         }
         VinylEngine.Layer selected=result.settings.layers.get(selectedLayer);
@@ -35,6 +37,8 @@ public final class LayerRenderStatus {
         }
         if (cuts==0 && result.settings.mode==VinylEngine.CMYK && selected.cmykChannel==0)
             label+=" · Check Color → Shadow recovery";
+        String fit=AsciiBudgetAdvice.fittedSummary(result,selectedLayer);
+        if(fit!=null)label+=" · "+fit;
         return label;
     }
 }
