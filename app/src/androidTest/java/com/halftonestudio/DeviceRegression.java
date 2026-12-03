@@ -76,6 +76,8 @@ final class DeviceRegression {
         cases.put("m11_slider_accessibility_undo",this::sliderAccessibilityUndo);
         cases.put("m582_slider_drag_back_keeps_redo",this::sliderDragBackKeepsRedo);
         cases.put("m582_render_during_drag_keeps_gesture",this::renderDuringDragKeepsGesture);
+        cases.put("m582_cmyk_delete_keeps_dormant_accents",this::cmykDeleteKeepsDormantAccents);
+        cases.put("m582_spot_move_keeps_hue",this::spotMoveKeepsHue);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -607,6 +609,77 @@ final class DeviceRegression {
             check(waitSettled(120_000),"final render after the drag did not settle");
             SeekBar after=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
             check(after!=null&&onMain(after::getProgress)==expected,"refreshed panel does not show the released value");
+        }finally{close();}
+    }
+    private static int[] pick(int[] a,int... idx){int[] o=new int[idx.length];for(int i=0;i<idx.length;i++)o[i]=a[idx[i]];return o;}
+    private void expectColors(int[] expected,String why)throws Exception{
+        int[] actual=onMain(()->activity.layerColorsForTest());
+        check(java.util.Arrays.equals(expected,actual),why+": expected "+hex(expected)+" got "+hex(actual));
+    }
+    private static String hex(int[] a){StringBuilder b=new StringBuilder("[");for(int v:a)b.append(Integer.toHexString(v)).append(' ');return b.append(']').toString();}
+    /** 582 audit 5: CMYK 8 -> 6 parks two accents; deleting one ACTIVE accent at a nonzero
+     * hue removes exactly that color; growing back restores the parked accents, exactly,
+     * after Undo/Redo and after an editor snapshot round trip. */
+    void cmykDeleteKeepsDormantAccents()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            onMain(()->{activity.cmykPresetForTest();activity.layerCountCommitForTest(8);return null;});
+            check(onMain(()->activity.cmykModeForTest())&&onMain(()->activity.layerCountForTest())==8,"CMYK 8-layer setup");
+            onMain(()->{activity.vinylHueForTest(40);return null;});
+            int[] eight=onMain(()->activity.layerColorsForTest());   // Y C M A0 A1 A2 A3 K
+            onMain(()->{activity.layerCountCommitForTest(6);return null;});
+            expectColors(pick(eight,0,1,2,3,4,7),"8 -> 6");
+            onMain(()->{activity.removeChosenLayerForTest(3);return null;});   // delete active A0
+            int[] five=pick(eight,0,1,2,4,7);
+            expectColors(five,"delete active accent A0");
+            check(onMain(()->activity.vinylHueDegreesForTest())==40,"deletion changed the hue angle");
+            onMain(()->{activity.layerCountCommitForTest(7);return null;});
+            int[] seven=pick(eight,0,1,2,4,5,6,7);
+            expectColors(seven,"grow 5 -> 7 must restore the two dormant accents");
+            onMain(()->{activity.undoForTest();return null;});
+            expectColors(five,"undo grow");
+            onMain(()->{activity.redoForTest();return null;});
+            expectColors(seven,"redo grow");
+            onMain(()->{activity.undoForTest();return null;});
+            String saved=onMain(()->activity.editorSnapshotForTest());
+            onMain(()->{activity.applyEditorForTest(saved);return null;});
+            expectColors(five,"snapshot round trip");
+            onMain(()->{activity.layerCountCommitForTest(7);return null;});
+            expectColors(seven,"dormant accents lost across the snapshot round trip");
+            check(waitSettled(120_000),"CMYK render did not settle");
+        }finally{close();}
+    }
+    /** 582 audit 6: moving a spot layer at a nonzero hue keeps the hue angle and every
+     * exact color; two moves and Undo/Redo restore exactly. */
+    void spotMoveKeepsHue()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            onMain(()->{activity.spotPresetForTest(0);return null;});
+            check(!onMain(()->activity.cmykModeForTest()),"preset did not select spot colors");
+            int n=onMain(()->activity.layerCountForTest());
+            check(n>=3,"need three spot layers, have "+n);
+            onMain(()->{activity.vinylHueForTest(-35);return null;});
+            int[] start=onMain(()->activity.layerColorsForTest());
+            onMain(()->{activity.moveLayerForTest(0,1);return null;});
+            int[] once=start.clone();once[0]=start[1];once[1]=start[0];
+            expectColors(once,"first move");
+            onMain(()->{activity.moveLayerForTest(1,1);return null;});
+            int[] twice=once.clone();twice[1]=once[2];twice[2]=once[1];
+            expectColors(twice,"second move");
+            check(onMain(()->activity.vinylHueDegreesForTest())==-35,"moving a layer reset the hue angle");
+            onMain(()->{activity.vinylHueForTest(0);return null;});
+            int[] neutral=onMain(()->activity.layerColorsForTest());
+            onMain(()->{activity.undoForTest();return null;});
+            expectColors(twice,"undo hue reset");
+            onMain(()->{activity.undoForTest();activity.undoForTest();return null;});
+            expectColors(start,"undo both moves");
+            onMain(()->{activity.redoForTest();activity.redoForTest();activity.redoForTest();return null;});
+            expectColors(neutral,"redo moves and hue reset");
+            check(waitSettled(120_000),"spot render did not settle");
         }finally{close();}
     }
     private void touch(float x0,float y0,float x1,float y1){

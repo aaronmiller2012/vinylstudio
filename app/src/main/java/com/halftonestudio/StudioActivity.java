@@ -3454,11 +3454,16 @@ public class StudioActivity extends Activity {
     }
     /** One palette picker for all multicolor art engines. The same physical
      * swatch slots feed preview, layer cards and SVG export. */
-    private void applyNewStylePalette(int[] physicalColors,String name){
+    private void applyNewStylePalette(int[] physicalColors,String name){applyNewStylePalette(physicalColors,name,null);}
+    /** {@code select} records which palette is chosen (selection key, Poster palette). 582
+     * audit 8: it runs AFTER the undo checkpoint, so Undo restores the previous colors and
+     * the previous selection marker together; a rejected apply changes neither. */
+    private void applyNewStylePalette(int[] physicalColors,String name,Runnable select){
         if(!newStyleActive()||!NewStyleColorSlots.multi(newStyleId))return;
         if(physicalColors==null||(physicalColors.length!=8 && physicalColors.length!=9))
             throw new IllegalArgumentException("Palette needs eight or nine physical swatches");
         checkpoint();
+        if(select!=null)select.run();
         newStyleColors=expandNewStyleSwatches(physicalColors);newStyleHueBaseColors=newStyleColors.clone();newStyleHueDegrees=0;
         newStylePaletteRanks=SmartPaletteReduction.identity(9);
         newStyleMatchVinyl=true;
@@ -3487,8 +3492,7 @@ public class StudioActivity extends Activity {
             LinearLayout row=horizontal(list);
             final int[] family=CamouflagePalette.defaults(style,newStyleColors);
             newStylePalettePickerTile(row,CamouflagePalette.name(style)+" camouflage",family,count,()->{
-                selectedPaletteKey="camo:"+style;
-                dialog.dismiss();applyNewStylePalette(family,CamouflagePalette.name(style)+" camouflage");
+                dialog.dismiss();applyNewStylePalette(family,CamouflagePalette.name(style)+" camouflage",()->selectedPaletteKey="camo:"+style);
             });
         }
         section(list,"Standard palettes");
@@ -3501,8 +3505,7 @@ public class StudioActivity extends Activity {
                 colors=newStylePresetForKey(key,VinylPalettes.get(index,8));
                 final int[] physical=colors;
                 newStylePalettePickerTile(row,VinylPalettes.NAMES[j],physical,count,()->{
-                    selectedPaletteKey=key;
-                    dialog.dismiss();applyNewStylePalette(physical,VinylPalettes.NAMES[index]);
+                    dialog.dismiss();applyNewStylePalette(physical,VinylPalettes.NAMES[index],()->selectedPaletteKey=key);
                 });
             }
         }
@@ -3516,8 +3519,7 @@ public class StudioActivity extends Activity {
                 colors=newStylePresetForKey(key,ColorWorkspacePalette.tessPalette(index));
                 final int[] physical=colors;
                 newStylePalettePickerTile(row,ColorWorkspacePalette.TESS_NAMES[j],physical,count,()->{
-                    selectedPaletteKey=key;
-                    dialog.dismiss();applyNewStylePalette(physical,ColorWorkspacePalette.TESS_NAMES[index]);
+                    dialog.dismiss();applyNewStylePalette(physical,ColorWorkspacePalette.TESS_NAMES[index],()->selectedPaletteKey=key);
                 });
             }
         }
@@ -3533,8 +3535,7 @@ public class StudioActivity extends Activity {
                     final String key="saved:"+entry.id;
                     final int[] physical=savedNewStyleColors(entry,reversedPalette(key));
                     newStylePalettePickerTile(row,entry.name,physical,count,()->{
-                        selectedPaletteKey=key;
-                        dialog.dismiss();applyNewStylePalette(physical,entry.name);
+                        dialog.dismiss();applyNewStylePalette(physical,entry.name,()->selectedPaletteKey=key);
                     });
                 }
             }
@@ -3610,17 +3611,15 @@ public class StudioActivity extends Activity {
             action(g,"Poster vinyl palettes  ›",()->
                 new AlertDialog.Builder(this).setTitle(getString(R.string.ui_nine_color_poster_vinyl_palette))
                     .setItems(PopPosterEngine.POSTER_NAMES,(d,which)->{
-                        posterOptions.posterPalette=which;
                         applyNewStylePalette(PopPosterEngine.posterPalette(which,9),
-                            PopPosterEngine.POSTER_NAMES[which]+" poster");
+                            PopPosterEngine.POSTER_NAMES[which]+" poster",()->posterOptions.posterPalette=which);
                     }).show());
         }
         if(CamouflagePalette.isCamouflage(newStyleId)){
             final int camoStyle=newStyleId;
             action(g,"Restore "+CamouflagePalette.name(camoStyle)+" camouflage colors",()->{
                 final int[] family=CamouflagePalette.defaults(camoStyle,newStyleColors);
-                selectedPaletteKey="camo:"+camoStyle;
-                applyNewStylePalette(family,CamouflagePalette.name(camoStyle)+" camouflage");
+                applyNewStylePalette(family,CamouflagePalette.name(camoStyle)+" camouflage",()->selectedPaletteKey="camo:"+camoStyle);
             });
             g.addView(text(getString(R.string.ui_camouflage_starts_with_its_own_nine),12,MUTED,false));
         }
@@ -8081,8 +8080,7 @@ public class StudioActivity extends Activity {
         final boolean reversed=reversedPalette(key);
         if(newStyleActive()){
             if(!NewStyleColorSlots.multi(newStyleId))return;
-            selectedPaletteKey=key;
-            applyNewStylePalette(savedNewStyleColors(saved,reversed),saved.name);
+            applyNewStylePalette(savedNewStyleColors(saved,reversed),saved.name,()->selectedPaletteKey=key);
             return;
         }
         if(continuousStyle!=null||mazePortraitMode){
@@ -8448,6 +8446,34 @@ public class StudioActivity extends Activity {
             if(slot<8)standardHueBaseColors[slot]=PaletteHueShift.rotateOne(parkedVinylLayers.get(i).color,-hue);
         }
     }
+    /** 582 audit 5: an explicit deletion removes exactly one physical color. Every other
+     * active, parked and dormant (CMYK accent) swatch keeps its exact hue base, and the
+     * hue angle is unchanged. Callers checkpoint first. A base that disagrees with its
+     * visible color (a path that edited the color alone) is repaired from that color, so
+     * consistent bases stay bit-exact and inconsistent ones behave as before. */
+    private void deleteStandardLayer(int index){
+        final int count=settings.layers.size();
+        if(index<0||index>=count)return;
+        ensureStandardHueBase();
+        final boolean cmykAccent=settings.mode==VinylEngine.CMYK&&!hasSolidBase(settings)&&
+            VinylEngine.CmykExtendedStack.hasAnchors(settings.layers)&&count>4&&
+            index>=3&&index<=count-2&&settings.layers.get(index).cmykChannel==-1;
+        if(cmykAccent){
+            CmykAccentBank.removeActive(standardHueBaseColors,count,cmykAccentHueBaseColors,index);
+            VinylEngine.CmykExtendedStack.removeSpot(settings.layers,index);
+        }else{
+            int slots=Math.min(8,count+(settings.mode==VinylEngine.CMYK?0:parkedVinylLayers.size()));
+            if(index<slots)CmykAccentBank.removeSlot(standardHueBaseColors,slots,index);
+            settings.layers.remove(index);
+        }
+        standardPaletteRanks=SmartPaletteReduction.identity(8);
+        for(int i=0;i<settings.layers.size()&&i<8;i++){
+            int color=settings.layers.get(i).color;
+            if(standardHueBaseColors[i]==0||PaletteHueShift.rotateOne(standardHueBaseColors[i],standardHueDegrees)!=color)
+                standardHueBaseColors[i]=PaletteHueShift.rotateOne(color,-standardHueDegrees);
+        }
+        syncActiveCmykAccentBases();
+    }
     private void addLayer(){
         if(hasSolidBase(settings)){toast("Remove the solid base before changing the layer count");return;}
         if(settings.layers.size()>=8){toast(getString(R.string.ui_eight_layers_is_the_maximum));return;}
@@ -8528,31 +8554,36 @@ public class StudioActivity extends Activity {
                     selectedPaletteKey="";requestAlternate();
                 }else{
                     checkpoint();
-                    int oldHue=standardHueDegrees;
                     if(convertCmyk){
                         settings.mode=VinylEngine.SPOT;settings.paletteId=-1;
                         for(VinylEngine.Layer layer:settings.layers)layer.cmykChannel=-1;
                     }
-                    settings.layers.remove(index);
+                    deleteStandardLayer(index);
                     chosen=-1;selectedPaletteKey="";
-                    rebaseStandardHueAfterCountEdit(oldHue);
                     rebuildLayers();requestRender();
                 }
                 invalidateToolPanels();setToolInternal(3);
             }).show();
     }
     private void removeLayer(){if(hasSolidBase(settings)){toast(getString(R.string.ui_use_remove_solid_snip_background_to));return;}if(settings.layers.size()<=2){toast(getString(R.string.ui_keep_at_least_two_layers));return;}
-        final int oldHue=standardHueDegrees;
         if(settings.mode==VinylEngine.CMYK){
             int index=Math.max(0,Math.min(chosen,settings.layers.size()-1));
             if(settings.layers.size()<=4||settings.layers.get(index).cmykChannel!=-1){toast(getString(R.string.ui_yellow_cyan_magenta_and_black_are));return;}
-            checkpoint();VinylEngine.CmykExtendedStack.removeSpot(settings.layers,index);
-        }else{checkpoint();settings.layers.remove(Math.max(0,Math.min(chosen,settings.layers.size()-1)));}
+            checkpoint();deleteStandardLayer(index);
+        }else{checkpoint();deleteStandardLayer(Math.max(0,Math.min(chosen,settings.layers.size()-1)));}
         chosen=Math.min(chosen,settings.layers.size()-1);
         if(settings.anglePreset==VinylEngine.ANGLES_PARALLEL)settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
         if(settings.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(settings);
-        rebaseStandardHueAfterCountEdit(oldHue);setTool(3);rebuildLayers();requestRender();}
-    private void moveLayer(int i,int dir){if(settings.mode==VinylEngine.CMYK){toast(getString(R.string.ui_cmyk_is_anchored_y_c_m));return;}int target=i+dir;if(target<0||target>=settings.layers.size())return;checkpoint();settings.paletteId=-1;Collections.swap(settings.layers,i,target);rebaseStandardHue();chosen=target;setTool(3);rebuildLayers();requestRender();}
+        setTool(3);rebuildLayers();requestRender();}
+    private void moveLayer(int i,int dir){if(settings.mode==VinylEngine.CMYK){toast(getString(R.string.ui_cmyk_is_anchored_y_c_m));return;}int target=i+dir;if(target<0||target>=settings.layers.size())return;checkpoint();settings.paletteId=-1;ensureStandardHueBase();
+        // 582 audit 6: the hue base and smart-reduction rank belong to the physical color,
+        // so they move with it. Rebasing here used to flatten a nonzero hue angle to 0°.
+        Collections.swap(settings.layers,i,target);
+        if(i<8&&target<8){
+            int base=standardHueBaseColors[i];standardHueBaseColors[i]=standardHueBaseColors[target];standardHueBaseColors[target]=base;
+            int rank=standardPaletteRanks[i];standardPaletteRanks[i]=standardPaletteRanks[target];standardPaletteRanks[target]=rank;
+        }
+        chosen=target;setTool(3);rebuildLayers();requestRender();}
     private void editPaper(){
         // Shared HSV wheel, brightness and exact black/white presets, but do not
         // mutate the actual mounting surface until Apply is pressed.
@@ -9703,6 +9734,16 @@ public class StudioActivity extends Activity {
     int undoDepthForTest(){return undo.size();}
     int redoDepthForTest(){return redo.size();}
     int alternateReadyGenerationForTest(){return alternateReadyGeneration;}
+    // 582 device cases: the same production paths as the Colors and Layers controls.
+    void cmykPresetForTest(){setCmyk();}
+    void spotPresetForTest(int id){usePreset(id);}
+    void layerCountCommitForTest(int n){countLayersCommitted(n,null);}
+    void vinylHueForTest(int degrees){checkpoint();applyCurrentVinylHue(degrees);requestRender();}
+    void removeChosenLayerForTest(int index){chosen=index;removeLayer();}
+    void moveLayerForTest(int index,int dir){moveLayer(index,dir);}
+    boolean cmykModeForTest(){return settings.mode==VinylEngine.CMYK;}
+    int vinylHueDegreesForTest(){return currentVinylHue();}
+    int[] layerColorsForTest(){int[] c=new int[settings.layers.size()];for(int i=0;i<c.length;i++)c[i]=settings.layers.get(i).color;return c;}
     boolean sliderDraggingForTest(){return sliderDragging;}
     String styleKeyForTest(){return styleSelection().toString();}
     String currentStyleNameForTest(){return currentStyleName();}
