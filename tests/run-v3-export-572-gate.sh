@@ -15,6 +15,8 @@
 #     inspection → SuiteExportWriter → bundle → ZIP → read-back → direct save → share → Cricut plan, for
 #     Cricut SVG, Silhouette Basic DXF and generic SVG; standard/tessellation/cell/stencil families; the
 #     11 in mat contract. No FAIL rows allowed; all eight mazes must qualify for SVG and DXF.
+#  4. (582) ArtworkExportLayoutHostTest and PngPhysicalSize582Test: PNG/PDF artwork documents at
+#     physical size; the PNG declares its pixel density (pHYs) so it prints at the board size.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -25,4 +27,9 @@ javac -J-Xmx900m -nowarn --release 17 -sourcepath app/src/main/java:tests/androi
 java -ea -Xmx1200m -Djava.awt.headless=true -cp "$T" com.halftonestudio.Build570MazeZipRegressionTest tests/m4/photos
 java -ea -Xmx1g -cp "$T" com.halftonestudio.V3ExportBundleTest
 java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T" com.halftonestudio.ExportQualificationMatrix tests/m4/photos "$T/matrix.tsv" gate | tail -4
-printf 'PASS 572 export gate: 570 maze ZIP regression, bundle/roles/publication, all-style export qualification\n'
+# 582: PNG/PDF artwork documents keep physical size (layout limits; PNG declares its density).
+mkdir -p "$T/doc"
+javac -J-Xmx256m -nowarn -sourcepath app/src/main/java:tests -d "$T/doc" tests/ArtworkExportLayoutHostTest.java tests/PngPhysicalSize582Test.java
+java -ea -cp "$T/doc" com.halftonestudio.ArtworkExportLayoutHostTest
+java -ea -Djava.awt.headless=true -cp "$T/doc" com.halftonestudio.PngPhysicalSize582Test
+printf 'PASS 572 export gate: 570 maze ZIP regression, bundle/roles/publication, all-style export qualification, artwork document size\n'

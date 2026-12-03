@@ -33,9 +33,11 @@ public final class ArtworkDocumentExport {
             Canvas canvas=new Canvas(bmp);
             canvas.scale(size[0]/page.widthMm,size[1]/page.heightMm);
             page.drawing.draw(canvas);
-            if(!bmp.compress(Bitmap.CompressFormat.PNG,100,output))
+            // 582: declare the physical density, so the board prints at its real size.
+            PngPhysicalSize png=new PngPhysicalSize(output,size[0]/(double)page.widthMm,size[1]/(double)page.heightMm);
+            if(!bmp.compress(Bitmap.CompressFormat.PNG,100,png))
                 throw new IOException("PNG encoder failed");
-            output.flush();
+            png.finish();
         } finally { if(bmp!=null)bmp.recycle(); }
     }
     public static void writePdf(Page page,OutputStream output) throws IOException {
