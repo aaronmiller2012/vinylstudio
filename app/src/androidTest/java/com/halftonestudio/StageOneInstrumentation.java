@@ -314,11 +314,14 @@ public final class StageOneInstrumentation extends Instrumentation {
         Context context=app();
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(ZipOutputStream zip=new ZipOutputStream(bytes)){
-            zip.putNextEntry(new ZipEntry("sheets/01 Black.svg"));zip.write("<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes("UTF-8"));zip.closeEntry();
+            // Build 572 contract: only top-level SVG/DXF members of a legacy (manifest-less) ZIP are
+            // cut sheets; a nested vector file (e.g. 570 maze-reference/) is never offered as one.
+            zip.putNextEntry(new ZipEntry("01 Black.svg"));zip.write("<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes("UTF-8"));zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("sheets/02 Nested.svg"));zip.write("<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes("UTF-8"));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("cut-complexity.csv"));zip.write("x".getBytes("UTF-8"));zip.closeEntry();
         }
         List<File> sheets=SharedExportFiles.extractCutSheets(new ByteArrayInputStream(bytes.toByteArray()),SharedExportProvider.root(context));
-        check(sheets.size()==1,"one SVG sheet");
+        check(sheets.size()==1&&sheets.get(0).getName().equals("01 Black.svg"),"exactly the top-level SVG sheet, nested vector not offered: "+sheets);
         Uri uri=SharedExportProvider.uriFor(context,sheets.get(0));
         ContentResolver resolver=context.getContentResolver();
         check("image/svg+xml".equals(resolver.getType(uri)),"MIME type");
