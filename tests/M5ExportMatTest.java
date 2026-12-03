@@ -23,7 +23,10 @@ import java.util.zip.ZipOutputStream;
 public final class M5ExportMatTest {
     static int checks=0;
     static void check(boolean ok,String what){checks++;if(!ok)throw new AssertionError(what);}
-    static final double USABLE=11.5*25.4;
+    /** 582 P0#3: the enforced 12x12 cut-sheet limit (the user's 11 in), not Cricut's 11.5 in. */
+    static final double USABLE=CricutMatPreflight.SHORT_MM;
+    /** Largest "round" artwork the M5 cases use: 0.5 in under the limit (was 11 in under 11.5 in). */
+    static final float ART=(float)(CricutMatPreflight.LIMIT_SHORT_IN-.5);
     static final int CIRCLE=RegistrationMarks.CIRCLE;
 
     static final class Zip {
@@ -119,13 +122,13 @@ public final class M5ExportMatTest {
         int w=84,h=60;
         float d=RegistrationMarks.DEFAULT_DIAMETER_MM,clr=1f;
         for(int colors:new int[]{2,4}){
-            float wmm=11f*25.4f,hmm=wmm*h/w;
+            float wmm=ART*25.4f,hmm=wmm*h/w;
             float[][] compact=RegistrationMarks.aboveBelowPositions(wmm,hmm,d,clr);
-            VinylEngine.Settings sc=std(11f,compact);sc.outerSpacingMm=8f;
+            VinylEngine.Settings sc=std(ART,compact);sc.outerSpacingMm=8f;
             Zip ok=export(OutputDeviceProfile.CRICUT,"12x12",standard(sc,w,h));
-            check(ok.rejected==null,"standard 11in landscape + compact marks fits 12x12: "+(ok.rejected==null?"":ok.rejected.getMessage()));
-            check(ok.w<=USABLE+.001&&ok.h<=USABLE+.001&&Math.abs(ok.w-291.4)<.05,"standard sheet 291.4 mm wide: "+ok.w);
-            check(Math.abs(ok.w-(wmm+12))<.02,"artwork exactly 11.000 in, not resized");
+            check(ok.rejected==null,"standard ART in landscape + compact marks fits 12x12: "+(ok.rejected==null?"":ok.rejected.getMessage()));
+            check(ok.w<=USABLE+.001&&ok.h<=USABLE+.001&&Math.abs(ok.w-(wmm+12))<.05,"standard sheet art + 12 mm wide: "+ok.w);
+            check(Math.abs(ok.w-(wmm+12))<.02,"artwork exactly ART in, not resized");
             int layers=0;
             for(Map.Entry<String,String> e:ok.files.entrySet())if(e.getKey().matches("\\d\\d\\.svg")){
                 layers++;
@@ -135,16 +138,16 @@ public final class M5ExportMatTest {
             check(layers>=2,"multi-layer standard export ("+layers+")");
             SheetFrame fr=SheetFrame.of(wmm,hmm,true,d,clr,compact,8f,false);
             check(java.util.Arrays.deepEquals(fr.marks(),compact)&&Math.abs(fr.paddingMm-6f)<1e-4,"SheetFrame equals pure function");
-            check(CricutSizeAdvisor.estimate(11,w,h,true,d,clr,8f,false,compact).fits12x12,"size advisor agrees");
-            VinylEngine.Settings sl=std(11f,null);
+            check(CricutSizeAdvisor.estimate(ART,w,h,true,d,clr,8f,false,compact).fits12x12,"size advisor agrees");
+            VinylEngine.Settings sl=std(ART,null);
             Zip legacy=export(OutputDeviceProfile.CRICUT,"12x12",standard(sl,w,h));
-            check(legacy.rejected!=null&&legacy.rejected.getMessage().contains("Selected Cricut mat is 12 × 12"),"legacy corners 11in still refused on 12x12");
+            check(legacy.rejected!=null&&legacy.rejected.getMessage().contains("Selected Cricut mat is 12 × 12"),"legacy corners ART in still refused on 12x12");
             Zip legacy24=export(OutputDeviceProfile.CRICUT,"12x24",standard(sl,w,h));
-            check(legacy24.rejected==null&&Math.abs(legacy24.w-295.4)<.05,"legacy corners 295.4 mm accepted on 12x24: "+legacy24.w);
-            StyleKit.Result sr=suiteResult(11f,w,h,Math.max(3,colors));
+            check(legacy24.rejected==null&&Math.abs(legacy24.w-(wmm+16))<.05,"legacy corners art + 16 mm accepted on 12x24: "+legacy24.w);
+            StyleKit.Result sr=suiteResult(ART,w,h,Math.max(3,colors));
             float[][] sm=RegistrationMarks.aboveBelowPositions(sr.widthMm,sr.heightMm,d,clr);
             Zip sz=export(OutputDeviceProfile.CRICUT,"12x12",suite(sr,sm,d));
-            check(sz.rejected==null&&Math.abs(sz.w-(sr.widthMm+12))<.02,"suite 11in + compact fits 12x12: "+(sz.rejected==null?"":sz.rejected.getMessage()));
+            check(sz.rejected==null&&Math.abs(sz.w-(sr.widthMm+12))<.02,"suite ART in + compact fits 12x12: "+(sz.rejected==null?"":sz.rejected.getMessage()));
             for(Map.Entry<String,String> e:sz.files.entrySet())if(e.getKey().matches("\\d\\d\\.svg")){
                 List<double[]> found=markCircles(e.getValue(),d);
                 for(float[] p:sm)check(has(found,p[0]+6.0,p[1]+6.0),"suite "+e.getKey()+": identical marks");
@@ -169,25 +172,26 @@ public final class M5ExportMatTest {
             float[][] far=RegistrationMarks.aboveBelowPositions(sr.widthMm,sr.heightMm+1.5f,d,clr);
             check(!RegistrationMarks.isAboveBelowNear(far,sr.widthMm,sr.heightMm,d,clr),"bottom row 1.5 mm off is manual");
             // The size advisor honours the saved layout at a width other than the current one.
-            check(CricutSizeAdvisor.estimate(11,w,h,true,d,clr,8f,false,
-                CricutSizeAdvisor.layoutMarks(RegistrationMarks.PLACEMENT_ABOVE_BELOW,11,w,h,d,clr)).fits12x12,"advisor: compact 11 in fits 12x12");
-            check(CricutSizeAdvisor.maximumWidthIn(false,w,h,true,d,clr,8f,false,RegistrationMarks.PLACEMENT_ABOVE_BELOW)>=11.0
-                &&CricutSizeAdvisor.maximumWidthIn(false,w,h,true,d,clr,8f,false)<11.0,"advisor: largest width depends on layout");
+            check(CricutSizeAdvisor.estimate(ART,w,h,true,d,clr,8f,false,
+                CricutSizeAdvisor.layoutMarks(RegistrationMarks.PLACEMENT_ABOVE_BELOW,ART,w,h,d,clr)).fits12x12,"advisor: compact ART in fits 12x12");
+            check(CricutSizeAdvisor.maximumWidthIn(false,w,h,true,d,clr,8f,false,RegistrationMarks.PLACEMENT_ABOVE_BELOW)>=ART
+                &&CricutSizeAdvisor.maximumWidthIn(false,w,h,true,d,clr,8f,false)<ART,"advisor: largest width depends on layout");
             String combined=sz.files.get(CombinedLayerSvg.FILENAME);
             check(combined!=null,"single-upload SVG produced");
             SvgDxfR13Exporter.SafetyGeometry cg=SvgDxfR13Exporter.safetyGeometry(combined);
             check(Math.abs(cg.widthMm-sz.w)<.01&&cg.widthMm<=USABLE+.001,"single-upload SVG artboard within 12x12");
             check(sz.files.get(CricutMatPreflight.NOTE_FILE).startsWith("Selected mat: 12 × 12 in"),"CRICUT-MAT.txt names selected mat");
-            float w2=11.25f*25.4f,h2=w2*h/w;
-            VinylEngine.Settings sw=std(11.25f,RegistrationMarks.aboveBelowPositions(w2,h2,d,clr));
-            check(export(OutputDeviceProfile.CRICUT,"12x12",standard(sw,w,h)).rejected!=null,"11.25 in refused on 12x12 even with compact marks");
-            VinylEngine.Settings sb=std(11f,RegistrationMarks.aboveBelowPositions(wmm,hmm,4f,clr));sb.markSizeMm=4f;
+            float w2=(ART+.25f)*25.4f,h2=w2*h/w;
+            VinylEngine.Settings sw=std(ART+.25f,RegistrationMarks.aboveBelowPositions(w2,h2,d,clr));
+            check(export(OutputDeviceProfile.CRICUT,"12x12",standard(sw,w,h)).rejected!=null,"ART + 0.25 in refused on 12x12 even with compact marks");
+            VinylEngine.Settings sb=std(ART,RegistrationMarks.aboveBelowPositions(wmm,hmm,4f,clr));sb.markSizeMm=4f;
             check(export(OutputDeviceProfile.CRICUT,"12x12",standard(sb,w,h)).rejected!=null,"4 mm marks need 7.5 mm margin: refused on 12x12");
         }
     }
 
     static void matEnforcementPaths()throws IOException{
         int w=84,h=60;
+        // An 11 in artwork plus marks exceeds the 11 in 12x12 limit and fits the 12x24 limit.
         VinylEngine.Settings sl=std(11f,null);
         StyleKit.Result sr=suiteResult(11f,w,h,3);
         check(export(OutputDeviceProfile.CRICUT,"12x12",standard(sl,w,h)).rejected!=null,"standard refused on 12x12");

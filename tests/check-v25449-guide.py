@@ -36,7 +36,7 @@ assert 'guide_user_menu' in activity and 'guide_topics' in java
 assert 'setItems(names' in java
 assert 'scroller.scrollTo(0,0)' in java
 assert 'dimensions-dxf.txt' in strings['guide_body_13']
-assert '11.5-inch' in strings['guide_body_7']
+assert '11.5-inch' in strings['guide_body_7'] and '11 × 11 inches' in strings['guide_body_7']
 assert 'Raised edge accent sheet' in strings['guide_body_10']
 assert 'Final render pending' in strings['guide_tip_8']
 assert 'Export project ZIP' in strings['guide_body_15']

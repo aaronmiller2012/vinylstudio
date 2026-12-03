@@ -163,7 +163,7 @@ public final class ExportQualificationMatrix {
                 catch(Throwable e){row(exp,style,name,c.id,dev,"FAIL","final-validation",0,"-","-",e);}
             }catch(Throwable e){
                 String m=String.valueOf(e.getMessage());
-                if(m.contains("Selected Cricut mat")||m.contains("Cricut Maker mat limit"))row(exp,style,name,c.id,dev,"RESTRICTED","mat-preflight",0,"-",CricutMatPreflight.MAT_12X12,e);
+                if(m.contains("Selected Cricut mat")||m.contains("Cricut mat limit"))row(exp,style,name,c.id,dev,"RESTRICTED","mat-preflight",0,"-",CricutMatPreflight.MAT_12X12,e);
                 else if(m.contains("5000-contour")||m.contains("Too many paths in layer"))row(exp,style,name,c.id,dev,"RESTRICTED","complexity",0,"-","-",e);
                 else row(exp,style,name,c.id,dev,"FAIL",stageOf(e),0,"-","-",e);
             }
@@ -334,13 +334,16 @@ public final class ExportQualificationMatrix {
         }
     }
 
-    /** Section 11: an 11 in marked sheet needs a mat that matches the COMPLETE registered sheet. */
+    /** Section 11: a marked sheet near the limit needs a mat that matches the COMPLETE registered sheet.
+     *  582 P0#3: the 12x12 limit is the user's 11 in, so the near-limit artwork is 10.5 in (it was
+     *  11 in against Cricut's 11.5 in): corner marks make 11.13 in (refused), above-and-below 10.97 in. */
     static void mat11Cases(){
-        StyleKit.Result r=new StyleKit.Result(279.4f,279.4f);
-        StyleKit.Layer l=new StyleKit.Layer("square",0xff000000);l.loops.add(new float[]{10,10,269,10,269,269,10,269});r.layers.add(l);
+        final float art=(float)((CricutMatPreflight.LIMIT_SHORT_IN-.5)*25.4);
+        StyleKit.Result r=new StyleKit.Result(art,art);
+        StyleKit.Layer l=new StyleKit.Layer("square",0xff000000);l.loops.add(new float[]{10,10,art-10.4f,10,art-10.4f,art-10.4f,10,art-10.4f});r.layers.add(l);
         for(int layout=0;layout<2;layout++){
-            float[][] custom=layout==1?RegistrationMarks.aboveBelowPositions(279.4f,279.4f,2.5f,1f):null;
-            String id=layout==0?"11in-corner-marks-12x12":"11in-above-below-marks-12x12";
+            float[][] custom=layout==1?RegistrationMarks.aboveBelowPositions(art,art,2.5f,1f):null;
+            String id=layout==0?"10.5in-corner-marks-12x12":"10.5in-above-below-marks-12x12";
             VerifiedExportBundle.Builder b=null;
             try{
                 b=VerifiedExportBundle.builder(new File(tmp,"cache"));
@@ -350,14 +353,14 @@ public final class ExportQualificationMatrix {
                 PreparedExport ready=PreparedExport.seal(b,false,new File(tmp,"cache"));
                 String note=ready.bundle.text(CricutMatPreflight.NOTE_FILE);ready.close();
                 boolean expectFit=layout==1;
-                row("mat-contract",-1,"11in square",id,OutputDeviceProfile.CRICUT,expectFit?"QUALIFIED":"FAIL",expectFit?"complete":"mat-preflight",1,"-",note.split("\n")[0],
-                    expectFit?null:new AssertionError("corner marks at 11 in were accepted for 12x12"));
+                row("mat-contract",-1,"10.5in square",id,OutputDeviceProfile.CRICUT,expectFit?"QUALIFIED":"FAIL",expectFit?"complete":"mat-preflight",1,"-",note.split("\n")[0],
+                    expectFit?null:new AssertionError("corner marks at 10.5 in (11.13 in sheet) were accepted for 12x12"));
             }catch(Throwable t){
                 if(b!=null)b.close();
-                // 11 in + corner marks = 11.63 in square: larger than ANY Cricut mat's 11.5 in short side.
+                // 10.5 in + corner marks = 11.13 in square: over the 11 in short side of both mats.
                 String m=String.valueOf(t.getMessage());
-                boolean expected=layout==0&&(m.contains("Selected Cricut mat is 12 × 12")||m.contains("Cricut Maker mat limit"));
-                row("mat-contract",-1,"11in square",id,OutputDeviceProfile.CRICUT,expected?"RESTRICTED":"FAIL","mat-preflight",0,"-","12x12",t);
+                boolean expected=layout==0&&(m.contains("Selected Cricut mat is 12 × 12")||m.contains("Cricut mat limit"));
+                row("mat-contract",-1,"10.5in square",id,OutputDeviceProfile.CRICUT,expected?"RESTRICTED":"FAIL","mat-preflight",0,"-","12x12",t);
                 if(expected&&!ExportFailureText.headline(ExportFailureText.Stage.VALIDATE,t).toLowerCase(Locale.ROOT).contains("mat"))
                     failures.add("mat refusal headline is not specific");
             }

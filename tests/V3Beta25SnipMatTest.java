@@ -9,22 +9,33 @@ import java.util.zip.ZipOutputStream;
 public final class V3Beta25SnipMatTest {
     private static void ok(boolean value,String message){if(!value)throw new AssertionError(message);}
     private static void mat()throws Exception {
-        CricutMatPreflight.requireFits(291.7,291.7,"fit.svg");
+        // 582 P0#3: the enforced envelope is the user's 11 in limit, stricter than Cricut's 11.5 in.
+        CricutMatPreflight.requireFits(279.0,279.0,"fit.svg");
+        boolean manufacturerOnly=false;
+        try{CricutMatPreflight.requireFits(291.7,291.7,"manufacturer.svg");}
+        catch(IOException bad){manufacturerOnly=bad.getMessage().contains("mat limit");}
+        ok(manufacturerOnly,"11.48 in sheet accepted over the 11 in limit");
         boolean rejected=false;
         try{CricutMatPreflight.requireFits(315.544,315.544,"oversized.svg");}
         catch(IOException bad){rejected=bad.getMessage().contains("mat limit");}
         ok(rejected,"Cricut oversized 11-inch legacy sheet not rejected");
-        CricutMatPreflight.requireFits(290,596.0,"long-mat.svg");
+        CricutMatPreflight.requireFits(279,596.0,"long-mat.svg");
         rejected=false;
         try{CricutMatPreflight.requireFits(300,600,"too-long.svg");}
         catch(IOException expected){rejected=true;}
         ok(rejected,"12x24 limit bypassed");
     }
     private static void registration()throws Exception {
-        float mm=11*25.4f,size=12f,clear=2.286f;
+        // The near-limit circle: 0.5 in under the enforced short-axis limit, as 11 in was under 11.5 in.
+        float mm=(float)((CricutMatPreflight.LIMIT_SHORT_IN-.5)*25.4),size=12f,clear=2.286f;
         RegistrationMarks.Layout compact=RegistrationMarks.artworkLayout(mm,mm,size,clear,null,8f,true);
         ok(compact.paddingMm<6.35f,"didn't reclaim circular border padding");
-        ok(mm+2*compact.paddingMm<=11.5f*25.4f,"circular artboard still oversized");
+        ok(mm+2*compact.paddingMm<=CricutMatPreflight.SHORT_MM,"circular artboard still oversized");
+        // An 11 in circle has no blank border left under the 11 in limit: its padding is not
+        // invented away, so the Cricut check refuses it instead of clipping marks or rescaling.
+        float eleven=11*25.4f;
+        RegistrationMarks.Layout full=RegistrationMarks.artworkLayout(eleven,eleven,size,clear,null,8f,true);
+        ok(eleven+2*full.paddingMm>CricutMatPreflight.SHORT_MM,"11 in circle squeezed into the 11 in limit");
         ok(compact.positions[0][0]>0,"automatic mark not in unused corner");
         ok(RegistrationCutGeometry.basic(mm,mm,size,clear,compact.positions).valid(),"compact marks contact");
         // A manually moved mark is never overwritten or implicitly re-centered.
@@ -38,7 +49,7 @@ public final class V3Beta25SnipMatTest {
     }
     private static void underlay()throws Exception {
         VinylEngine.Settings s=VinylEngine.Settings.defaults();
-        s.widthMm=11f*25.4f;s.marginMm=4.445f;s.minimumMm=.254f;
+        s.widthMm=(float)((CricutMatPreflight.LIMIT_SHORT_IN-.5)*25.4);s.marginMm=4.445f;s.minimumMm=.254f;
         s.outerSpacingMm=8;s.markSizeMm=12;s.registrationClearanceMm=2.286f;
         s.circleCrop=true;s.registration=true;
         s.snips=new SnipMask();
@@ -47,7 +58,7 @@ public final class V3Beta25SnipMatTest {
         int[] white=new int[128*128];Arrays.fill(white,0xffffffff);
         AutoSilhouetteUnderlay.Output base=AutoSilhouetteUnderlay.make(s,white,128,128,0xffffffff);
         ok(base!=null,"no base generated");
-        ok(base.result.boardW<=11.5f*25.4f+.002f,"underlay is wider than Maker mat");
+        ok(base.result.boardW<=CricutMatPreflight.SHORT_MM+.002f,"underlay is wider than the 11 in Cricut limit");
         ok(VinylEngine.validateMarks(base.result)==null,"underlay overlaps registration");
         FinalCutSheetSafety.Report inspected=FinalCutSheetSafety.inspect("base.svg",base.svg(),s.minimumMm);
         ok(inspected.unverified==0&&inspected.critical==0&&inspected.narrow==0,

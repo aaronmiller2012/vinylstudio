@@ -75,11 +75,14 @@ public final class V3MathRepairTest {
         ok(Math.abs(invalid.sheetWidthMm-295.4)<.005,"Registration sheet envelope arithmetic changed");
         ok(!invalid.fits12x12&&!invalid.fits12x24,"11-inch art plus marks incorrectly fits Cricut mat");
         double max=CricutSizeAdvisor.maximumWidthIn(false,1,1,true,2.5f,1f,8f,false);
-        ok(max>10.86&&max<10.88,"Expected roughly 10.870in safe max, got "+max);
+        // 582 P0#3: 11 in limit minus 2 x 8 mm padding (was 10.870 in against 11.5 in).
+        ok(max>10.36&&max<10.38,"Expected roughly 10.370in safe max, got "+max);
         ok(CricutSizeAdvisor.estimate(max,1,1,true,2.5f,1f,8f,false).fits12x12,
             "Advertised 12x12 width is actually too large");
-        ok(CricutSizeAdvisor.estimate(10.5,1,1,true,2.5f,1f,8f,false).fits12x12,
+        ok(CricutSizeAdvisor.estimate(10.25,1,1,true,2.5f,1f,8f,false).fits12x12,
             "Viable 12x12 art incorrectly rejected");
+        ok(!CricutSizeAdvisor.estimate(10.5,1,1,true,2.5f,1f,8f,false).fits12x12,
+            "10.5 in art plus 8 mm padding (11.13 in) accepted over the 11 in limit");
         ok(Math.abs(CricutSizeAdvisor.estimate(10.5,1,1,false,2.5f,1f,8f,false).sheetWidthMm-(10.5*25.4+16))<.0001,
             "Unregistered art lost its actual outer-spacing padding");
         System.out.println("PASS M03 12x12/12x24 envelope and useful size advice");

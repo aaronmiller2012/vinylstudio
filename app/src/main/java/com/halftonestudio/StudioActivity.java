@@ -8646,7 +8646,7 @@ public class StudioActivity extends Activity {
         ctrl.addView(text(getString(R.string.ui_size_changes_the_real_cut_shape),12,MUTED,false));
         inchSlider(ctrl,"Registration clearance",settings.registrationClearanceMm,.02f,.20f,.01f,v->{settings.registrationClearanceMm=v;requestRegistrationRender();});
         action(ctrl,"Reset all four marks",()->{checkpoint();settings.marks=null;settings.marksAutoCompact=false;markIndex=0;requestRegistrationRender();});
-        // M5: compact layout lets 11 in landscape artwork fit a 12 x 12 mat (291.4 mm sheet).
+        // M5: the compact layout needs no side margin, so wider landscape artwork fits the 12 x 12 limit.
         boolean compact=settings.markLayout==RegistrationMarks.PLACEMENT_ABOVE_BELOW;
         action(ctrl,compact?"Mark layout: above and below ✓ (use corners)":"Mark layout: corners ✓ (use above and below)",()->{
             checkpoint();
@@ -8704,10 +8704,10 @@ public class StudioActivity extends Activity {
         if(CricutMatPreflight.fitsMat(low.sheetWidthMm,low.sheetHeightMm,mat))return false;
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(getString(R.string.ui_cricut_mat_size_warning))
             .setMessage(String.format(Locale.US,"Each cut sheet is at least %.2f × %.2f in%s. "+
-                "That does not fit the selected %s mat (cutting area about %s in). "+
+                "That does not fit the selected %s mat (cut-sheet limit %s; Cricut's stated area is %s). "+
                 "Nothing was exported and the artwork was not resized.",
                 low.sheetWidthMm/25.4,low.sheetHeightMm/25.4,settings.registration?" including registration marks":"",
-                CricutMatPreflight.matLabel(mat),CricutMatPreflight.MAT_12X24.equals(mat)?"11.5 × 23.5":"11.5 × 11.5"))
+                CricutMatPreflight.matLabel(mat),CricutMatPreflight.limitLabel(mat),CricutMatPreflight.hardwareLabel(mat)))
             .setNegativeButton("Cancel",null)
             .setNeutralButton(getString(R.string.ui_change_size),(d,w)->showFinishedSizeDialog());
         // M10: prefer keeping the 12 x 12 mat by switching the mark layout when that alone makes it fit.

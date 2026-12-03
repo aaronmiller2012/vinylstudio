@@ -34,7 +34,9 @@ import java.util.zip.ZipOutputStream;
  */
 public final class V3ExportSheetContractTest {
     static final float MARK_MM=7.3f, CLEAR_MM=1f, MIN_CUT=.254f;
-    static final float[] SIZES={76.2f,266.7f}; // 3 in and 10.5 in: the largest portrait width whose marked sheet fits a 12 in mat
+    // 3 in and 10 in: a large portrait width whose marked sheet (10.85 in wide with these marks) fits
+    // the 11 in Cricut cut-sheet limit (582 P0#3; it was 10.5 in against Cricut's 11.5 in).
+    static final float[] SIZES={76.2f,254f};
     static final List<String> failures=new ArrayList<>();
     static int checks;
 
@@ -293,6 +295,6 @@ public final class V3ExportSheetContractTest {
             throw new AssertionError(failures.size()+" export sheet contract failures");
         }
         System.out.println("PASS export sheet contract: "+checks+" checks over standard, suite, tessellation, cell and stencil exports"+
-            " (with/without Snip base, standard/circle crop, 3 in/10.5 in)");
+            " (with/without Snip base, standard/circle crop, 3 in/10 in)");
     }
 }

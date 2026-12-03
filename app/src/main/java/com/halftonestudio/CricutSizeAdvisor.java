@@ -9,8 +9,9 @@ import java.util.Locale;
  */
 public final class CricutSizeAdvisor {
     private CricutSizeAdvisor() {}
-    private static final double SHORT=11.5*25.4;
-    private static final double LONG=23.5*25.4;
+    // 582 P0#3: the one enforced Cricut cut-sheet envelope (user limit, not the manufacturer area).
+    private static final double SHORT=CricutMatPreflight.SHORT_MM;
+    private static final double LONG=CricutMatPreflight.LONG_MM;
     public static final class Estimate {
         public final double artWidthMm,artHeightMm,sheetWidthMm,sheetHeightMm;
         public final boolean fits12x12,fits12x24;
@@ -106,8 +107,8 @@ public final class CricutSizeAdvisor {
     }
     /**
      * M10: the other registration layout when it fits {@code mat} and the current one does not, else -1.
-     * With corner marks an 11 in square or landscape sheet is 295.4 mm wide, wider than the 292.1 mm
-     * cutting area of BOTH Cricut mats; above-and-below marks need no side margin (291.4 mm). Pure
+     * Corner marks add 16 mm to the sheet width, above-and-below marks only 12 mm (no side margin),
+     * so near the 11 in (279.4 mm) cut-sheet limit the compact layout can keep the 12 x 12 mat. Pure
      * advice: the artwork size and the user's layout are never changed here.
      */
     public static int betterLayout(double artWidthIn,double sourceW,double sourceH,boolean registration,

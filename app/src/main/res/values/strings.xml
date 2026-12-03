@@ -50,7 +50,7 @@
     <string name="guide_body_6">Lower the layer count in Colors or Layers. Supported styles try to keep useful colors. Similar colors add cutting work without improving the picture.</string>
     <string name="guide_tip_6">Keep one dark, one middle and one light vinyl, then add more only if needed.</string>
     <string name="guide_title_7">Will it fit my mat?</string>
-    <string name="guide_body_7">On a 12 × 12 mat the app checks an 11.5-inch usable span. Height, padding and marks all count, so aim for about 11 inches or less.</string>
+    <string name="guide_body_7">On a 12 × 12 mat each cut sheet must fit within 11 × 11 inches, stricter than Cricut\'s 11.5-inch cutting area. Height, padding and registration marks all count.</string>
     <string name="guide_tip_7">At 3–4 inches use fewer colors and bigger shapes. Never shrink one sheet on its own.</string>
     <string name="guide_title_8">Preview looks wrong or slow?</string>
     <string name="guide_body_8">Let go of the slider and wait for the final render. Tap Show controls if the canvas is full screen. Lower density if rendering is slow.</string>

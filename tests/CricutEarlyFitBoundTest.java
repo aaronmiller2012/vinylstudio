@@ -8,14 +8,16 @@ public final class CricutEarlyFitBoundTest {
     private static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
     private static final double EPS=.002;
     public static void main(String[] args){
-        double inches=10.9;
+        // 582 P0#3: boundaries follow the enforced 11 in limit (was 10.9 / 11.4 against 11.5 in).
+        final double limitIn=CricutMatPreflight.LIMIT_SHORT_IN;
+        double inches=limitIn-.6;
         CricutSizeAdvisor.Estimate high=CricutSizeAdvisor.estimate(inches,100,100,true,2.5f,1f,0f,false);
         CricutSizeAdvisor.Estimate low=CricutSizeAdvisor.minimumEstimate(inches,100,100,true,2.5f,1f,0f,false,null);
         check(!high.fits12x12&&low.fits12x12,"Small-margin sheet wrongly refused");
         SheetFrame standard=SheetFrame.of((float)(inches*25.4),(float)(inches*25.4),true,2.5f,1f,null,0f,false);
         check(Math.abs(low.sheetWidthMm-standard.boardWidthMm())<EPS,"Lower bound disagrees with standard frame");
         check(CricutMatPreflight.fitsMat(standard.boardWidthMm(),standard.boardHeightMm(),"12x12"),"Standard frame does not fit");
-        check(CricutSizeAdvisor.minimumEstimate(11.4,100,100,false,2.5f,1f,30f,false,null).fits12x12,"Unmarked specialty may have no margin");
+        check(CricutSizeAdvisor.minimumEstimate(limitIn-.1,100,100,false,2.5f,1f,30f,false,null).fits12x12,"Unmarked specialty may have no margin");
         check(!CricutSizeAdvisor.minimumEstimate(12,100,100,false,2.5f,1f,0f,false,null).fits12x24,"Oversize art passes lower bound");
         Random random=new Random(581);
         for(int i=0;i<2000;i++){

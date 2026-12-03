@@ -18,7 +18,8 @@ import java.util.zip.ZipOutputStream;
  *  - Standard engine (VinylEngine) and a suite style (Prismatic Chevron) at 4, 6, 8 and 11 in,
  *    portrait, landscape and square.
  *  - The selected mat is authoritative: a 12x12 selection rejects any sheet larger than
- *    11.5 x 11.5 in; a 12x24 selection accepts up to 11.5 x 23.5 in. Nothing is rescaled:
+ *    11 x 11 in; a 12x24 selection accepts up to 11 x 23.5 in (582 P0#3: the user's 11 in limit,
+ *    stricter than Cricut's 11.5 in cutting area). Nothing is rescaled:
  *    accepted sheets keep exactly the requested artwork width.
  *  - The Size dialog estimate never under-reports an exporter's sheet, and the early
  *    (pre-render) refusal bound never over-reports it, so it cannot refuse a sheet that fits.
@@ -27,7 +28,7 @@ import java.util.zip.ZipOutputStream;
 public final class MatFitQualificationTest {
     static int checks=0;
     static void check(boolean ok,String what){checks++;if(!ok)throw new AssertionError(what);}
-    static final double USABLE=11.5*25.4,LONG=23.5*25.4;
+    static final double USABLE=CricutMatPreflight.SHORT_MM,LONG=CricutMatPreflight.LONG_MM;
 
     static final class Export {
         double w,h;String note;Map<String,byte[]> files=new HashMap<>();IOException rejected;
@@ -77,7 +78,7 @@ public final class MatFitQualificationTest {
                 String.format(Locale.US,"%s: early refusal bound %.2fx%.2f exceeds the actual sheet %.2fx%.2f",
                     label,low.sheetWidthMm,low.sheetHeightMm,w,h));
             boolean fits12=w<=USABLE+.001&&h<=USABLE+.001;
-            check(fits12==(short12.rejected==null),label+": 12x12 selection must accept exactly the sheets within 11.5 x 11.5 in ("+
+            check(fits12==(short12.rejected==null),label+": 12x12 selection must accept exactly the sheets within the 11 x 11 in limit ("+
                 String.format(Locale.US,"%.2fx%.2f mm",w,h)+")"+(short12.rejected==null?"":": "+short12.rejected.getMessage()));
             if(!fits12){
                 String msg=short12.rejected.getMessage();
@@ -135,12 +136,12 @@ public final class MatFitQualificationTest {
     static void boundaries()throws IOException{
         check(CricutMatPreflight.normalizeMat(null)==null&&CricutMatPreflight.normalizeMat("24x24")==null,
             "unknown mats are not selections");
-        check(CricutMatPreflight.fitsMat(292.1,292.1,"12x12")&&!CricutMatPreflight.fitsMat(292.2,292.1,"12x12"),"12x12 edge");
-        check(CricutMatPreflight.fitsMat(292.1,596.9,"12x24")&&CricutMatPreflight.fitsMat(596.9,292.1,"12x24"),"12x24 both orientations");
-        check(!CricutMatPreflight.fitsMat(292.2,292.2,"12x24"),"over 11.5 in both sides fits no mat");
-        CricutMatPreflight.requireFits(290,500,"legacy.svg",null); // no selection: legacy 12x24 limit
+        check(CricutMatPreflight.fitsMat(USABLE,USABLE,"12x12")&&!CricutMatPreflight.fitsMat(USABLE+.1,USABLE,"12x12"),"12x12 edge");
+        check(CricutMatPreflight.fitsMat(USABLE,LONG,"12x24")&&CricutMatPreflight.fitsMat(LONG,USABLE,"12x24"),"12x24 both orientations");
+        check(!CricutMatPreflight.fitsMat(USABLE+.1,USABLE+.1,"12x24"),"over the 11 in limit on both sides fits no mat");
+        CricutMatPreflight.requireFits(279,500,"legacy.svg",null); // no selection: legacy 12x24 limit
         boolean refused=false;
-        try{CricutMatPreflight.requireFits(290,500,"x.svg","12x12");}catch(IOException e){refused=true;}
+        try{CricutMatPreflight.requireFits(279,500,"x.svg","12x12");}catch(IOException e){refused=true;}
         check(refused,"12x12 selection refuses a 12x24 sheet");
         // Custom marks enlarge the estimate exactly as they enlarge the exported frame.
         float wmm=6*25.4f,hmm=wmm;

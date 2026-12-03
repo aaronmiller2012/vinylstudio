@@ -49,11 +49,13 @@ public final class Audit575GeometryTest {
         check(CutSvgCompatibility.verify(svgPaths(5001, true)) == 1, "compound subpaths counted as elements");
     }
     private static void matBoundaries() throws IOException {
-        check("12x12".equals(CricutMatPreflight.requiredMat(292.1, 292.1)), "short mat boundary");
-        check("12x24".equals(CricutMatPreflight.requiredMat(292.1, 596.9)), "long mat boundary");
-        check("12x24".equals(CricutMatPreflight.requiredMat(596.9, 292.1)), "rotated long mat boundary");
-        check(CricutMatPreflight.requiredMat(292.11, 292.11) == null, "oversized square accepted");
-        check(CricutMatPreflight.requiredMat(292.1, 596.91) == null, "oversized long sheet accepted");
+        // 582 P0#3: the enforced envelope is the user's 11 in limit (11 x 11 / 11 x 23.5 in).
+        check("12x12".equals(CricutMatPreflight.requiredMat(279.4, 279.4)), "short mat boundary");
+        check("12x24".equals(CricutMatPreflight.requiredMat(279.4, 596.9)), "long mat boundary");
+        check("12x24".equals(CricutMatPreflight.requiredMat(596.9, 279.4)), "rotated long mat boundary");
+        check(CricutMatPreflight.requiredMat(279.41, 279.41) == null, "oversized square accepted");
+        check(CricutMatPreflight.requiredMat(279.4, 596.91) == null, "oversized long sheet accepted");
+        check(CricutMatPreflight.requiredMat(292.1, 292.1) == null, "manufacturer 11.5 in sheet accepted over the 11 in limit");
         check(CricutMatPreflight.requiredMat(Double.NaN, 100) == null, "NaN accepted");
         check(CricutMatPreflight.requiredMat(100, Double.POSITIVE_INFINITY) == null, "infinite dimension accepted");
         check(CricutMatPreflight.requiredMat(0, 100) == null, "zero dimension accepted");

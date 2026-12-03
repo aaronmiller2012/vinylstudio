@@ -152,7 +152,7 @@ public final class RegistrationMarks {
     /** Physical artboard for automatic circular registration. Keep the marks
      * at the same artwork-local coordinates on every color sheet. Preserve
      * every custom layout and rectangular artwork padding without modification.
-     * The 11.5in limit is checked again by the Cricut output gate; this only
+     * The Cricut cut-sheet limit is checked again by the Cricut output gate; this only
      * recovers unused border area, never scales an SVG.
      */
     public static Layout artworkLayout(float width,float height,float diameterMm,
@@ -163,7 +163,7 @@ public final class RegistrationMarks {
         float[][] outside=defaultPositions(width,height,diameterMm,clearanceMm);
         if(automatic[0][0]==outside[0][0]&&automatic[0][1]==outside[0][1])
             return layout(width,height,diameterMm,clearanceMm,null,requestedPaddingMm);
-        final float makerShortMm=11.5f*25.4f;
+        final float makerShortMm=(float)CricutMatPreflight.SHORT_MM; // 582 P0#3: the enforced limit
         float budget=(makerShortMm-Math.max(width,height))*.5f-.15f;
         float requested=Math.max(0f,requestedPaddingMm);
         // If artwork itself does not fit, do not invent an impossible smaller
