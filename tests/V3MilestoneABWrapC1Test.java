@@ -10,7 +10,9 @@ import java.util.zip.*;
  */
 public final class V3MilestoneABWrapC1Test {
     private static void require(boolean yes,String why){if(!yes)throw new AssertionError(why);}
-    private static String svg(String content){return "<svg xmlns='http://www.w3.org/2000/svg' width='285mm' height='285mm' viewBox='0 0 285 285'>"+content+"</svg>";}
+    // 582 P0#3: 279 mm keeps the synthetic sheet inside the 11 in (279.4 mm) Cricut cut-sheet limit,
+    // so the contour limit (not the mat) is what blocks the oversize case below.
+    private static String svg(String content){return "<svg xmlns='http://www.w3.org/2000/svg' width='279mm' height='279mm' viewBox='0 0 279 279'>"+content+"</svg>";}
     private static byte[] zip(String svg,int target) throws Exception{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(ZipOutputStream out=new ZipOutputStream(bytes)){
@@ -89,7 +91,7 @@ public final class V3MilestoneABWrapC1Test {
     private static void complexity() throws Exception{
         byte[] clear=zip(svg("<rect x='5' y='5' width='20' height='20'/><circle cx='60' cy='60' r='3'/>"),OutputDeviceProfile.CRICUT);
         String report=entry(clear,"cut-complexity.csv");
-        require(report.contains("sheet.svg,SVG,285.000,285.000,1,1,0,2,5000,COUNTED"),"Missing C1 output count");
+        require(report.contains("sheet.svg,SVG,279.000,279.000,1,1,0,2,5000,COUNTED"),"Missing C1 output count");
         require(entry(clear,"cut-sheet-safety.csv").contains("INSPECTED"),"A1 safety report lost");
         // More than the documented Cricut SVG path limit; no automatic removal.
         StringBuilder many=new StringBuilder();
