@@ -620,6 +620,7 @@ final class DeviceRegression {
     void legacyCutWidthFloor()throws Exception{
         requireSandbox();launch();
         try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic: a bench or failed case may leave e.g. an 11 in width
             importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
             check(waitSettled(120_000),"Round Dots did not settle");
             final float floor=VinylEngine.MINIMUM_CUT_WIDTH_MM;
@@ -666,6 +667,7 @@ final class DeviceRegression {
     void cmykDeleteKeepsDormantAccents()throws Exception{
         requireSandbox();launch();
         try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic: a bench or failed case may leave e.g. an 11 in width
             importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
             check(waitSettled(120_000),"Round Dots did not settle");
             onMain(()->{activity.cmykPresetForTest();activity.layerCountCommitForTest(8);return null;});
@@ -770,6 +772,7 @@ final class DeviceRegression {
     void spotMoveKeepsHue()throws Exception{
         requireSandbox();launch();
         try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic: a bench or failed case may leave e.g. an 11 in width
             importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
             check(waitSettled(120_000),"Round Dots did not settle");
             onMain(()->{activity.spotPresetForTest(0);return null;});
@@ -806,6 +809,7 @@ final class DeviceRegression {
         final String name="582 hue check";
         try{
             onMain(()->activity.deleteNamedPaletteForTest(name));
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic: a bench or failed case may leave e.g. an 11 in width
             importPortrait();
             style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.POSTER_STENCIL));
             check(waitSettled(180_000),"Poster did not settle");
