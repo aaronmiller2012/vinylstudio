@@ -14,7 +14,7 @@ assert '"Relink master screen controls"' in s
 assert 'settings.linkedControls=false;settings.anglePreset=' not in s
 assert s.count('tessellationGapSlider(host,')==4
 assert 'normalizeTessellationGap();' in s
-assert 'StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,settings.minimumMm)+.06f' in s
+assert 'StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,cutMinimumMm())+.06f' in s
 assert 'SliderRangePolicy.format(value,increment,label.contains("%"))' in s
 assert 'bar.setProgress(initialProgress);' in s
 assert 'boolean ab=polygonsContact(marks[0],marks[1])' in p

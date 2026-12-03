@@ -86,7 +86,7 @@ public class StudioActivity extends Activity {
         final Object source=currentSpecialtyRiskSource();
         if(source==null){toast(getString(R.string.ui_this_is_a_pen_path_not));return;}
         final int token=alternateGeneration;
-        final float minimum=settings.minimumMm;
+        final float minimum=cutMinimumMm();
         final float gap=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,minimum);
         final int styleId=newStyleId;
         showCutRiskMarkers=true;
@@ -321,7 +321,7 @@ public class StudioActivity extends Activity {
         newStyleCutStage=null;stippleCutResult=null;stippleCutGeneration=-1;stippleCutFailedGeneration=-1;
     }
     private boolean newStyleCutReady(){
-        return SuiteCutStage.reusable(newStyleCutStage,newStyleResult,newStyleId,settings.minimumMm,settings.bridgeMm)!=null;
+        return SuiteCutStage.reusable(newStyleCutStage,newStyleResult,newStyleId,cutMinimumMm(),settings.bridgeMm)!=null;
     }
     /** Publishes cut-ready geometry for the render that produced {@code generated} (UI thread). */
     private void publishNewStyleCut(int token,StyleKit.Result generated,SuiteCutStage stage,
@@ -348,7 +348,7 @@ public class StudioActivity extends Activity {
     private void startNewStyleCutPreparation(int token,StyleKit.Result shown,StyleKit.Result prepareFrom,int style,int variant,int colorCount){
         final StyleKit.Result generated=shown;
         cancelNewStyleCutPreparation();
-        final float min=settings.minimumMm,bridge=settings.bridgeMm;
+        final float min=cutMinimumMm(),bridge=settings.bridgeMm;
         try{
             newStyleCutJob=renderController.cutPreparation().submit(()->{
                 try{
@@ -497,7 +497,7 @@ public class StudioActivity extends Activity {
         preparedPhotoPaletteKey=key;preparedPhotoPalette=null;preparedPhotoColorPixels=null;
         final SnipMask mask=settings.snips==null?null:settings.snips.copy();
         final boolean circle=settings.circleCrop;
-        final VinylEngine.Settings levels=settings.copy();
+        final VinylEngine.Settings levels=CutWidthPolicy.snapshot(settings);
         try{
             paletteWorker.submit(()->{
                 Bitmap prepared=null,scaled=null;
@@ -1687,6 +1687,8 @@ public class StudioActivity extends Activity {
         info.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label)
             .setMessage(explanation).setPositiveButton("Close",null).show());
     }
+    /** 582 P0#4: the minimum cut width every render, check and export uses (stored value raised to the software floor). */
+    private float cutMinimumMm(){return CutWidthPolicy.effectiveMm(settings.minimumMm);}
     private static String inches(float mm){return String.format(Locale.US,"%.3f in",VinylEngine.toInches(mm));}
     private void inchSlider(LinearLayout parent,String label,float valueMm,float minIn,float maxIn,float stepIn,java.util.function.Consumer<Float> onMillimeters){
         LinearLayout row=horizontal(parent);String friendly=VinylPlainLanguage.label(label);
@@ -1711,7 +1713,7 @@ public class StudioActivity extends Activity {
     }
     /** Render-aware spacing limits; invalid imported values remain explicit until the user edits. */
     private void asciiSpacingSlider(LinearLayout parent,String label,float valueMm,int layerIndex,java.util.function.Consumer<Float> setter){
-        float floor=AsciiSliderLimits.floorIn(settings,layerIndex);
+        float floor=AsciiSliderLimits.floorIn(CutWidthPolicy.snapshot(settings),layerIndex); // 582 P0#4: the render snapshot
         if(!AsciiSliderLimits.hasRange(floor)){
             parent.addView(text(String.format(Locale.US,"%s: saved %.3f in · required %.3f in. No safe spacing in the current control range. Increase Shape Size or review cut width/gap.",label,VinylEngine.toInches(valueMm),floor),12,0xffFFD093,true));
             return;
@@ -2271,7 +2273,7 @@ public class StudioActivity extends Activity {
         AutoPhotoTuner.Suggestion start=selectionSuggestion(LineArtEngine.isLineStyle(style)?
             AutoPhotoTuner.LINES:AutoPhotoTuner.SHAPES);
         if(start!=null){
-            settings.masterSpacingMm=Math.max(settings.minimumMm,start.spacingMm);
+            settings.masterSpacingMm=Math.max(cutMinimumMm(),start.spacingMm);
             settings.masterContrast=start.screenContrast;
             if(LineArtEngine.isLineStyle(style)){
                 settings.lineMaxFraction=start.lineWidth;
@@ -2814,7 +2816,7 @@ public class StudioActivity extends Activity {
         SmartHalftonePresets.apply(settings,settings.pattern,chosenProfile,w,h);retainCutMaterialProfile();setToolInternal(tool);requestRender();
     }
     private void autoFitPaths(){if(photo==null||pixels==null){toast(getString(R.string.ui_import_and_crop_first));return;}
-        final VinylEngine.Settings source=settings.copy();final int[] input=pixels;final int w=imageW,h=imageH;final int profile=chosenProfile;
+        final VinylEngine.Settings source=CutWidthPolicy.snapshot(settings);final int[] input=pixels;final float storedMinimumMm=settings.minimumMm;final int w=imageW,h=imageH;final int profile=chosenProfile;
         final int requested=++serial;handler.removeCallbacks(renderDebounce);status.setText(R.string.quality_fitting_every_svg_independently);
         scheduleDiskJob(()->{try{
             int[] fittedPixels=ImageLevels.isNeutral(source)?input:ImageLevels.apply(input,w,h,source);
@@ -2822,7 +2824,7 @@ public class StudioActivity extends Activity {
             VinylSizing.Fit fit=VinylSizing.fit(fittedPixels,w,h,source,profile);
             CanvasGeometry fitGeometry=CanvasGeometry.create(fit.result);
             postUi(()->{if(requested!=serial)return;
-            checkpoint();settings=fit.settings;latest=fit.result;canvasGeometry=fitGeometry;renderedSerial=requested;
+            checkpoint();fit.settings.minimumMm=storedMinimumMm;settings=fit.settings;latest=fit.result;canvasGeometry=fitGeometry;renderedSerial=requested;
             rebuildLayers();setToolInternal(tool);artwork.invalidate();status.setText(svgStatus(fit.result));
             toast("Spacing chosen for "+VinylSizing.PROFILES[profile]+" · most complex SVG: "+fit.maxLayer+" paths");
         });}catch(Exception err){postUi(()->{if(requested==serial){status.setText(getString(R.string.status_auto_fit_failed,friendlyFailure(err,"Unable to fit this artwork")));toast(getString(R.string.ui_try_easy_weed_or_a_smaller));}});}});
@@ -2979,7 +2981,7 @@ public class StudioActivity extends Activity {
         AutoPhotoTuner.Stats stats=selectionPhotoStats();
         if(stats==null)return null;
         try{return AutoPhotoTuner.suggest(stats,family,AutoPhotoTuner.BALANCED,
-            settings.widthMm,Math.max(VinylEngine.MINIMUM_CUT_WIDTH_MM,settings.minimumMm));}
+            settings.widthMm,Math.max(VinylEngine.MINIMUM_CUT_WIDTH_MM,cutMinimumMm()));}
         catch(IllegalArgumentException invalid){return null;}
     }
     /** Saved-project art-engine IDs remain stable when the picker entries move. */
@@ -3003,7 +3005,7 @@ public class StudioActivity extends Activity {
             newStyleSmoothing=OrganicFlowCutSmoother.DEFAULT;
         }else {
             PhotoStyleDefaults.Initial initial=PhotoStyleDefaults.forNewStyle(id,
-                selectionPhotoStats(),settings.minimumMm,settings.widthMm);
+                selectionPhotoStats(),cutMinimumMm(),settings.widthMm);
             newStyleDetail=initial.detail;
             newStyleWeightMm=initial.weightMm;
             newStyleLeadMm=initial.leadMm;
@@ -3984,7 +3986,7 @@ public class StudioActivity extends Activity {
      * preview, and the physical floors come from the selected material, never from these sliders. */
     private void mazeControls(LinearLayout host){
         VinylStyleSuite.Config probe=new VinylStyleSuite.Config();probe.weightMm=newStyleWeightMm;
-        probe.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,settings.minimumMm);
+        probe.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,cutMinimumMm());
         float floor=Math.max(.8f,probe.gapMm);
         slider(host,"Passage width · mm",Math.max(floor,newStyleWeightMm),floor,Math.max(floor+.7f,1.5f),.1f,v->{newStyleWeightMm=v;requestAlternate();});
         slider(host,"Photo contrast · facial detail",mazeContrast,0,100,5,v->{mazeContrast=Math.round(v);requestAlternate();});
@@ -4515,8 +4517,8 @@ public class StudioActivity extends Activity {
             curveVinylRibbon=!curveVinylRibbon;setToolInternal(1);requestAlternate();});
         if(curveVinylRibbon){
             // D8: ranges start at the material's cut minimum / weed gap (the render applies the same floor).
-            final float featureFloor=PhysicalSliderFloor.featureMm(settings.minimumMm);
-            final float gapFloor=PhysicalSliderFloor.gapMm(settings.bridgeMm,settings.minimumMm);
+            final float featureFloor=PhysicalSliderFloor.featureMm(cutMinimumMm());
+            final float gapFloor=PhysicalSliderFloor.gapMm(settings.bridgeMm,cutMinimumMm());
             float[] ribbonRange=PhysicalSliderFloor.range(.55f,3.0f,featureFloor,.05f);
             slider(host,"Maximum vinyl ribbon width · mm",PhysicalSliderFloor.effective(curveRibbonWidthMm,ribbonRange[0]),ribbonRange[0],ribbonRange[1],.05f,v->{curveRibbonWidthMm=v;curveMinFeatureMm=Math.min(curveMinFeatureMm,curveRibbonWidthMm);requestAlternate();});
             float ribbonNow=PhysicalSliderFloor.effective(curveRibbonWidthMm,ribbonRange[0]);
@@ -4643,9 +4645,9 @@ public class StudioActivity extends Activity {
         final long revision=photoRevision;
         final int style=autoTuneStyle();
         final int stamp=++autoTuneSerial;
-        final float widthMm=settings.widthMm,smallest=settings.minimumMm;
+        final float widthMm=settings.widthMm,smallest=cutMinimumMm();
         final long photoSettingsSignature=tonalSignature(null,settings);
-        final VinylEngine.Settings photoAdjustments=settings.copy();
+        final VinylEngine.Settings photoAdjustments=CutWidthPolicy.snapshot(settings);
         final boolean roundCrop=settings.circleCrop;
         final SnipMask exclusions=settings.snips==null?null:settings.snips.copy();
         // Keep image analysis bounded on phone; never pass the original full-resolution pixels.
@@ -4667,7 +4669,7 @@ public class StudioActivity extends Activity {
                 postUi(()->{
                     if(stamp!=autoTuneSerial||photo!=source||photoRevision!=revision||autoTuneStyle()!=style||
                        tonalSignature(null,settings)!=photoSettingsSignature||
-                       settings.widthMm!=widthMm||settings.minimumMm!=smallest){
+                       settings.widthMm!=widthMm||cutMinimumMm()!=smallest){
                         toast(getString(R.string.ui_photo_or_style_changed_run_auto));return;
                     }
                     showAutoTuneSuggestion(stats,suggestion,source,revision,photoSettingsSignature,widthMm,smallest);
@@ -4694,7 +4696,7 @@ public class StudioActivity extends Activity {
             long signature,float widthMm,float smallest,boolean trial){
         if(photo!=source||photoRevision!=revision||autoTuneStyle()!=r.style||
            tonalSignature(null,settings)!=signature||settings.widthMm!=widthMm||
-           settings.minimumMm!=smallest){
+           cutMinimumMm()!=smallest){
             toast(getString(R.string.ui_photo_or_style_changed_run_auto));return;
         }
         checkpoint(); // One Undo always restores the exact original project state.
@@ -4851,7 +4853,7 @@ public class StudioActivity extends Activity {
 
     /** Each selectable gap must survive the cutter preflight without being silently raised. */
     private float minimumTessellationGapMm(){
-        float cutFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,settings.minimumMm)+.06f;
+        float cutFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,cutMinimumMm())+.06f;
         return SliderRangePolicy.ceiling(cutFloor,.15f,.05f);
     }
     private float maximumTessellationGapMm(float minimum){
@@ -4955,7 +4957,7 @@ public class StudioActivity extends Activity {
 
         // Show the effective cut-safe seam, not the obsolete 0–0.5 mm
         // target which was entirely overridden by the 0.56 mm default floor.
-        final float seamFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,settings.minimumMm)+.06f;
+        final float seamFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,cutMinimumMm())+.06f;
         slider(host,"Color seam · mm (cut-safe)",Math.max(layeredSeamMm,seamFloor),
             seamFloor,Math.min(20.1f,Math.max(.5f,seamFloor+.50f)),.02f,v->{layeredSeamMm=v;requestAlternate();});
         host.addView(text(getString(R.string.ui_cut_material_sets_the_minimum_seam),12,MUTED,false));
@@ -5402,7 +5404,7 @@ public class StudioActivity extends Activity {
             newStyleId==VinylStyleSuite.TESSELLATION_MOTIF||
             AutoSilhouetteUnderlay.specialtyEligible(newStyleId,newStyleVariant,false))?0:settings.snipFillMode;
         final boolean circular=settings.circleCrop;
-        final VinylEngine.Settings adjustments=settings.copy();
+        final VinylEngine.Settings adjustments=CutWidthPolicy.snapshot(settings);
         final int[] underlayPixels=pixels;
         final int underlayW=imageW,underlayH=imageH,underlayColor=autoSilhouetteColor;
         final VinylStyleSuite.Config config=new VinylStyleSuite.Config();
@@ -5425,11 +5427,11 @@ public class StudioActivity extends Activity {
         config.prismaticIrregularity=prismaticIrregularity;
         config.prismaticRoundness=prismaticRoundness;
         config.prismaticFeature=prismaticFeature;config.prismaticTone=prismaticTone;
-        config.minimumMm=settings.minimumMm;config.paper=settings.separationBackground; // D5: not the mounting surface
+        config.minimumMm=cutMinimumMm();config.paper=settings.separationBackground; // D5: not the mounting surface
         config.mazeContrast=mazeContrast;config.mazeMarkers=mazeMarkerSize;
         config.mazeStartX=mazeStartX;config.mazeStartY=mazeStartY;config.mazeFinishX=mazeFinishX;config.mazeFinishY=mazeFinishY;
         // M4 gap contract: design to the same weed gap the cut-ready stage and export enforce.
-        config.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,settings.minimumMm);
+        config.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,cutMinimumMm());
         config.leadColor=newStyleColors[0];config.words=newStyleWords;
         if(config.style==VinylStyleSuite.TESSELLATION_MOTIF||
             !NewStyleColorSlots.multi(config.style)||newStyleMatchVinyl)
@@ -5617,19 +5619,19 @@ public class StudioActivity extends Activity {
         // Mosaic and cell styles never generate below the cut settings the
         // export inspects against: minimum feature >= "Minimum cut width",
         // tile gap >= "Minimum gap / bridge" (plus rounding margin).
-        final float cutGapFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,settings.minimumMm)+.06f;
+        final float cutGapFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,cutMinimumMm())+.06f;
         // Reconcile imported projects and updated material bridges before using
         // the value for preview, SVG, cut counts, or persistence.
         normalizeTessellationGap();
         final float layerPhoto=layeredPhotoDetail,layerArt=layeredArtDetail,layerSeam=Math.max(layeredSeamMm,cutGapFloor),
-            layerMin=Math.max(layeredMinFeatureMm,settings.minimumMm+.05f);
+            layerMin=Math.max(layeredMinFeatureMm,cutMinimumMm()+.05f);
         final int mosaicStyle=tessellationStyle, mosaicCount=tessLayerCount,mosaicDetail=tessDetail;
         final float mosaicGap=Math.max(tessGapMm,cutGapFloor),mosaicEdge=tessEdge;
         final int[] mosaicColors=tessColors.clone();
         final MultiColorStippleEngine.Options stippleSnapshot=stippleSettings.copy();
         // D8: a dot below the cut minimum is a sub-minimum feature; floor it at render.
         for(int i=0;i<stippleSnapshot.minDotMm.length;i++)
-            stippleSnapshot.minDotMm[i]=PhysicalSliderFloor.effective(stippleSnapshot.minDotMm[i],PhysicalSliderFloor.featureMm(settings.minimumMm));
+            stippleSnapshot.minDotMm[i]=PhysicalSliderFloor.effective(stippleSnapshot.minDotMm[i],PhysicalSliderFloor.featureMm(cutMinimumMm()));
         stippleSnapshot.paper=settings.separationBackground; // D5: not the mounting surface
         final int[] mosaicLayerFamilies=layeredLayerFamilies.clone();
         final int mazeSize=mazeGrid,mazeLevel=mazeDifficulty;
@@ -5650,14 +5652,14 @@ public class StudioActivity extends Activity {
         final float portraitContrast=curveToneContrast,portraitShadow=curveShadowBoost,
             portraitHighlight=curveHighlightProtection,portraitEdge=curveEdgePriority;
         // D8: never generate ribbons, features or gaps below the selected material's limits.
-        final float ribbonFeatureFloor=PhysicalSliderFloor.featureMm(settings.minimumMm);
+        final float ribbonFeatureFloor=PhysicalSliderFloor.featureMm(cutMinimumMm());
         final float ribbonWidth=PhysicalSliderFloor.effective(curveRibbonWidthMm,Math.max(.55f,ribbonFeatureFloor)),
             ribbonFeature=PhysicalSliderFloor.effective(curveMinFeatureMm,ribbonFeatureFloor),
-            ribbonGap=PhysicalSliderFloor.effective(curveMinGapMm,PhysicalSliderFloor.gapMm(settings.bridgeMm,settings.minimumMm));
+            ribbonGap=PhysicalSliderFloor.effective(curveMinGapMm,PhysicalSliderFloor.gapMm(settings.bridgeMm,cutMinimumMm()));
         final boolean ribbonMode=curveVinylRibbon;
 
         final float edge=tonalEdge,width=settings.widthMm;
-        final VinylEngine.Settings imageAdjustments=settings.copy();
+        final VinylEngine.Settings imageAdjustments=CutWidthPolicy.snapshot(settings);
         final int[] underlayPixels=pixels;
         final int underlayW=imageW,underlayH=imageH,underlayColor=autoSilhouetteColor;
         final int requestedBase=tonalBaseSource;
@@ -5671,7 +5673,7 @@ public class StudioActivity extends Activity {
         final int markStyle=settings.markStyle;
         final float markSize=settings.markSizeMm;
         final float markClearance=settings.registrationClearanceMm;
-        final float markMinCut=settings.minimumMm;
+        final float markMinCut=cutMinimumMm();
         final float[][] markPositions=RegistrationMarks.copyPositions(settings.marks);
         renderController.submit(StudioRenderController.Lane.SPECIALTY,()->{
             try{
@@ -6031,7 +6033,7 @@ public class StudioActivity extends Activity {
         return new Object[]{alt,alt?(Object)alternateReadyGeneration:(Object)latest,alt?alternateGeneration:serial,
             outputDeviceId,selectedCricutMat(),currentUnderlay(),silhouetteOnly(),includeSourcePhotoInCutZip,
             settings.registration,settings.markStyle,settings.markSizeMm,settings.registrationClearanceMm,
-            settings.minimumMm,settings.bridgeMm,Arrays.deepToString(settings.marks),settings.widthMm,settings.circleCrop,
+            cutMinimumMm(),settings.bridgeMm,Arrays.deepToString(settings.marks),settings.widthMm,settings.circleCrop,
             alt&&newStyleActive()?newStyleId:-1,continuousStyle,settings.paper};
     }
     /** A specialty export is preparing its bundle (UI thread). */
@@ -6526,7 +6528,7 @@ public class StudioActivity extends Activity {
     }
     private static AutoSilhouetteUnderlay.Output makeNewStyleUnderlay(VinylEngine.Settings settings,
             int[] px,int w,int h,int color){
-        VinylEngine.Settings copy=settings.copy();
+        VinylEngine.Settings copy=CutWidthPolicy.snapshot(settings);
         // NewStyleExport uses an 8 mm registration margin and zero without marks.
         // Keep SVG board extents identical for all separately imported sheets.
         copy.outerSpacingMm=copy.registration?SheetFrame.SPECIALTY_PADDING_MM:0f;
@@ -6614,7 +6616,7 @@ public class StudioActivity extends Activity {
             float[] mark=result.settings.marks==null?result.marks[i]:result.settings.marks[i];
             p.setColor(0xff43B9AB); p.setStyle(Paint.Style.FILL);
             float[] coords=RegistrationMarks.outline(result.settings.markStyle,mark[0],mark[1],result.settings.markSizeMm,
-                Math.min(result.settings.minimumMm,result.settings.markSizeMm*.9f));
+                Math.min(CutWidthPolicy.effectiveMm(result.settings.minimumMm),result.settings.markSizeMm*.9f));
             if(coords==null)cv.drawCircle(mark[0]+result.padMm,mark[1]+result.padMm,result.settings.markSizeMm/2f,p);
             else {Path path=new Path(); path.moveTo(coords[0]+result.padMm,coords[1]+result.padMm); for(int k=2;k<coords.length;k+=2)path.lineTo(coords[k]+result.padMm,coords[k+1]+result.padMm); path.close(); cv.drawPath(path,p);}    
         }
@@ -6718,8 +6720,8 @@ public class StudioActivity extends Activity {
         final boolean marks=settings.registration;
         final int markStyle=settings.markStyle;
         final float markSize=settings.markSizeMm, clearance=settings.registrationClearanceMm;
-        final float minCut=settings.minimumMm;
-        final float minGap=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,settings.minimumMm);
+        final float minCut=cutMinimumMm();
+        final float minGap=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,cutMinimumMm());
         final float bridgeMm=settings.bridgeMm;
         final float[][] manualMarks=RegistrationMarks.copyPositions(settings.marks);
         final boolean circleCrop=settings.circleCrop; // ADR-0001: same marks as preview and Snip base
@@ -6863,7 +6865,7 @@ public class StudioActivity extends Activity {
     /** After a FINAL stipple preview, prepare the export geometry in the background (UI thread). */
     private void startStippleCutPreparation(int token,TessellationEngine.Result preview){
         cancelStippleCutPreparation();
-        final Bitmap source=photo;final VinylEngine.Settings snapshot=settings.copy();
+        final Bitmap source=photo;final VinylEngine.Settings snapshot=CutWidthPolicy.snapshot(settings);
         if(source==null)return;
         try{
             stippleCutJob=renderController.cutPreparation().submit(()->{
@@ -6945,7 +6947,7 @@ public class StudioActivity extends Activity {
         final Bitmap fullStippleSource=photo;
         final Bitmap sourceForZip=originalPhoto==null?photo:originalPhoto;
         final SpecialtyPreviewSettings presentation=captureSpecialtyPreviewSettings();
-        final VinylEngine.Settings fullStippleSettings=settings.copy();
+        final VinylEngine.Settings fullStippleSettings=CutWidthPolicy.snapshot(settings);
         final TessellationEngine.Result stippleReady=stippleCutReady(mosaic)?mosaic:null;
         if(mosaic!=null&&mosaic.stipple!=null&&stippleReady==null&&stippleCutFailedGeneration!=alternateGeneration){
             // D7: the 6-13k export dots must be on screen before the user reviews or exports them.
@@ -6963,7 +6965,7 @@ public class StudioActivity extends Activity {
         final int renderToken=alternateReadyGeneration;
         final float mm=alternateExportWidthMm;
         final float lineStrokeMm=continuousStrokeMm;
-        final float minimumCutMm=settings.minimumMm;
+        final float minimumCutMm=cutMinimumMm();
         final float minimumGapMm=settings.bridgeMm;
         if(!alternateActive()||!specialtyFinalReady()||renderToken<0||
                 renderToken!=alternateExportToken||renderToken!=alternateGeneration){
@@ -7330,12 +7332,12 @@ public class StudioActivity extends Activity {
             controls.addView(text(getString(R.string.ui_line_retention_joins_short_supported_under),12,MUTED,false));
         }
         controls.addView(text(String.format(Locale.US,"Base screen: %.1f LPI · %.3f in spacing · minimum requested cut width %.3f in",
-            VinylEngine.MM_PER_INCH/Math.max(.1f,settings.masterSpacingMm),VinylEngine.toInches(settings.masterSpacingMm),VinylEngine.toInches(settings.minimumMm)),12,MUTED,false));
+            VinylEngine.MM_PER_INCH/Math.max(.1f,settings.masterSpacingMm),VinylEngine.toInches(settings.masterSpacingMm),VinylEngine.toInches(cutMinimumMm())),12,MUTED,false));
         if(settings.mode==VinylEngine.CMYK && hasMidtoneRibbonLayer()){
             slider(controls,"Portrait midtone recovery · %",settings.portraitMidtones*100,0,100,5,v->settings.portraitMidtones=v/100f);
             controls.addView(text(getString(R.string.ui_restores_facial_detail_without_reducing_the),12,MUTED,false));
         }
-        if(LineArtEngine.isLineStyle(settings.pattern)&&settings.lineMaxFraction*settings.masterSpacingMm<settings.minimumMm)
+        if(LineArtEngine.isLineStyle(settings.pattern)&&settings.lineMaxFraction*settings.masterSpacingMm<cutMinimumMm())
             controls.addView(text(getString(R.string.ui_cut_warning_requested_line_width_may),12,0xffFFD093,true));
         if(settings.pattern==VinylEngine.CROSSHATCH||settings.pattern==VinylEngine.HATCH)
             controls.addView(text(getString(R.string.ui_hatching_uses_one_nonintersecting_ribbon_family),12,MUTED,false));
@@ -7675,7 +7677,7 @@ public class StudioActivity extends Activity {
                     action(card,so.enabled[index]?"Enabled · tap to hide":"Disabled · tap to show",()->{
                         checkpoint();so.enabled[index]=!so.enabled[index];setToolInternal(3);requestAlternate();});
                     slider(card,"Layer density · %",so.density[index]*100,0,100,5,v->{so.density[index]=v/100f;requestAlternate();});
-                    float[] dotRange=PhysicalSliderFloor.range(.4f,3f,PhysicalSliderFloor.featureMm(settings.minimumMm),.1f); // D8
+                    float[] dotRange=PhysicalSliderFloor.range(.4f,3f,PhysicalSliderFloor.featureMm(cutMinimumMm()),.1f); // D8
                     slider(card,"Minimum dot diameter · mm",PhysicalSliderFloor.effective(so.minDotMm[index],dotRange[0]),dotRange[0],dotRange[1],.1f,v->{so.minDotMm[index]=v;requestAlternate();});
                     if(dotRange[0]>.4f)card.addView(text(String.format(Locale.US,"Starts at the material minimum (%.2f mm).",dotRange[0]),12,MUTED,false));
                     action(card,"Inspect vector cuts for this layer",()->showStippleCutPaths(index));
@@ -9109,7 +9111,7 @@ public class StudioActivity extends Activity {
                 }catch(Exception e){android.util.Log.w("VinylCutCheck","Coverage scan unavailable",e);}
             });
         }
-        StipplePreflight.Report preflight=StipplePreflight.inspect(r,settings.minimumMm,stippleSettings.overprintGapMm);
+        StipplePreflight.Report preflight=StipplePreflight.inspect(r,cutMinimumMm(),stippleSettings.overprintGapMm);
         a.addView(text(preflight.summary(),12,preflight.tooClose>0||preflight.undersized>0?0xffF1CF8E:MUTED,false));
         action(a,"Inspect individual closed vector paths",()->showStippleCutPaths(tessSelectedLayer));
     }
@@ -9173,7 +9175,7 @@ public class StudioActivity extends Activity {
         final AutoSilhouetteUnderlay.Output base=currentUnderlay();final boolean only=silhouetteOnly();
         if(underlayRequested()&&base==null){toast(getString(R.string.ui_wait_for_the_solid_snip_base));return;}
         final int generation=serial;
-        final float inspectionMinimum=settings.minimumMm;
+        final float inspectionMinimum=cutMinimumMm();
         final float inspectionGap=settings.bridgeMm;
         artworkMetricsBusy=true;
         try{diagnosticsExecutor.execute(()->{
@@ -9221,7 +9223,7 @@ public class StudioActivity extends Activity {
         final MultilayerStencilEngine.Result tonal=tonalStencilMode?tonalResult:null;
         final SpaceFillingRibbon.Result ribbon=activeCurveFamily()&&curveVinylRibbon?curveRibbonResult:null;
         final SpiralPortraitRibbon.Result spiral=continuousStyle==ContinuousLineModes.LineStyle.SPIRAL?spiralRibbonResult:null;
-        final float inspectionMinimum=settings.minimumMm;
+        final float inspectionMinimum=cutMinimumMm();
         final float inspectionGap=settings.bridgeMm;
         final AutoSilhouetteUnderlay.Output base=currentUnderlay();
         final boolean only=silhouetteOnly();
@@ -9271,13 +9273,16 @@ public class StudioActivity extends Activity {
         action(a,"Artwork cut measurements",this::showArtworkCutMetrics);
         action(a,"Cutter import instructions",this::showCutterHandoff);
         addMaterialProfileControls(a);
+        // 582 P0#4: the minimum cut width in effect, for every profile; a raised legacy value is called out.
+        final boolean cutWidthRaised=CutWidthPolicy.raisedToFloor(settings.minimumMm);
+        a.addView(text(CutWidthPolicy.summary(settings.minimumMm),12,cutWidthRaised?0xffFFD093:MUTED,cutWidthRaised));
         // Standard presets set cut minima automatically. Only Custom exposes physical overrides.
         if(cutMaterialProfileId==CutMaterialProfile.CUSTOM){
-            inchSlider(a,"Minimum cut width",settings.minimumMm,.010f,.120f,.005f,v->{settings.minimumMm=v;});
+            inchSlider(a,"Minimum cut width",settings.minimumMm,CutWidthPolicy.SLIDER_MIN_IN,CutWidthPolicy.sliderMaxIn(settings.minimumMm),CutWidthPolicy.SLIDER_STEP_IN,v->{settings.minimumMm=v;});
             inchSlider(a,"Minimum gap / bridge",settings.bridgeMm,0,.120f,.005f,v->{settings.bridgeMm=v;});
             if(layeredCellMode){
                 // D8: the render uses max(value, minimum + 0.05 mm); the slider starts there too (no dead zone).
-                float[] cellRange=PhysicalSliderFloor.range(.3f,1.5f,settings.minimumMm+.05f,.05f);
+                float[] cellRange=PhysicalSliderFloor.range(.3f,1.5f,cutMinimumMm()+.05f,.05f);
                 slider(a,"Layered Cell minimum feature · mm",PhysicalSliderFloor.effective(layeredMinFeatureMm,cellRange[0]),cellRange[0],cellRange[1],.05f,
                     v->{layeredMinFeatureMm=v;requestAlternate();});
             }
@@ -9481,7 +9486,7 @@ public class StudioActivity extends Activity {
         if(activeWorkspace!=0||photo==null||pixels==null||draft!=sliderDragging)return;
         final int token=serial;
         final long revision=photoRevision;
-        final VinylEngine.Settings snapshot=settings.copy();
+        final VinylEngine.Settings snapshot=CutWidthPolicy.snapshot(settings);
         final int[] source=pixels;final int sourceW=imageW,sourceH=imageH;
         final int[] dimensions=draft?RenderDraftPolicy.dimensions(sourceW,sourceH):new int[]{sourceW,sourceH};
         final int w=dimensions[0],h=dimensions[1];
@@ -9517,7 +9522,7 @@ public class StudioActivity extends Activity {
         });
     }
     private void render(){if(pixels==null)return;final int id=serial;
-        final VinylEngine.Settings s=settings.copy();final int[] input=pixels;
+        final VinylEngine.Settings s=CutWidthPolicy.snapshot(settings);final int[] input=pixels;
         final int w=imageW,h=imageH;
         final int underlayColor=autoSilhouetteColor;
         final long sourceRevision=photoRevision;
@@ -9688,6 +9693,8 @@ public class StudioActivity extends Activity {
     float trioSpacingMemoryForTest(int n){return trioSpacingMemory[n];}
     void setTrioSpacingMemoryForTest(int n,float mm){trioSpacingMemory[n]=mm;}
     int cutMaterialForTest(){return cutMaterialProfileId;}
+    float cutMinimumForTest(){return cutMinimumMm();}
+    float renderedMinimumForTest(){VinylEngine.Result r=latest;return r==null?Float.NaN:r.settings.minimumMm;}
     /** M7 device benchmark: the live style picker is the style registry. Each row is
      * {category, display name, stable thumbnail key}. */
     String[][] stylePickerInventoryForTest(){
@@ -10245,7 +10252,7 @@ public class StudioActivity extends Activity {
         }
         float height=settings.widthMm*vectors.height/(float)Math.max(1,vectors.width);
         return assemblyLayout(settings.widthMm,height,false,settings.markStyle,settings.markSizeMm,
-            settings.registrationClearanceMm,null,Math.max(0f,settings.outerSpacingMm),settings.minimumMm);
+            settings.registrationClearanceMm,null,Math.max(0f,settings.outerSpacingMm),cutMinimumMm());
     }
     private String specialtyGuideName(Object source,int index){
         if(source instanceof MultilayerStencilEngine.Result){
@@ -10281,7 +10288,7 @@ public class StudioActivity extends Activity {
             if(result==null)throw new IllegalStateException("Final standard geometry is unavailable");
             AssemblyLayout layout=new AssemblyLayout(result.settings.widthMm,result.heightMm,result.padMm,
                 result.settings.registration&&!assemblyReferenceOnly,
-                assemblyReferenceOnly?null:result.marks,result.settings.markStyle,result.settings.markSizeMm,result.settings.minimumMm);
+                assemblyReferenceOnly?null:result.marks,result.settings.markStyle,result.settings.markSizeMm,CutWidthPolicy.effectiveMm(result.settings.minimumMm));
             GuideAssembler guide=new GuideAssembler(projectLabel,projectStyleName(),layout,paper,assemblyReferenceOnly,selectedPaletteKey);
             ArtworkDocumentExport.Page composite=ArtworkDocumentExport.standard(result,base,baseOnly,!assemblyReferenceOnly,paper);
             if(base!=null){guide.add("Solid Snip",base.color,base.cutContours(),AssemblyGuidePlan.Kind.VINYL,
@@ -10301,7 +10308,7 @@ public class StudioActivity extends Activity {
             if(result==null||vectors==null||vectors.source!=result)throw new IllegalStateException("Final art-style vectors are unavailable");
             AssemblyLayout layout=assemblyLayout(result.widthMm,result.heightMm,settings.registration,
                 settings.markStyle,settings.markSizeMm,settings.registrationClearanceMm,settings.marks,
-                settings.registration?SheetFrame.SPECIALTY_PADDING_MM:0f,settings.minimumMm,settings.circleCrop);
+                settings.registration?SheetFrame.SPECIALTY_PADDING_MM:0f,cutMinimumMm(),settings.circleCrop);
             GuideAssembler guide=new GuideAssembler(projectLabel,projectStyleName(),layout,paper,assemblyReferenceOnly,selectedPaletteKey);
             ArtworkDocumentExport.Page composite=ArtworkDocumentExport.newStyle(result,vectors,base,paper,layout.padMm,baseOnly,
                 layout.registration,layout.marks,layout.markStyle,layout.markSizeMm,layout.minimumMm);
@@ -10384,7 +10391,7 @@ public class StudioActivity extends Activity {
             note="Open centerline for pen or engraving; not a weedable vinyl silhouette.";
         }
         float width=settings.widthMm,height=width*sourceH/(float)sourceW;
-        AssemblyLayout layout=assemblyLayout(width,height,false,settings.markStyle,0f,0f,null,0f,settings.minimumMm);
+        AssemblyLayout layout=assemblyLayout(width,height,false,settings.markStyle,0f,0f,null,0f,cutMinimumMm());
         GuideAssembler guide=new GuideAssembler(projectLabel,projectStyleName(),layout,paper,assemblyReferenceOnly,selectedPaletteKey);
         ArtworkDocumentExport.Page page=ArtworkDocumentExport.linePath(line,sourceW,sourceH,width,paper,0xff171717,stroke);
         guide.add(name,0xff171717,1,AssemblyGuidePlan.Kind.PEN_OR_ENGRAVE,note,page);
@@ -10519,7 +10526,7 @@ public class StudioActivity extends Activity {
                             Math.max(-mark[1],mark[1]-result.heightMm))+radius+.5f);
                 }
                 page=ArtworkDocumentExport.newStyle(result,vectors,base,paper,pad,baseOnly,
-                    settings.registration,marks,settings.markStyle,settings.markSizeMm,settings.minimumMm);
+                    settings.registration,marks,settings.markStyle,settings.markSizeMm,cutMinimumMm());
                 rasterTess=null;rasterMaze=null;rasterPrepared=null;rasterPath=null;rasterExisting=null;
             }else if(specialtyVectorCache!=null&&(
                     specialtyVectorCache.source==tonalResult||
@@ -10770,7 +10777,7 @@ public class StudioActivity extends Activity {
         if(matPreflightRefused())return;
         status.setText(getString(R.string.export_writing_status));
         preparingSpecialtyCutZip=true;
-        final float minimumCutMm=settings.minimumMm,minimumGapMm=settings.bridgeMm;
+        final float minimumCutMm=cutMinimumMm(),minimumGapMm=settings.bridgeMm;
         final int renderToken=alternateReadyGeneration;
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleDiskJob(()->{
@@ -10866,7 +10873,7 @@ public class StudioActivity extends Activity {
         final boolean baseOnly=silhouetteOnly()&&base!=null;
         final boolean stageZip=exportDestination==DEST_ZIP;
         final int paper=settings.paper;
-        final VinylEngine.Settings exportSettings=captured.settings.copy();
+        final VinylEngine.Settings exportSettings=CutWidthPolicy.snapshot(captured.settings);
         exportSettings.paper=paper;
         final String projectSettingsSnapshot=toJson(exportSettings).toString();
         final Bitmap exportPhoto=originalPhoto==null?photo:originalPhoto;
@@ -10918,8 +10925,8 @@ public class StudioActivity extends Activity {
         try{
             java.util.List<StyleCutGeometryPreflight.Warning> warnings=baseOnly?
                 java.util.Collections.emptyList():
-                StandardCutSafety.inspect(result,Math.max(.2f,result.settings.minimumMm),
-                    StyleCutGeometryPreflight.exportGapMm(result.settings.bridgeMm,result.settings.minimumMm),500);
+                StandardCutSafety.inspect(result,Math.max(.2f,CutWidthPolicy.effectiveMm(result.settings.minimumMm)),
+                    StyleCutGeometryPreflight.exportGapMm(result.settings.bridgeMm,CutWidthPolicy.effectiveMm(result.settings.minimumMm)),500);
             CutSafetyReviewPolicy.Decision review=CutSafetyReviewPolicy.assess(warnings,500);
             LineCutDiagnostics.Report lineReview=baseOnly?null:LineCutDiagnostics.inspect(result);
             if(!baseOnly&&!lineReview.complete)
@@ -10928,8 +10935,8 @@ public class StudioActivity extends Activity {
                 throw new IOException("Line ribbons contain "+lineReview.selfIntersections+" crossings; increase spacing or simplify detail");
             int sheets=0,critical=review.critical,narrow=review.narrow,unverified=review.unverified;
             {final ExportEntrySink zip=stage;
-                CutSheetZipWriter cuts=new CutSheetZipWriter(zip,target,result.settings.minimumMm,
-                    StyleCutGeometryPreflight.exportGapMm(result.settings.bridgeMm,result.settings.minimumMm),true).selectMat(mat);
+                CutSheetZipWriter cuts=new CutSheetZipWriter(zip,target,CutWidthPolicy.effectiveMm(result.settings.minimumMm),
+                    StyleCutGeometryPreflight.exportGapMm(result.settings.bridgeMm,CutWidthPolicy.effectiveMm(result.settings.minimumMm)),true).selectMat(mat);
                 cuts.noteSourceFindings(review.total()>0);
                 ExportBounds.requireLayers(result.settings.layers.size());
                 if(baseOnly){
@@ -10963,7 +10970,7 @@ public class StudioActivity extends Activity {
                 putZip(zip,"assembly-instructions.txt",VinylEngine.productionSummary(result,paper));
                 putZip(zip,"cut-report.txt",VinylEngine.report(result));
                 if(lineReview.ribbons>0)
-                    putZip(zip,"line-cut-diagnostics.txt",lineReview.text(result.settings.minimumMm,result.settings.bridgeMm));
+                    putZip(zip,"line-cut-diagnostics.txt",lineReview.text(CutWidthPolicy.effectiveMm(result.settings.minimumMm),result.settings.bridgeMm));
                 VinylDiagnostics.Report visible=VinylDiagnostics.analyze(result,96);
                 StringBuilder note=new StringBuilder("OPAQUE VINYL STACK VISIBILITY · SAMPLED ESTIMATES\n");
                 note.append("Coverage is a percent of the image artboard (excluding registration marks).\n");
@@ -13326,7 +13333,7 @@ public class StudioActivity extends Activity {
         private void drawRegistrationOverlay(Canvas cv,float artW,float artH){
             if(capturingLibraryComposite||!settings.registration||tool==8)return;
             float[][] marks=displayedMarks(artW,artH);
-            float minCut=Math.min(settings.minimumMm,settings.markSizeMm*.9f);
+            float minCut=Math.min(cutMinimumMm(),settings.markSizeMm*.9f);
             int hash=java.util.Arrays.deepHashCode(marks);
             if(hash!=cachedMarkHash||cachedMarkStyle!=settings.markStyle||
                     cachedMarkSize!=settings.markSizeMm||cachedMarkMin!=minCut||

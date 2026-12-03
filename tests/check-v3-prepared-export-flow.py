@@ -18,7 +18,7 @@ assert 'putZip(zip,"project-settings.json",projectSettingsSnapshot);' in prep, (
 # not the immutable render result retained by the geometry worker.
 begin=s.split('private void beginPreparedStandardCutZip(){',1)[1].split('private PreparedStandardCutZip prepareStandardCutZip(',1)[0]
 capture_order=('final int paper=settings.paper;',
-               'final VinylEngine.Settings exportSettings=captured.settings.copy();',
+               'final VinylEngine.Settings exportSettings=CutWidthPolicy.snapshot(captured.settings);',
                'exportSettings.paper=paper;',
                'final String projectSettingsSnapshot=toJson(exportSettings).toString();',
                'scheduleCutPreparationJob(()->{',

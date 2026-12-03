@@ -123,7 +123,7 @@ public final class SmartHalftonePresets {
         if(style==VinylEngine.STAR){
             // Stars need a minimum radius for their bays and tips; pick a
             // spacing at which cut-safe stars fit, instead of failing render.
-            float safe=VinylEngine.ShapeAreaResponse.starSafeRadius(Math.max(settings.minimumMm,.2f));
+            float safe=VinylEngine.ShapeAreaResponse.starSafeRadius(PhysicalSliderFloor.featureMm(settings.minimumMm)); // 582 P0#4: the render floor
             float needed=2f*safe/Math.max(.1f,settings.shapeScale)+settings.bridgeMm+.05f;
             settings.masterSpacingMm=Math.max(settings.masterSpacingMm,needed);
         }

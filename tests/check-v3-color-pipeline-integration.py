@@ -19,7 +19,7 @@ assert 'newStyleHueBaseColors=newStyleColors.clone();' in s
 assert 'if(!freezeRenderedNewStylePalette())return;' in s
 assert 'PhysicalLayerColorReverse.reverse(' in s
 assert 'projectSettingsSnapshot=toJson(exportSettings).toString()' in s
-assert 'exportSettings=captured.settings.copy();' in s and 'exportSettings.paper=paper;' in s
+assert 'exportSettings=CutWidthPolicy.snapshot(captured.settings);' in s and 'exportSettings.paper=paper;' in s
 surface=s.split('private void selectMountingSurface(int color){',1)[1].split('private void usePreset(',1)[0]
 assert 'projectSession.markEdited()' in surface and 'scheduleEditorAutosave()' in surface
 assert 'lifecycleEditorSnapshot.invalidate()' in surface and 'invalidateToolPanels()' in surface

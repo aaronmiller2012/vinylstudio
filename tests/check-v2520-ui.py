@@ -5,7 +5,7 @@ for token in ('addPhotoAutoAction(g);','addPhotoAutoAction(controls);','chooseAu
               'applyAutoTuneIfCurrent(', 'checkpoint(); // One Undo',
               'new AlertDialog.Builder(this).setTitle("Photo recommendations")',
               'VinylPlainLanguage.label(label)','addSettingHelp(row,friendly,VinylPlainLanguage.help(label));',
-              'source=photo','settings.minimumMm!=smallest','settings.widthMm!=widthMm',
+              'source=photo','cutMinimumMm()!=smallest','settings.widthMm!=widthMm',
               'PhotoAdjustments','stippleSettings.pointDensity=r.stippleDensity',
               'stippleSettings.optimizePacking=true;', 'if(settings.linkedControls)setLinkedValues();',
               'settings.shapeScale=r.shapeScale;', 'addPhotoAutoAction(a);',

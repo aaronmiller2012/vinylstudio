@@ -50,6 +50,9 @@ public final class VinylEngine {
     public static final int DEFAULT_SURFACE=0xfffaf9f6;
     public static final class Settings {
         public ArrayList<Layer> layers=new ArrayList<>();
+        // minimumMm=.8f is the library default for direct engine callers. The app never
+        // relies on it: new projects store MINIMUM_CUT_WIDTH_MM, loads parse the saved value, and
+        // every app render/export snapshot applies CutWidthPolicy (582 P0#4).
         public float widthMm=152.4f,marginMm=5,outerSpacingMm=8f,minimumMm=.8f,bridgeMm=.5f,registrationClearanceMm=1f;
         public int mode=SPOT,dither=BAYER,pattern=LINE,paper=DEFAULT_SURFACE,markStyle=0;
         /** Separation background: the color tone separation treats as "no vinyl" (transparent

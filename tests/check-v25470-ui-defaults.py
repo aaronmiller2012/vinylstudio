@@ -18,7 +18,8 @@ assert 'private VinylEngine.Settings settings=newProjectSettings();' in a
 assert a.count('settings=newProjectSettings();')>=2
 assert 'json.optDouble("minimumMm",VinylEngine.MINIMUM_CUT_WIDTH_MM)' in a
 assert 's.minimumMm=VinylEngine.toMm(profile==' not in s
-assert 'inchSlider(a,"Minimum cut width",settings.minimumMm,.010f' in a
+assert 'inchSlider(a,"Minimum cut width",settings.minimumMm,CutWidthPolicy.SLIDER_MIN_IN,' in a
+assert 'SLIDER_MIN_IN=.010f' in (p/'app/src/main/java/com/halftonestudio/CutWidthPolicy.java').read_text()
 for method in ('newStyleColorsPanel','colorPaletteOnlyPanel'):
     part=a.split('private void '+method+'(){',1)[1].split('private void ',1)[0]
     assert part.count('vinylPaletteHueControl(group());')==1,(method,'hue duplicate')

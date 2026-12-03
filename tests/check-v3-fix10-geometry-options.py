@@ -8,7 +8,7 @@ tess=(r/'app/src/main/java/com/halftonestudio/TessellationEngine.java').read_tex
 assert 'layerSeam=Math.max(layeredSeamMm,cutGapFloor)' in ui
 assert 'cells.seamGapMm=layerSeam;cells.minFeatureMm=layerMin;' in ui
 assert 'cells.gapMm=mosaicGap' in ui
-assert 'seamFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,settings.minimumMm)+.06f' in ui
+assert 'seamFloor=StyleCutGeometryPreflight.exportGapMm(settings.bridgeMm,cutMinimumMm())+.06f' in ui
 assert 'Math.max(layeredSeamMm,seamFloor)' in ui
 assert 'Math.min(20.1f,Math.max(.5f,seamFloor+.50f))' in ui
 assert 'o.seamGapMm>20.1f' in cell and 'o.gapMm>20.1f' in cell

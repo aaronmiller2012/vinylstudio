@@ -78,6 +78,7 @@ final class DeviceRegression {
         cases.put("m582_render_during_drag_keeps_gesture",this::renderDuringDragKeepsGesture);
         cases.put("m582_cmyk_delete_keeps_dormant_accents",this::cmykDeleteKeepsDormantAccents);
         cases.put("m582_spot_move_keeps_hue",this::spotMoveKeepsHue);
+        cases.put("m582_legacy_cut_width_floor",this::legacyCutWidthFloor);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -610,6 +611,46 @@ final class DeviceRegression {
             SeekBar after=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
             check(after!=null&&onMain(after::getProgress)==expected,"refreshed panel does not show the released value");
         }finally{close();}
+    }
+    /** 582 audit P0#4: a legacy project saved below the 0.010 in software floor renders at
+     * the floor (exactly the fresh project's cuts), keeps its saved value, and the cut panel
+     * states the value in effect and the saved value. */
+    void legacyCutWidthFloor()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            final float floor=VinylEngine.MINIMUM_CUT_WIDTH_MM;
+            final String fresh=onMain(()->activity.editorSnapshotForTest());
+            check(Math.abs(new org.json.JSONObject(fresh).getDouble("minimumMm")-floor)<1e-6,"fresh project must store the 0.010 in default");
+            check(onMain(()->activity.renderedMinimumForTest())==floor,"fresh render minimum");
+            final int[] freshCuts=onMain(()->activity.cutCountsForTest());
+            check(freshCuts!=null&&freshCuts.length>0,"fresh cut counts");
+            final org.json.JSONObject legacy=new org.json.JSONObject(fresh);legacy.put("minimumMm",.1);
+            onMain(()->{activity.applyEditorForTest(legacy.toString());activity.requestRenderForTest();return null;});
+            check(waitSettled(120_000),"legacy project did not settle");
+            check(onMain(()->activity.cutMinimumForTest())==floor,"legacy minimum must take effect at the floor");
+            int[] legacyCuts=onMain(()->activity.cutCountsForTest());
+            check(java.util.Arrays.equals(freshCuts,legacyCuts),"legacy cuts "+java.util.Arrays.toString(legacyCuts)+" differ from the floor's "+java.util.Arrays.toString(freshCuts));
+            float rendered=onMain(()->activity.renderedMinimumForTest());
+            check(rendered==floor,"legacy render used "+rendered+" mm instead of the floor");
+            double kept=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())).getDouble("minimumMm");
+            check(Math.abs(kept-.1)<1e-6,"saved legacy value rewritten to "+kept);
+            onMain(()->{activity.openWorkspaceSubtoolForTest(5,2);return null;});in.waitForIdleSync();
+            String panel=onMain(()->allText(activity.getWindow().getDecorView()));
+            check(panel.contains("Minimum cut width in effect: 0.010 in")&&panel.contains("saved 0.004 in"),"cut panel must state the effective and saved values: "+panel);
+            onMain(()->{activity.applyEditorForTest(fresh);activity.requestRenderForTest();return null;});
+            check(waitSettled(120_000),"fresh project did not settle again");
+            onMain(()->{activity.openWorkspaceSubtoolForTest(5,2);return null;});in.waitForIdleSync();
+            panel=onMain(()->allText(activity.getWindow().getDecorView()));
+            check(panel.contains("Minimum cut width in effect: 0.010 in")&&!panel.contains("This project saved"),"fresh cut panel: "+panel);
+        }finally{close();}
+    }
+    private static String allText(View v){
+        StringBuilder b=new StringBuilder();
+        if(v instanceof android.widget.TextView&&v.isShown())b.append(((android.widget.TextView)v).getText()).append('\n');
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)b.append(allText(g.getChildAt(i)));}
+        return b.toString();
     }
     private static int[] pick(int[] a,int... idx){int[] o=new int[idx.length];for(int i=0;i<idx.length;i++)o[i]=a[idx[i]];return o;}
     private void expectColors(int[] expected,String why)throws Exception{

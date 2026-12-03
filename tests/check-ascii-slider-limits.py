@@ -1,7 +1,7 @@
 from pathlib import Path
 s=Path('app/src/main/java/com/halftonestudio/StudioActivity.java').read_text()
 body=s.split('private void asciiSpacingSlider(',1)[1].split('/** Master controls',1)[0]
-assert 'AsciiSliderLimits.floorIn(settings,layerIndex)' in body
+assert 'AsciiSliderLimits.floorIn(CutWidthPolicy.snapshot(settings),layerIndex)' in body
 assert 'if(!AsciiSliderLimits.hasRange(floor))' in body
 assert 'AsciiSliderLimits.storedOutside(valueMm,floor)' in body
 assert 'checkpoint();setter.accept(VinylEngine.toMm(floor));' in body
