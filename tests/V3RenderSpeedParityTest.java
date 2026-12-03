@@ -54,8 +54,20 @@ public final class V3RenderSpeedParityTest {
                 throw new AssertionError("Geometry changed for "+mode+" pattern "+p);
             checked++;
         }
-        // Same error text as the sequential loop for an over-dense layer.
-        VinylEngine.Settings dense=settings("cmyk",VinylEngine.ROUND);dense.widthMm=400;
+        // 582: an over-dense Shapes layer now renders at the smallest Spacing step that fits the
+        // 5,000-shape limit; the fitted geometry and spacing are identical in both loops.
+        VinylEngine.Settings fit=settings("cmyk",VinylEngine.ROUND);fit.widthMm=400;
+        LayerParallelism.sequential=true;
+        VinylEngine.Result fitSerial=VinylEngine.generate(px,w,h,fit);
+        LayerParallelism.sequential=false;
+        VinylEngine.Result fitParallel=VinylEngine.generate(px,w,h,fit.copy());
+        boolean raised=false;for(float f:fitSerial.budgetFitSpacingMm)raised|=f>0;
+        if(!raised)throw new AssertionError("400 mm Round Dots no longer exercises the budget fit");
+        if(hash(fitSerial)!=hash(fitParallel)||!java.util.Arrays.equals(fitSerial.budgetFitSpacingMm,fitParallel.budgetFitSpacingMm))
+            throw new AssertionError("Budget-fit geometry differs between sequential and parallel layers");
+        // Same error text as the sequential loop for a layer that cannot fit even at the 0.400 in
+        // maximum spacing (1000 mm is the engine's maximum artwork width).
+        VinylEngine.Settings dense=settings("cmyk",VinylEngine.ROUND);dense.widthMm=1000;
         String serialError=null,parallelError=null;
         LayerParallelism.sequential=true;
         try{VinylEngine.generate(px,w,h,dense);}catch(IllegalArgumentException e){serialError=e.getMessage();}
