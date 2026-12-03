@@ -9,7 +9,7 @@ commit=s.split('private boolean commitNamedPalette(',1)[1].split('private int[] 
 assert 'if(!namedPaletteReady())return false;' in commit
 assert 'newStyleCaptureRenderedColors()' not in commit
 assert 'snapshot=currentPaletteBases()' in commit
-apply=s.split('private void applySavedPalette(SavedVinylPaletteLibrary.Entry saved,boolean record)',1)[1].split('private void confirmDeleteSavedPalette',1)[0]
+apply=s.split('private void applySavedPalette(SavedVinylPaletteLibrary.Entry entry,boolean record)',1)[1].split('private void confirmDeleteSavedPalette',1)[0]
 assert 'saved.hueDegrees,true))return;' in apply
 assert 'tonalColorOverrides[i]=mapped[i]' in apply
 print('PASS named palette readiness, non-mutating snapshot and saved tonal hue wiring')

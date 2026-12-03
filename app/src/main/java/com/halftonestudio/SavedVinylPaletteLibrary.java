@@ -21,11 +21,21 @@ public final class SavedVinylPaletteLibrary {
         public final boolean cmykSource;
         public final int cmykBlackBase;
         public final int[] cmykAccentBases;
+        /** 582 audit P1 #7: canonical hue bases of a specialty save (same length as
+         * {@link #baseColors}), or null. When present, {@link #baseColors} are the EXACT visible
+         * swatches at {@link #referenceDegrees} and {@link #hueDegrees} is 0, so a build that
+         * does not know these fields still applies exactly the visible colors. */
+        public final int[] hueBases;
+        public final int referenceDegrees;
         public Entry(String id,String name,int[] colors,int hueDegrees){
             this(id,name,colors,hueDegrees,false,0,new int[4]);
         }
         public Entry(String id,String name,int[] colors,int hueDegrees,
                      boolean sourceCmyk,int blackBase,int[] accentBases){
+            this(id,name,colors,hueDegrees,sourceCmyk,blackBase,accentBases,null,0);
+        }
+        public Entry(String id,String name,int[] colors,int hueDegrees,
+                     boolean sourceCmyk,int blackBase,int[] accentBases,int[] hueBases,int referenceDegrees){
             if(id==null||id.trim().isEmpty()||id.length()>128)
                 throw new IllegalArgumentException("Invalid palette identifier");
             if(colors==null||(colors.length!=8&&colors.length!=9))
@@ -38,7 +48,15 @@ public final class SavedVinylPaletteLibrary {
             this.baseColors=colors.clone();this.hueDegrees=hueDegrees;
             this.cmykSource=sourceCmyk;this.cmykBlackBase=blackBase;
             this.cmykAccentBases=accentBases.clone();
+            if(hueBases!=null){
+                if(hueBases.length!=colors.length)throw new IllegalArgumentException("Hue bases must match the swatches");
+                if(hueDegrees!=0)throw new IllegalArgumentException("Exact visible swatches are stored at 0 degrees");
+                if(referenceDegrees< -180||referenceDegrees>180)throw new IllegalArgumentException("Hue must be -180 to 180 degrees");
+            }else if(referenceDegrees!=0)throw new IllegalArgumentException("Reference hue needs hue bases");
+            this.hueBases=hueBases==null?null:hueBases.clone();this.referenceDegrees=referenceDegrees;
         }
+        /** Hue angle this entry restores in a specialty editor. */
+        public int displayDegrees(){return hueBases!=null?referenceDegrees:hueDegrees;}
     }
     public static String checkedName(String name){
         if(name==null||name.trim().isEmpty())throw new IllegalArgumentException("Enter a palette name");

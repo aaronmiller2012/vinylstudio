@@ -715,8 +715,12 @@ public class StudioActivity extends Activity {
             int count=NewStyleColorSlots.slotCount(newStyleId,newStyleVariant,newStyleColorCount);
             boolean keepLead=NewStyleLayerPolicy.isStructuralLayer(newStyleId,0);
             newStyleHueBaseColors=PaletteOrientation.reverseActive(newStyleHueBaseColors,count,true,keepLead);
+            // 582 audit 10: permute the exact visible swatches with their bases instead of
+            // re-deriving them from the bases (a hand-picked swatch at nonzero hue is not
+            // rotate(base, hue)); hue is per slot, so unedited slots are unchanged either way.
+            newStyleColors=PaletteOrientation.reverseActive(newStyleColors,count,true,keepLead);
             newStylePaletteRanks=SmartPaletteReduction.identity(9);
-            applyCurrentVinylHue(newStyleHueDegrees);
+            rememberNewStylePalette();
         }else if(tessellationMode||layeredCellMode){
             // L1 is a real silhouette for Offset Cell and enhanced Layered Cell.
             // Never reverse its structural vinyl into an upper detail position.
@@ -3429,18 +3433,23 @@ public class StudioActivity extends Activity {
                 final int chosenColor;
                 try{chosenColor=editor.getColorOrThrow();}
                 catch(IllegalArgumentException ex){toast(getString(R.string.ui_could_not_apply_the_selected_vinyl));return;}
-                checkpoint();
-                if(!newStyleMatchVinyl){
-                    if(!freezeRenderedNewStylePalette())return;
-                }
-                newStyleColors[slot]=chosenColor;
-                newStyleHueBaseColors[slot]=PaletteHueShift.rotateOne(chosenColor,-newStyleHueDegrees);
-                newStyleMatchVinyl=true;
-                newStylePhotoAutoMemory[newStyleId]=false;
-                selectedPaletteKey=""; // A manual swatch is no longer the unmodified selected preset.
-                rememberNewStylePalette();newStyleSelectedLayer=-1;
-                setToolInternal(activeWorkspace==4?3:2);requestAlternate();
+                commitNewStyleSwatch(slot,chosenColor);
             }).show();
+    }
+    /** One accepted swatch edit: the picked color is kept exactly; its hue base is the
+     * inverse-rotated color so later hue moves stay continuous. */
+    private void commitNewStyleSwatch(int slot,int chosenColor){
+        checkpoint();
+        if(!newStyleMatchVinyl){
+            if(!freezeRenderedNewStylePalette())return;
+        }
+        newStyleColors[slot]=chosenColor;
+        newStyleHueBaseColors[slot]=PaletteHueShift.rotateOne(chosenColor,-newStyleHueDegrees);
+        newStyleMatchVinyl=true;
+        newStylePhotoAutoMemory[newStyleId]=false;
+        selectedPaletteKey=""; // A manual swatch is no longer the unmodified selected preset.
+        rememberNewStylePalette();newStyleSelectedLayer=-1;
+        setToolInternal(activeWorkspace==4?3:2);requestAlternate();
     }
     /** Compact real swatches; auto mode shows the actual colors, not an unrelated palette. */
     private void newStyleSwatchRow(LinearLayout parent,int slot,boolean selected,boolean populated){
@@ -3465,12 +3474,21 @@ public class StudioActivity extends Activity {
      * audit 8: it runs AFTER the undo checkpoint, so Undo restores the previous colors and
      * the previous selection marker together; a rejected apply changes neither. */
     private void applyNewStylePalette(int[] physicalColors,String name,Runnable select){
+        applyNewStylePalette(physicalColors,null,0,name,select);
+    }
+    /** 582 P1 #7: {@code hueBases} (null = the swatches themselves) and {@code hueDegrees} restore a
+     * named palette's hue state; the visible swatches are applied exactly. */
+    private void applyNewStylePalette(int[] physicalColors,int[] hueBases,int hueDegrees,String name,Runnable select){
         if(!newStyleActive()||!NewStyleColorSlots.multi(newStyleId))return;
         if(physicalColors==null||(physicalColors.length!=8 && physicalColors.length!=9))
             throw new IllegalArgumentException("Palette needs eight or nine physical swatches");
+        if(hueBases!=null&&hueBases.length!=physicalColors.length)
+            throw new IllegalArgumentException("Hue bases must match the swatches");
         checkpoint();
         if(select!=null)select.run();
-        newStyleColors=expandNewStyleSwatches(physicalColors);newStyleHueBaseColors=newStyleColors.clone();newStyleHueDegrees=0;
+        newStyleColors=expandNewStyleSwatches(physicalColors);
+        newStyleHueBaseColors=hueBases==null?newStyleColors.clone():expandNewStyleSwatches(hueBases);
+        newStyleHueDegrees=hueBases==null?0:PaletteHueShift.clampDegrees(hueDegrees);
         newStylePaletteRanks=SmartPaletteReduction.identity(9);
         newStyleMatchVinyl=true;
         newStylePhotoAutoMemory[newStyleId]=false;
@@ -7923,9 +7941,16 @@ public class StudioActivity extends Activity {
                         JSONArray accentJson=item.optJSONArray("cmykAccentBases");
                         if(accentJson!=null&&accentJson.length()==4)
                             for(int k=0;k<4;k++)accents[k]=accentJson.getInt(k);
+                        // 582 P1 #7: optional specialty hue bases + reference angle (absent in older saves).
+                        int[] hueBases=null;int reference=0;
+                        JSONArray baseJson=item.optJSONArray("hueBases");
+                        if(baseJson!=null&&baseJson.length()==c.length){
+                            hueBases=new int[c.length];for(int k=0;k<c.length;k++)hueBases[k]=baseJson.getInt(k);
+                            reference=item.optInt("hueReference",0);
+                        }
                         SavedVinylPaletteLibrary.Entry entry=new SavedVinylPaletteLibrary.Entry(
                             item.getString("id"),item.getString("name"),c,item.optInt("hue",0),
-                            item.optBoolean("cmykSource",false),item.optInt("cmykBlackBase",0),accents);
+                            item.optBoolean("cmykSource",false),item.optInt("cmykBlackBase",0),accents,hueBases,reference);
                         if(SavedVinylPaletteLibrary.findId(result,entry.id)==null &&
                            SavedVinylPaletteLibrary.findName(result,entry.name)==null)result.add(entry);
                     }catch(Exception malformed){android.util.Log.w("VinylStudio","Skipping damaged saved palette",malformed);}
@@ -7966,7 +7991,13 @@ public class StudioActivity extends Activity {
                 j.put("colors",colors);j.put("hue",entry.hueDegrees);
                 j.put("cmykSource",entry.cmykSource);
                 j.put("cmykBlackBase",entry.cmykBlackBase);
-                j.put("cmykAccentBases",accents);encoded.put(j);
+                j.put("cmykAccentBases",accents);
+                if(entry.hueBases!=null){
+                    // "colors" stay the exact visible swatches with "hue" 0, so older builds apply them unchanged.
+                    JSONArray hueBases=new JSONArray();for(int c:entry.hueBases)hueBases.put(c);
+                    j.put("hueBases",hueBases);j.put("hueReference",entry.referenceDegrees);
+                }
+                encoded.put(j);
             }
             // commit() is intentional: never announce success until the library is stored.
             return getSharedPreferences(PALETTE_LIBRARY_PREFS,MODE_PRIVATE).edit()
@@ -8065,8 +8096,10 @@ public class StudioActivity extends Activity {
             for(int i=0;i<4;i++)if(accents[i]==0)accents[i]=fallback[i+3];
         }
         // Library saving must not alter the active editor's auto swatches or hue bases.
-        SavedVinylPaletteLibrary.Entry entry=new SavedVinylPaletteLibrary.Entry(id,name,
-            snapshot,newStyleActive()||tonalStencilMode?0:currentVinylHue(),cmyk,black,accents);
+        // 582 P1 #7: a specialty save keeps the exact visible swatches, its hue bases and angle.
+        SavedVinylPaletteLibrary.Entry entry=newStyleActive()?
+            NamedPaletteHue.entry(id,name,NamedPaletteHue.capture(snapshot,newStyleHueBaseColors,newStyleHueDegrees,newStyleMatchVinyl)):
+            new SavedVinylPaletteLibrary.Entry(id,name,snapshot,tonalStencilMode?0:currentVinylHue(),cmyk,black,accents);
         java.util.ArrayList<SavedVinylPaletteLibrary.Entry> updated;
         try{updated=SavedVinylPaletteLibrary.saveFirst(prior,entry);}
         catch(IllegalArgumentException error){toast(friendlyFailure(error,"Unable to apply the selected settings"));return false;}
@@ -8075,20 +8108,30 @@ public class StudioActivity extends Activity {
         toast("Saved “"+entry.name+"”");refreshShelfPanel();return true;
     }
     private int[] savedNewStyleColors(SavedVinylPaletteLibrary.Entry saved,boolean reversed){
+        return savedNewStyleState(saved,reversed).visible;
+    }
+    /** 582 P1 #7: exact visible swatches, hue bases and angle for the active specialty style;
+     * a reversed palette permutes swatches and bases identically. */
+    private NamedPaletteHue.State savedNewStyleState(SavedVinylPaletteLibrary.Entry saved,boolean reversed){
         int count=NewStyleColorSlots.slotCount(newStyleId,newStyleVariant,newStyleColorCount);
-        int[] colors=expandNewStyleSwatches(NewStylePalettePresets.saved(saved.baseColors,saved.hueDegrees));
-        return PaletteOrientation.reverseActive(colors,count,reversed,
-            NewStyleLayerPolicy.isStructuralLayer(newStyleId,0));
+        boolean keepLead=NewStyleLayerPolicy.isStructuralLayer(newStyleId,0);
+        NamedPaletteHue.State s=NamedPaletteHue.specialty(saved);
+        return new NamedPaletteHue.State(
+            PaletteOrientation.reverseActive(expandNewStyleSwatches(s.visible),count,reversed,keepLead),
+            PaletteOrientation.reverseActive(expandNewStyleSwatches(s.bases),count,reversed,keepLead),s.degrees);
     }
     private void applySavedPalette(SavedVinylPaletteLibrary.Entry saved){applySavedPalette(saved,true);}
-    private void applySavedPalette(SavedVinylPaletteLibrary.Entry saved,boolean record){
-        final String key="saved:"+saved.id;
+    private void applySavedPalette(SavedVinylPaletteLibrary.Entry entry,boolean record){
+        final String key="saved:"+entry.id;
         final boolean reversed=reversedPalette(key);
         if(newStyleActive()){
             if(!NewStyleColorSlots.multi(newStyleId))return;
-            applyNewStylePalette(savedNewStyleColors(saved,reversed),saved.name,()->selectedPaletteKey=key);
+            NamedPaletteHue.State state=savedNewStyleState(entry,reversed);
+            applyNewStylePalette(state.visible,state.bases,state.degrees,entry.name,()->selectedPaletteKey=key);
             return;
         }
+        // Bases-and-angle editors: a specialty save keeps its angle only when it is exact.
+        final SavedVinylPaletteLibrary.Entry saved=NamedPaletteHue.forBaseAngleEditors(entry);
         if(continuousStyle!=null||mazePortraitMode){
             toast(getString(R.string.ui_select_an_editable_multicolor_style_to));return;
         }
@@ -8171,15 +8214,18 @@ public class StudioActivity extends Activity {
             item.setOnClickListener(v->applySavedPalette(entry));
             LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,-2);
             ilp.bottomMargin=dp(7);group.addView(item,ilp);
-            item.addView(text(entry.name+"  ·  "+String.format(Locale.US,"%+d°",entry.hueDegrees),14,TEXT,true));
-            int[] displayColors=entry.cmykSource?
-                PaletteOrientation.orientCmyk(Arrays.copyOf(entry.baseColors,8),reversedPalette(savedKey)):
-                PaletteOrientation.orient(Arrays.copyOf(entry.baseColors,8),reversedPalette(savedKey));
-            displayColors=PaletteHueShift.rotate(displayColors,entry.hueDegrees);
+            // 582 P1 #7: show the angle this editor will restore (specialty: the saved reference).
+            final SavedVinylPaletteLibrary.Entry asBases=NamedPaletteHue.forBaseAngleEditors(entry);
+            item.addView(text(entry.name+"  ·  "+String.format(Locale.US,"%+d°",
+                newStyleActive()?entry.displayDegrees():asBases.hueDegrees),14,TEXT,true));
+            int[] displayColors=asBases.cmykSource?
+                PaletteOrientation.orientCmyk(Arrays.copyOf(asBases.baseColors,8),reversedPalette(savedKey)):
+                PaletteOrientation.orient(Arrays.copyOf(asBases.baseColors,8),reversedPalette(savedKey));
+            displayColors=PaletteHueShift.rotate(displayColors,asBases.hueDegrees);
             if(layeredCellMode&&overprintCellKind>0)
                 displayColors=selected?tessColors.clone():
-                    OpaqueOverlayPaletteMapping.savedPreview(Arrays.copyOf(entry.baseColors,8),tessLayerCount,
-                        reversedPalette(savedKey),entry.hueDegrees);
+                    OpaqueOverlayPaletteMapping.savedPreview(Arrays.copyOf(asBases.baseColors,8),tessLayerCount,
+                        reversedPalette(savedKey),asBases.hueDegrees);
             if(newStyleActive())displayColors=selected?newStyleColors.clone():
                 savedNewStyleColors(entry,reversedPalette(savedKey));
             paletteStrip(item,displayColors,Math.min(displayColors.length,visiblePaletteCount(false)));
@@ -9708,6 +9754,43 @@ public class StudioActivity extends Activity {
         return out;
     }
     /** Runs the picker's own activation for the tile with this stable key. */
+    // ---- 582 P1 #7 named-palette hue hooks (perf sandbox only; same paths as the UI).
+    private void requirePerfSandbox(){if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");}
+    void setNewStyleSwatchForTest(int slot,int color){requirePerfSandbox();commitNewStyleSwatch(slot,color);}
+    int[] newStyleColorsForTest(){return newStyleColors.clone();}
+    int[] newStyleHueBasesForTest(){return newStyleHueBaseColors.clone();}
+    boolean newStyleManualColorsForTest(){return newStyleMatchVinyl;}
+    /** Rendered specialty layer colors by physical slot (0 = no layer), when the final render is current. */
+    int[] specialtyLayerColorsForTest(){
+        if(!newStyleActive()||newStyleResult==null||!specialtyFinalReady())return null;
+        int[] bySlot=new int[9];
+        for(int i=0;i<newStyleResult.layers.size();i++){
+            int slot=NewStyleColorSlots.slot(newStyleId,newStyleResult.layers.get(i).name,i);
+            if(slot>=0&&slot<9)bySlot[slot]=newStyleResult.layers.get(i).color;
+        }
+        return bySlot;
+    }
+    String selectedPaletteKeyForTest(){return selectedPaletteKey;}
+    void reverseVinylPaletteForTest(){requirePerfSandbox();reverseActiveVinylPalette();}
+    boolean saveNamedPaletteForTest(String name){
+        requirePerfSandbox();
+        java.util.ArrayList<SavedVinylPaletteLibrary.Entry> saved=readSavedPalettes();
+        SavedVinylPaletteLibrary.Entry existing=SavedVinylPaletteLibrary.findName(saved,name);
+        return commitNamedPalette(saved,existing!=null?existing.id:java.util.UUID.randomUUID().toString(),name);
+    }
+    /** Reads the library back from storage, exactly as the palette list does. */
+    SavedVinylPaletteLibrary.Entry namedPaletteForTest(String name){return SavedVinylPaletteLibrary.findName(readSavedPalettes(),name);}
+    boolean applyNamedPaletteForTest(String name){
+        requirePerfSandbox();
+        SavedVinylPaletteLibrary.Entry e=namedPaletteForTest(name);
+        if(e==null)return false;
+        applySavedPalette(e);return true;
+    }
+    boolean deleteNamedPaletteForTest(String name){
+        requirePerfSandbox();
+        SavedVinylPaletteLibrary.Entry e=namedPaletteForTest(name);
+        return e==null||writeSavedPalettes(SavedVinylPaletteLibrary.remove(readSavedPalettes(),e.id));
+    }
     boolean activateStyleForTest(String key){
         for(PickerChoice c:collectStylePickerChoices(new android.app.Dialog(this)))
             if(c.previewKind.equals(key)){c.activate.run();return true;}

@@ -79,6 +79,7 @@ final class DeviceRegression {
         cases.put("m582_cmyk_delete_keeps_dormant_accents",this::cmykDeleteKeepsDormantAccents);
         cases.put("m582_spot_move_keeps_hue",this::spotMoveKeepsHue);
         cases.put("m582_legacy_cut_width_floor",this::legacyCutWidthFloor);
+        cases.put("m582_named_palette_hue",this::namedPaletteHue);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -722,6 +723,109 @@ final class DeviceRegression {
             expectColors(neutral,"redo moves and hue reset");
             check(waitSettled(120_000),"spot render did not settle");
         }finally{close();}
+    }
+    /** 582 audit P1 #7 / 10 on the real editor: a nine-slot Poster named palette saved at a
+     * nonzero hue with a hand-picked swatch restores the exact visible swatches, its hue bases
+     * and its reference angle (after a read-back from storage), keeps them through undo/redo and
+     * reverse, applies to another specialty style, stays distinct from per-style memory, and
+     * never changes a visible color in a bases-and-angle (standard) editor. */
+    void namedPaletteHue()throws Exception{
+        requireSandbox();launch();
+        final String name="582 hue check";
+        try{
+            onMain(()->activity.deleteNamedPaletteForTest(name));
+            importPortrait();
+            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.POSTER_STENCIL));
+            check(waitSettled(180_000),"Poster did not settle");
+            final int hue=37; // not a multiple of 4: some colors do not survive an inverse rotation
+            onMain(()->{activity.vinylHueForTest(hue);return null;});
+            check(waitSettled(180_000),"Poster hue render did not settle");
+            check(onMain(()->activity.newStyleManualColorsForTest()),"hue edit did not freeze vinyl colors");
+            int lossy=0xff000000;
+            for(java.util.Random r=new java.util.Random(582);;){
+                int c=r.nextInt()|0xff000000;
+                if(PaletteHueShift.rotateOne(PaletteHueShift.rotateOne(c,-hue),hue)!=c){lossy=c;break;}
+            }
+            final int picked=lossy;
+            onMain(()->{activity.setNewStyleSwatchForTest(1,picked);return null;});
+            check(waitSettled(180_000),"Poster swatch render did not settle");
+            final int[] visible=onMain(()->activity.newStyleColorsForTest());
+            final int[] bases=onMain(()->activity.newStyleHueBasesForTest());
+            check(visible[1]==picked&&PaletteHueShift.rotate(bases,hue)[1]!=picked,"fixture swatch is not hand-picked/lossy");
+            check(onMain(()->activity.saveNamedPaletteForTest(name)),"saving the named palette failed");
+            SavedVinylPaletteLibrary.Entry stored=onMain(()->activity.namedPaletteForTest(name));
+            check(stored!=null&&stored.hueBases!=null&&stored.baseColors.length==9,"stored entry lacks nine-slot hue bases");
+            check(java.util.Arrays.equals(stored.baseColors,visible)&&java.util.Arrays.equals(stored.hueBases,bases),"stored swatches/bases differ: "+hex(stored.baseColors));
+            check(stored.hueDegrees==0&&stored.referenceDegrees==hue,"stored angle "+stored.hueDegrees+"/"+stored.referenceDegrees);
+
+            // Change hue and a swatch, then apply the saved palette: exact swatches, bases and angle.
+            onMain(()->{activity.vinylHueForTest(-60);activity.setNewStyleSwatchForTest(0,0xff112233);return null;});
+            check(waitSettled(180_000),"changed Poster did not settle");
+            check(!java.util.Arrays.equals(onMain(()->activity.newStyleColorsForTest()),visible),"fixture change had no effect");
+            check(onMain(()->activity.applyNamedPaletteForTest(name)),"apply failed");
+            check(waitSettled(180_000),"applied Poster did not settle");
+            expectSpecialty(visible,bases,hue,"apply");
+            check(("saved:"+stored.id).equals(onMain(()->activity.selectedPaletteKeyForTest())),"saved palette not selected");
+            int[] rendered=onMain(()->activity.specialtyLayerColorsForTest());
+            check(rendered!=null,"no final Poster render");
+            for(int i=0;i<9;i++)check(rendered[i]==0||rendered[i]==visible[i],"rendered slot "+(i+1)+" "+Integer.toHexString(rendered[i])+" != "+Integer.toHexString(visible[i]));
+
+            // The hue slider continues from the saved bases; undo/redo keep the exact state.
+            onMain(()->{activity.vinylHueForTest(41);return null;});
+            check(java.util.Arrays.equals(onMain(()->activity.newStyleColorsForTest()),PaletteHueShift.rotate(bases,41)),"hue move did not continue from saved bases");
+            onMain(()->{activity.undoForTest();return null;});
+            expectSpecialty(visible,bases,hue,"undo hue move");
+            onMain(()->{activity.redoForTest();return null;});
+            check(onMain(()->activity.vinylHueDegreesForTest())==41,"redo hue move");
+            onMain(()->{activity.undoForTest();return null;});
+            check(waitSettled(180_000),"undo render did not settle");
+
+            // Audit 10: Reverse twice is exact, including the hand-picked swatch.
+            onMain(()->{activity.reverseVinylPaletteForTest();return null;});
+            int[] reversed=onMain(()->activity.newStyleColorsForTest());
+            check(!java.util.Arrays.equals(reversed,visible),"reverse had no effect");
+            boolean pickedKept=false;for(int c:reversed)pickedKept|=c==picked;
+            check(pickedKept,"reverse re-derived the hand-picked swatch");
+            onMain(()->{activity.reverseVinylPaletteForTest();return null;});
+            expectSpecialty(visible,bases,hue,"reverse twice");
+            check(waitSettled(180_000),"reversed Poster did not settle");
+
+            // Another specialty style: same exact state; per-style memory stays separate from the library.
+            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.LOW_POLY));
+            check(waitSettled(180_000),"Low Poly did not settle");
+            check(onMain(()->activity.applyNamedPaletteForTest(name)),"cross-style apply failed");
+            check(waitSettled(180_000),"Low Poly apply did not settle");
+            expectSpecialty(visible,bases,hue,"cross-style apply");
+            onMain(()->{activity.vinylHueForTest(-20);return null;});
+            check(waitSettled(180_000),"Low Poly hue did not settle");
+            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.POSTER_STENCIL));
+            check(waitSettled(180_000),"Poster (memory) did not settle");
+            expectSpecialty(visible,bases,hue,"Poster per-style memory");
+            SavedVinylPaletteLibrary.Entry again=onMain(()->activity.namedPaletteForTest(name));
+            check(java.util.Arrays.equals(again.baseColors,visible)&&java.util.Arrays.equals(again.hueBases,bases)&&again.referenceDegrees==hue,"library entry changed by editing");
+
+            // Bases-and-angle editor (standard Round Dots): visible colors never change; the lossy
+            // hand-picked swatch means the angle cannot be kept exactly, so it applies at 0.
+            style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            onMain(()->{activity.spotPresetForTest(0);return null;});
+            check(waitSettled(120_000),"spot preset did not settle");
+            check(onMain(()->activity.applyNamedPaletteForTest(name)),"standard apply failed");
+            check(waitSettled(120_000),"standard apply did not settle");
+            int[] layers=onMain(()->activity.layerColorsForTest());
+            check(onMain(()->activity.vinylHueDegreesForTest())==0,"inexact angle kept in the standard editor");
+            for(int i=0;i<layers.length;i++)check(layers[i]==visible[i],"standard layer "+(i+1)+" "+Integer.toHexString(layers[i])+" != "+Integer.toHexString(visible[i]));
+        }finally{
+            try{onMain(()->activity.deleteNamedPaletteForTest(name));}catch(Throwable ignored){}
+            close();
+        }
+    }
+    private void expectSpecialty(int[] visible,int[] bases,int hue,String why)throws Exception{
+        int[] c=onMain(()->activity.newStyleColorsForTest()),b=onMain(()->activity.newStyleHueBasesForTest());
+        int h=onMain(()->activity.vinylHueDegreesForTest());
+        check(java.util.Arrays.equals(c,visible),why+": swatches "+hex(c)+" != "+hex(visible));
+        check(java.util.Arrays.equals(b,bases),why+": hue bases "+hex(b)+" != "+hex(bases));
+        check(h==hue,why+": hue "+h+" != "+hue);
     }
     private void touch(float x0,float y0,float x1,float y1){
         long t=SystemClock.uptimeMillis();
