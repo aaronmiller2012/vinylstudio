@@ -808,8 +808,19 @@ final class DeviceRegression {
         importPortrait();
         style("multilayer.tonal");
         check(waitSettled(120_000),"Tonal did not settle");
-        onMain(()->{activity.setArtworkWidthForTest(203.2f);activity.selectWorkspaceForTest(5);return null;});
+        // Imports keep the current width: make sure the 8 in edit is a real accepted edit.
+        if(Math.abs(onMain(()->activity.artworkWidthForTest())-203.2f)<.05f){
+            onMain(()->{activity.setArtworkWidthForTest(177.8f);return null;});
+            check(waitSettled(120_000),"7 in render did not settle");
+        }
+        onMain(()->{activity.setArtworkWidthForTest(203.2f);return null;});
+        check(Math.abs(onMain(()->activity.artworkWidthForTest())-203.2f)<.05f,"8 in edit not accepted");
         check(waitSettled(120_000),"8 in render did not settle");
+        // Let the edit's autosave run first (it records the Adjust workspace), then navigate with no
+        // further edit: B7 requires the workspace and panel themselves to be autosaved.
+        SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+1000);
+        onMain(()->{activity.selectWorkspaceForTest(5);return null;});
+        check(waitSettled(120_000),"Export workspace did not settle");
         SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+1500);
         Bundle b=new Bundle();
         b.putString("workspace",String.valueOf(onMain(()->activity.workspaceForTest())));

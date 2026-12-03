@@ -2393,6 +2393,10 @@ public class StudioActivity extends Activity {
     private String workspaceName(int index){return WORKSPACE_LABELS[Math.max(0,Math.min(WORKSPACE_LABELS.length-1,index))];}
     private void rebuildNavigation(){
         if(navRow==null)return;
+        // B7: every workspace/panel change ends here. Persist it with the debounced editor
+        // autosave, not only at onPause, so a foreground process death right after the user
+        // navigates cannot reopen an older workspace. Unchanged state is not rewritten.
+        scheduleEditorAutosave();
         if(dockPillLabels.size()!=WORKSPACE_NAMES.length){
             navRow.removeAllViews();dockPillLabels.clear();dockPillBackgrounds.clear();
             for(int i=0;i<WORKSPACE_NAMES.length;i++){
