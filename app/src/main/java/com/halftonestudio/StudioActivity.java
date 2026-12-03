@@ -656,17 +656,39 @@ public class StudioActivity extends Activity {
             if(slot<8)standardHueBaseColors[slot]=parkedVinylLayers.get(i).color;
         }
         java.util.Arrays.fill(cmykAccentHueBaseColors,0);
-        if(settings.mode==VinylEngine.CMYK)for(int i=3;i<settings.layers.size()-1;i++)
-            cmykAccentHueBaseColors[i-3]=standardHueBaseColors[i];
+        if(settings.mode==VinylEngine.CMYK){final int lead=cmykLead();
+            for(int i=lead+3;i<settings.layers.size()-1;i++)
+                cmykAccentHueBaseColors[i-lead-3]=standardHueBaseColors[i];}
         standardHueDegrees=0;
     }
     private void ensureStandardHueBase(){
         if(standardHueBaseColors[0]==0)rebaseStandardHue();
     }
     private void syncActiveCmykAccentBases(){
-        int count=settings.layers.size();
-        if(settings.mode==VinylEngine.CMYK&&count>=4&&count<=8)
-            CmykAccentBank.syncActive(standardHueBaseColors,count,cmykAccentHueBaseColors);
+        int count=settings.layers.size(),lead=cmykLead();
+        if(settings.mode==VinylEngine.CMYK&&count-lead>=4&&count<=8)
+            CmykAccentBank.syncActive(standardHueBaseColors,count,cmykAccentHueBaseColors,lead);
+    }
+    /** 582 audit 5: legacy solid Snip base sheets that precede Y,C,M,accents…,K (canonicalize
+     * keeps them first). Every CMYK channel and accent index is offset by this many slots. */
+    private int cmykLead(){
+        int lead=0;
+        while(lead<settings.layers.size()&&settings.layers.get(lead).silhouetteBase)lead++;
+        return lead;
+    }
+    /** Repair only a missing or stale hue base from its visible color (active and, for spot
+     * styles, parked sheets); consistent bases stay bit-exact. */
+    private void repairStandardHueBasesFromVisible(){
+        for(int i=0;i<settings.layers.size()&&i<8;i++){
+            int color=settings.layers.get(i).color;
+            if(standardHueBaseColors[i]==0||PaletteHueShift.rotateOne(standardHueBaseColors[i],standardHueDegrees)!=color)
+                standardHueBaseColors[i]=PaletteHueShift.rotateOne(color,-standardHueDegrees);
+        }
+        if(settings.mode!=VinylEngine.CMYK)for(int i=0;i<parkedVinylLayers.size();i++){
+            int slot=settings.layers.size()+parkedVinylLayers.size()-i-1;
+            if(slot<8&&standardHueBaseColors[slot]==0)
+                standardHueBaseColors[slot]=PaletteHueShift.rotateOne(parkedVinylLayers.get(i).color,-standardHueDegrees);
+        }
     }
     private void applyStandardHue(int degrees){
         ensureStandardHueBase();
@@ -740,9 +762,12 @@ public class StudioActivity extends Activity {
             ensureStandardHueBase();
             int count=settings.layers.size();
             int[] active=java.util.Arrays.copyOf(standardHueBaseColors,count);
-            if(settings.mode==VinylEngine.CMYK)
-                active=PaletteOrientation.orientCmyk(active,true);
-            else active=PaletteOrientation.reverseActive(active,count,true,false);
+            if(settings.mode==VinylEngine.CMYK){
+                // 582 audit 5: Y and K stay anchored behind any legacy solid base.
+                int lead=cmykLead();
+                int[] channels=PaletteOrientation.orientCmyk(java.util.Arrays.copyOfRange(active,lead,count),true);
+                System.arraycopy(channels,0,active,lead,channels.length);
+            }else active=PaletteOrientation.reverseActive(active,count,true,false);
             System.arraycopy(active,0,standardHueBaseColors,0,count);
             standardPaletteRanks=SmartPaletteReduction.identity(8);
             applyStandardHue(standardHueDegrees);
@@ -2166,14 +2191,15 @@ public class StudioActivity extends Activity {
                 // Preserve channel IDs and Y/K anchors. A repeated Reverse toggles
                 // against the canonical palette, not an already hue-shifted array.
                 if(settings.mode!=VinylEngine.CMYK||!VinylEngine.CmykExtendedStack.hasAnchors(settings.layers))configureCmyk();
-                int n=settings.layers.size();int[] physical=new int[n];
-                for(int i=0;i<n;i++)physical[i]=settings.layers.get(i).color;
+                // 582 audit 5: a legacy solid base keeps its color; Y..K follow it.
+                int lead=cmykLead(),n=settings.layers.size()-lead;int[] physical=new int[n];
+                for(int i=0;i<n;i++)physical[i]=settings.layers.get(lead+i).color;
                 // A CMYK preset click resets only its base 4 channels; retain
                 // explicitly edited accent vinyl colors.
                 physical[0]=0xffffdd00;physical[1]=0xff00aeef;
                 physical[2]=0xffec008c;physical[n-1]=0xff131313;
                 physical=PaletteOrientation.orientCmyk(physical,reversedPalette(key));
-                for(int i=0;i<n;i++)settings.layers.get(i).color=physical[i];
+                for(int i=0;i<n;i++)settings.layers.get(lead+i).color=physical[i];
                 settings.paletteId=-1;
             }else{
                 if(settings.mode==VinylEngine.CMYK){settings.mode=VinylEngine.SPOT;
@@ -2193,10 +2219,10 @@ public class StudioActivity extends Activity {
     }
     private void setCmyk(){checkpoint();configureCmyk();selectedPaletteKey="cmyk";
         if(reversedPalette("cmyk")){
-            int n=settings.layers.size();int[] actual=new int[n];
-            for(int i=0;i<n;i++)actual[i]=settings.layers.get(i).color;
+            int lead=cmykLead(),n=settings.layers.size()-lead;int[] actual=new int[n];
+            for(int i=0;i<n;i++)actual[i]=settings.layers.get(lead+i).color;
             actual=PaletteOrientation.orientCmyk(actual,true);
-            for(int i=0;i<n;i++)settings.layers.get(i).color=actual[i];
+            for(int i=0;i<n;i++)settings.layers.get(lead+i).color=actual[i];
         }
         rebaseStandardHue();chosen=-1;rebuildLayers();setTool(2);requestRender();}
     private void configureCmyk(){designType=0;settings.paletteId=-1;
@@ -2204,12 +2230,19 @@ public class StudioActivity extends Activity {
         int[] colors={0xffffdd00,0xff00aeef,0xffec008c,0xff131313};
         String[] names={"Yellow","Cyan","Magenta","Black"};
         int[] channels={2,0,1,3};
+        // 582 audit 5: a legacy solid Snip base stays a separate first sheet; configuring CMYK
+        // must not turn it into the Yellow channel (it kept silhouetteBase and its fill role).
+        java.util.ArrayList<VinylEngine.Layer> solidBases=new java.util.ArrayList<>();
+        for(java.util.Iterator<VinylEngine.Layer> it=settings.layers.iterator();it.hasNext();){
+            VinylEngine.Layer l=it.next();if(l.silhouetteBase){solidBases.add(l);it.remove();}
+        }
         parkedVinylLayers.clear();while(settings.layers.size()>4)settings.layers.remove(settings.layers.size()-1);
         while(settings.layers.size()<4)settings.layers.add(new VinylEngine.Layer("Vinyl",0xff222222));
         for(int i=0;i<4;i++){VinylEngine.Layer l=settings.layers.get(i);l.name=names[i];l.color=colors[i];l.cmykChannel=channels[i];l.strength=1f;l.enabled=true;l.lineWidthScale=1f;l.lineGammaOverride=0f;l.angleFineTuneDeg=0f;l.lineStyleOverride=-1;}
         settings.mode=VinylEngine.CMYK;settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
         ClassicCmykLines.apply(settings);
         settings.linkedControls=true;setLinkedValues();VinylEngine.applyAnglePreset(settings);
+        settings.layers.addAll(0,solidBases);
         rebaseStandardHue();
             }
     /** One-tap looks. Four-color CMYK lines is the default and first card. */
@@ -7457,8 +7490,12 @@ public class StudioActivity extends Activity {
         if(settings.snips==null||settings.snips.isEmpty()){
             toast(getString(R.string.ui_create_a_snip_outline_in_prepare));return;
         }
-        final int previousHue=standardHueDegrees;
-        checkpoint();
+        checkpoint();ensureStandardHueBase();
+        // 582 audit 5: the sheet takes physical slot 0; every other hue base (active, parked)
+        // moves up one slot exactly and the CMYK accent bank, indexed past the base, is unchanged.
+        CmykAccentBank.insertSlot(standardHueBaseColors,
+            Math.min(8,settings.layers.size()+(settings.mode==VinylEngine.CMYK?0:parkedVinylLayers.size())),
+            0,PaletteHueShift.rotateOne(color,-standardHueDegrees));
         VinylEngine.Layer base=new VinylEngine.Layer("Solid Snip background",color);
         base.silhouetteBase=true;base.cmykChannel=-1;base.spacing=settings.masterSpacingMm;
         settings.layers.add(0,base);
@@ -7472,16 +7509,24 @@ public class StudioActivity extends Activity {
             }
         }
         if(settings.mode==VinylEngine.CMYK)VinylEngine.CmykExtendedStack.canonicalize(settings.layers);
-        chosen=-1;rebaseStandardHueAfterCountEdit(previousHue);rebuildLayers();setToolInternal(3);requestRender();
+        repairStandardHueBasesFromVisible();syncActiveCmykAccentBases();
+        chosen=-1;rebuildLayers();setToolInternal(3);requestRender();
         toast(getString(R.string.ui_solid_snip_l1_added_review_its));
     }
     private void removeSolidSnipBackground(){
         if(!hasSolidBase(settings))return;
-        final int previousHue=standardHueDegrees;
-        checkpoint();settings.layers.removeIf(l->l.silhouetteBase);
+        checkpoint();ensureStandardHueBase();
+        // 582 audit 5: remove exactly the base sheets' hue bases; every other active, parked and
+        // dormant (CMYK accent) base keeps its exact value and the hue angle is unchanged.
+        int slots=Math.min(8,settings.layers.size()+(settings.mode==VinylEngine.CMYK?0:parkedVinylLayers.size()));
+        for(int i=settings.layers.size()-1;i>=0;i--)if(settings.layers.get(i).silhouetteBase){
+            if(i<slots)CmykAccentBank.removeSlot(standardHueBaseColors,slots--,i);
+            settings.layers.remove(i);
+        }
         for(VinylEngine.Layer l:settings.layers)if(l.autoDisabledForBase){l.enabled=true;l.autoDisabledForBase=false;}
         if(settings.mode==VinylEngine.CMYK)VinylEngine.CmykExtendedStack.canonicalize(settings.layers);
-        chosen=-1;rebaseStandardHueAfterCountEdit(previousHue);rebuildLayers();setToolInternal(3);requestRender();
+        repairStandardHueBasesFromVisible();syncActiveCmykAccentBases();
+        chosen=-1;rebuildLayers();setToolInternal(3);requestRender();
     }
     private void offerSolidSnipBackground(LinearLayout host){
         if(!hasSolidBase(settings))return;
@@ -8035,6 +8080,9 @@ public class StudioActivity extends Activity {
         }
         ensureStandardHueBase();
         int[] bases=standardHueBaseColors.clone();
+        // 582 audit 5: a CMYK palette is Y,C,M,accents…,K; a legacy solid base is not part of it.
+        if(settings.mode==VinylEngine.CMYK){int lead=cmykLead();
+            if(lead>0)bases=java.util.Arrays.copyOfRange(bases,lead,lead+8);}
         // A two-to-four-layer project may never have activated the remaining
         // swatches. Save usable vinyl colors in all eight slots, not zeros.
         int[] fallback=VinylPalettes.get(Math.max(0,Math.min(VinylPalettes.NAMES.length-1,
@@ -8157,16 +8205,21 @@ public class StudioActivity extends Activity {
             int[] mapped=Arrays.copyOf(saved.baseColors,8);
             if(settings.mode==VinylEngine.CMYK){
                 // Reverse accents but do not move the physical Y and K anchors.
-                int count=settings.layers.size();
+                // 582 audit 5: a legacy solid base keeps its slot; the palette maps onto Y..K.
+                ensureStandardHueBase();
+                int count=settings.layers.size(),lead=cmykLead(),channels=count-lead;
                 int[] accents=saved.cmykSource?saved.cmykAccentBases:saved.baseColors;
                 for(int i=0;i<4;i++)
                     cmykAccentHueBaseColors[i]=saved.cmykSource?accents[i]:accents[i+3];
-                for(int i=3;i<count-1;i++)mapped[i]=cmykAccentHueBaseColors[i-3];
-                mapped[count-1]=saved.cmykSource && saved.cmykBlackBase!=0?
+                int[] cmyk=Arrays.copyOf(saved.baseColors,8);
+                for(int i=3;i<channels-1;i++)cmyk[i]=cmykAccentHueBaseColors[i-3];
+                cmyk[channels-1]=saved.cmykSource && saved.cmykBlackBase!=0?
                     saved.cmykBlackBase:saved.baseColors[7];
                 // Only the active layers reverse: 558 reversed all 8 slots, which moved the K
                 // anchor (index count-1) into a parked slot for 4-7 layer projects.
-                if(reversed)mapped=PaletteOrientation.orientCmykActive(mapped,count,true);
+                if(reversed)cmyk=PaletteOrientation.orientCmykActive(cmyk,channels,true);
+                mapped=standardHueBaseColors.clone();
+                System.arraycopy(cmyk,0,mapped,lead,8-lead);
             }else if(reversed)mapped=PaletteOrientation.orient(mapped,true);
             if(settings.mode!=VinylEngine.CMYK)setStandardParkedPalette(mapped,saved.hueDegrees);
             System.arraycopy(mapped,0,standardHueBaseColors,0,8);
@@ -8486,18 +8539,6 @@ public class StudioActivity extends Activity {
     });b.setBackground(shape(settings.mode==mode?SELECTED:StudioTheme.SURFACE_HIGH,20));}
     private void applyPalette(int[] pal){checkpoint();for(int i=0;i<settings.layers.size();i++)settings.layers.get(i).color=pal[i%pal.length];rebaseStandardHue();rebuildLayers();setTool(2);requestRender();}
 
-    /** On layer edits preserve the actual colors and the previously selected hue angle. */
-    private void rebaseStandardHueAfterCountEdit(int hue){
-        rebaseStandardHue();standardHueDegrees=hue;
-        for(int i=0;i<settings.layers.size()&&i<8;i++)
-            standardHueBaseColors[i]=PaletteHueShift.rotateOne(settings.layers.get(i).color,-hue);
-        if(settings.mode==VinylEngine.CMYK)for(int i=3;i<settings.layers.size()-1;i++)
-            cmykAccentHueBaseColors[i-3]=standardHueBaseColors[i];
-        else for(int i=0;i<parkedVinylLayers.size();i++){
-            int slot=settings.layers.size()+parkedVinylLayers.size()-i-1;
-            if(slot<8)standardHueBaseColors[slot]=PaletteHueShift.rotateOne(parkedVinylLayers.get(i).color,-hue);
-        }
-    }
     /** 582 audit 5: an explicit deletion removes exactly one physical color. Every other
      * active, parked and dormant (CMYK accent) swatch keeps its exact hue base, and the
      * hue angle is unchanged. Callers checkpoint first. A base that disagrees with its
@@ -8507,11 +8548,13 @@ public class StudioActivity extends Activity {
         final int count=settings.layers.size();
         if(index<0||index>=count)return;
         ensureStandardHueBase();
-        final boolean cmykAccent=settings.mode==VinylEngine.CMYK&&!hasSolidBase(settings)&&
-            VinylEngine.CmykExtendedStack.hasAnchors(settings.layers)&&count>4&&
-            index>=3&&index<=count-2&&settings.layers.get(index).cmykChannel==-1;
+        final int lead=settings.mode==VinylEngine.CMYK?cmykLead():0;
+        final boolean cmykAccent=settings.mode==VinylEngine.CMYK&&
+            VinylEngine.CmykExtendedStack.hasAnchors(settings.layers)&&count-lead>4&&
+            index>=lead+3&&index<=count-2&&settings.layers.get(index).cmykChannel==-1&&
+            !settings.layers.get(index).silhouetteBase;
         if(cmykAccent){
-            CmykAccentBank.removeActive(standardHueBaseColors,count,cmykAccentHueBaseColors,index);
+            CmykAccentBank.removeActive(standardHueBaseColors,count,cmykAccentHueBaseColors,index,lead);
             VinylEngine.CmykExtendedStack.removeSpot(settings.layers,index);
         }else{
             int slots=Math.min(8,count+(settings.mode==VinylEngine.CMYK?0:parkedVinylLayers.size()));
@@ -8519,11 +8562,7 @@ public class StudioActivity extends Activity {
             settings.layers.remove(index);
         }
         standardPaletteRanks=SmartPaletteReduction.identity(8);
-        for(int i=0;i<settings.layers.size()&&i<8;i++){
-            int color=settings.layers.get(i).color;
-            if(standardHueBaseColors[i]==0||PaletteHueShift.rotateOne(standardHueBaseColors[i],standardHueDegrees)!=color)
-                standardHueBaseColors[i]=PaletteHueShift.rotateOne(color,-standardHueDegrees);
-        }
+        repairStandardHueBasesFromVisible();
         syncActiveCmykAccentBases();
     }
     private void addLayer(){
@@ -9760,6 +9799,10 @@ public class StudioActivity extends Activity {
     int[] newStyleColorsForTest(){return newStyleColors.clone();}
     int[] newStyleHueBasesForTest(){return newStyleHueBaseColors.clone();}
     boolean newStyleManualColorsForTest(){return newStyleMatchVinyl;}
+    // ---- 582 audit 5 residual: solid Snip base with CMYK accents (perf sandbox only; UI paths).
+    void addSolidSnipBaseForTest(int color){requirePerfSandbox();addSolidSnipBackground(color,false);}
+    void removeSolidSnipBaseForTest(){requirePerfSandbox();removeSolidSnipBackground();}
+    int[] cmykAccentBasesForTest(){return cmykAccentHueBaseColors.clone();}
     /** Rendered specialty layer colors by physical slot (0 = no layer), when the final render is current. */
     int[] specialtyLayerColorsForTest(){
         if(!newStyleActive()||newStyleResult==null||!specialtyFinalReady())return null;
@@ -12191,9 +12234,10 @@ public class StudioActivity extends Activity {
         if(savedAccents!=null){
             for(int i=0;i<4;i++)cmykAccentHueBaseColors[i]=savedAccents.optInt(i,0);
         }else if(settings.mode==VinylEngine.CMYK){
-            // Migrate older projects with active CMYK extras safely.
-            for(int i=3;i<settings.layers.size()-1;i++)
-                cmykAccentHueBaseColors[i-3]=standardHueBaseColors[i];
+            // Migrate older projects with active CMYK extras safely (behind any legacy base).
+            final int lead=cmykLead();
+            for(int i=lead+3;i<settings.layers.size()-1;i++)
+                cmykAccentHueBaseColors[i-lead-3]=standardHueBaseColors[i];
         }else java.util.Arrays.fill(cmykAccentHueBaseColors,0);
         // Repair legacy stale active accent slots without touching dormant accents.
         syncActiveCmykAccentBases();

@@ -17,7 +17,7 @@ def body(signature, end):
 
 # ---- 5
 delete = body('private void deleteStandardLayer(int index){', '\n    private void addLayer(){')
-assert 'CmykAccentBank.removeActive(standardHueBaseColors,count,cmykAccentHueBaseColors,index);' in delete
+assert 'CmykAccentBank.removeActive(standardHueBaseColors,count,cmykAccentHueBaseColors,index,lead);' in delete
 assert 'CmykAccentBank.removeSlot(standardHueBaseColors,slots,index);' in delete
 assert 'rebaseStandardHue' not in delete and 'Arrays.fill' not in delete
 assert 'standardHueDegrees=' not in delete

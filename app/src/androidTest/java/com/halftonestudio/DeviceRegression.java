@@ -80,6 +80,7 @@ final class DeviceRegression {
         cases.put("m582_spot_move_keeps_hue",this::spotMoveKeepsHue);
         cases.put("m582_legacy_cut_width_floor",this::legacyCutWidthFloor);
         cases.put("m582_named_palette_hue",this::namedPaletteHue);
+        cases.put("m582_cmyk_solid_base_keeps_accents",this::cmykSolidBaseKeepsAccents);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -692,6 +693,72 @@ final class DeviceRegression {
             expectColors(seven,"dormant accents lost across the snapshot round trip");
             check(waitSettled(120_000),"CMYK render did not settle");
         }finally{close();}
+    }
+    /** 582 audit 5 (legacy solid base): a saved CMYK project whose stack is
+     * [solid Snip base, Y, C, M, accents..., K] with dormant accents parked. Opening it, moving
+     * the hue, applying a CMYK named palette and removing the legacy base must keep every active
+     * and dormant accent exact, so growing back to eight layers restores all eight colors.
+     * (No UI adds a solid base any more; old projects can still contain one.) */
+    void cmykSolidBaseKeepsAccents()throws Exception{
+        requireSandbox();launch();
+        final String paletteName="582 qual solid base CMYK";
+        try{
+            // The legacy base must not leak into other cases through the sandbox autosave.
+            onMain(()->{activity.restorePristineEditorForTest();return null;});
+            importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            onMain(()->{activity.cmykPresetForTest();activity.layerCountCommitForTest(8);return null;});
+            check(onMain(()->activity.cmykModeForTest())&&onMain(()->activity.layerCountForTest())==8,"CMYK 8-layer setup");
+            onMain(()->{activity.vinylHueForTest(37);return null;});
+            final int[] eight=onMain(()->activity.layerColorsForTest());   // Y C M A0 A1 A2 A3 K
+            onMain(()->{activity.layerCountCommitForTest(6);return null;});
+            final int[] six=pick(eight,0,1,2,3,4,7);
+            expectColors(six,"8 -> 6");
+            final int[] bank=onMain(()->activity.cmykAccentBasesForTest());
+            check(onMain(()->activity.saveNamedPaletteForTest(paletteName)),"save CMYK named palette");
+            // The legacy project: the same editor with a solid base sheet in front and a Snip outline.
+            final int base=0xff2b2b2b;
+            onMain(()->{
+                org.json.JSONObject o=new org.json.JSONObject(activity.editorSnapshotForTest());
+                org.json.JSONArray layers=o.getJSONArray("layers"),withBase=new org.json.JSONArray();
+                org.json.JSONObject b=new org.json.JSONObject(layers.getJSONObject(0).toString());
+                b.put("name","Solid Snip background").put("color",base).put("cmykChannel",-1).put("silhouetteBase",true);
+                withBase.put(b);for(int i=0;i<layers.length();i++)withBase.put(layers.get(i));
+                o.put("layers",withBase);
+                org.json.JSONArray std=o.getJSONArray("standardHueBaseColors"),shifted=new org.json.JSONArray();
+                shifted.put(PaletteHueShift.rotateOne(base,-37));for(int i=0;i<7;i++)shifted.put(std.getInt(i));
+                o.put("standardHueBaseColors",shifted);
+                o.put("snips",new org.json.JSONArray().put(new org.json.JSONObject().put("kind",SnipMask.KEEP_INSIDE)
+                    .put("points",new org.json.JSONArray(new double[]{.1,.1,.9,.1,.9,.9,.1,.9}))));
+                activity.applyEditorForTest(o.toString());return null;});
+            int[] withBase=new int[7];withBase[0]=base;System.arraycopy(six,0,withBase,1,6);
+            expectColors(withBase,"opening the legacy solid-base project");
+            check(onMain(()->activity.vinylHueDegreesForTest())==37,"opening changed the hue");
+            expectBank(bank,"opening the legacy solid-base project");
+            // Hue moves while the base is present must not rewrite the accent bank.
+            onMain(()->{activity.vinylHueForTest(-50);activity.vinylHueForTest(37);return null;});
+            expectColors(withBase,"hue -50 -> 37 with the base");expectBank(bank,"hue moves with the base");
+            // A CMYK named palette applies to the CMYK channels, not one slot early onto the base.
+            onMain(()->{activity.vinylHueForTest(-50);return null;});
+            check(onMain(()->activity.applyNamedPaletteForTest(paletteName)),"apply CMYK named palette");
+            expectColors(withBase,"CMYK named palette with the base");expectBank(bank,"CMYK named palette with the base");
+            onMain(()->{activity.removeSolidSnipBaseForTest();return null;});
+            expectColors(six,"removing the legacy base");expectBank(bank,"removing the legacy base");
+            check(onMain(()->activity.vinylHueDegreesForTest())==37,"removing the base changed the hue");
+            onMain(()->{activity.layerCountCommitForTest(8);return null;});
+            expectColors(eight,"grow 6 -> 8 after the legacy base must restore both dormant accents exactly");
+            onMain(()->{activity.undoForTest();return null;});
+            expectColors(six,"undo grow");
+            check(waitSettled(120_000),"CMYK render did not settle");
+        }finally{
+            try{onMain(()->{activity.deleteNamedPaletteForTest(paletteName);activity.restorePristineEditorForTest();return null;});}
+            finally{close();}
+        }
+    }
+    private void expectBank(int[] expected,String why)throws Exception{
+        int[] got=onMain(()->activity.cmykAccentBasesForTest());
+        if(!java.util.Arrays.equals(got,expected))
+            throw new AssertionError(why+": accent bank "+hex(got)+" != "+hex(expected));
     }
     /** 582 audit 6: moving a spot layer at a nonzero hue keeps the hue angle and every
      * exact color; two moves and Undo/Redo restore exactly. */

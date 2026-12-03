@@ -78,6 +78,66 @@ public final class CmykAccentBank582Test {
             check(b[slots-1]==0,"vacated slot not cleared");
             for(int i=slots;i<8;i++)check(b[i]==before[i],"slot outside the palette changed");
         }
-        System.out.println("PASS "+checks+" CMYK accent bank assertions");
+        // 582 audit 5 (legacy solid Snip base): the physical stack is [base, Y, C, M, accents…, K].
+        // The acc indexes the accents behind the base; the 0-lead overloads are unchanged.
+        for(int trial=0;trial<1000;trial++){
+            int[] accents=new int[4];for(int i=0;i<4;i++)accents[i]=r.nextInt()|0xff000000;
+            int y=r.nextInt()|0xff000000,c=r.nextInt()|0xff000000,m=r.nextInt()|0xff000000,k=r.nextInt()|0xff000000;
+            int solid=r.nextInt()|0xff000000;
+            int channels=4+r.nextInt(4);            // 4..7 CMYK sheets, so the base fits in eight
+            int[] acc=accents.clone();
+            int[] noBase=stack(y,c,m,accents,channels-4,k);
+            int[] lead0=acc.clone();CmykAccentBank.syncActive(noBase,channels,lead0);
+            int[] lead0b=acc.clone();CmykAccentBank.syncActive(noBase,channels,lead0b,0);
+            check(Arrays.equals(lead0,lead0b)&&Arrays.equals(lead0,accents),"0-lead overload changed");
+            // Adding the base: exact slot insert; syncing behind the base leaves the acc unchanged.
+            int[] withBase=noBase.clone();
+            CmykAccentBank.insertSlot(withBase,channels,0,solid);
+            check(withBase[0]==solid,"base slot");
+            for(int i=0;i<channels;i++)check(withBase[i+1]==noBase[i],"insert did not shift a CMYK base exactly");
+            CmykAccentBank.syncActive(withBase,channels+1,acc,1);
+            check(Arrays.equals(acc,accents),"sync behind a solid base rewrote the accent bank: "+Arrays.toString(acc));
+            // The pre-582 convention (no lead) puts M's base into accent 0: this test would catch it.
+            int[] wrong=accents.clone();CmykAccentBank.syncActive(withBase,channels+1,wrong);
+            check(channels==4||!Arrays.equals(wrong,accents),"test does not distinguish the base offset");
+            // Deleting an active accent behind the base keeps the base and every other accent exact.
+            if(channels>4){
+                int[] del=withBase.clone(),delBank=acc.clone();
+                int victim=r.nextInt(channels-4);
+                CmykAccentBank.removeActive(del,channels+1,delBank,1+3+victim,1);
+                check(del[0]==solid,"accent delete moved the base");
+                int[] expected=new int[4];int e=0;for(int i=0;i<4;i++)if(i!=victim)expected[e++]=accents[i];
+                check(Arrays.equals(delBank,expected),"accent delete behind a base: "+Arrays.toString(delBank));
+                check(Arrays.equals(Arrays.copyOfRange(del,1,channels),Arrays.copyOf(stack(y,c,m,expected,channels-5,k),channels-1)),"physical bases after delete behind a base");
+                for(int bad:new int[]{0,1,2,3,channels}){
+                    boolean threw=false;try{CmykAccentBank.removeActive(withBase.clone(),channels+1,acc.clone(),bad,1);}catch(IllegalArgumentException x){threw=true;}
+                    check(threw,"base, anchor or K index "+bad+" must be refused behind a base");
+                }
+            }
+            // Removing the base: exact slot removal restores the original stack; acc unchanged.
+            int[] removed=withBase.clone();
+            CmykAccentBank.removeSlot(removed,channels+1,0);
+            check(Arrays.equals(Arrays.copyOf(removed,channels),Arrays.copyOf(noBase,channels)),"remove base did not restore the CMYK bases exactly");
+            CmykAccentBank.syncActive(removed,channels,acc);
+            check(Arrays.equals(acc,accents),"remove base lost an accent");
+        }
+        // A base needs four CMYK sheets behind it.
+        {boolean threw=false;try{CmykAccentBank.syncActive(new int[8],4,new int[4],1);}catch(IllegalArgumentException x){threw=true;}
+         check(threw,"lead 1 with four sheets must be refused");}
+        // insertSlot at a full palette drops only slot 7's old value; elsewhere it is the exact inverse of removeSlot.
+        for(int trial=0;trial<500;trial++){
+            int slots=r.nextInt(9),index=r.nextInt(Math.min(slots,7)+1);
+            int[] b=new int[8];for(int i=0;i<8;i++)b[i]=r.nextInt()|0xff000000;
+            int[] before=b.clone();int v=r.nextInt()|0xff000000;
+            CmykAccentBank.insertSlot(b,slots,index,v);
+            check(b[index]==v,"inserted value");
+            for(int i=0;i<index;i++)check(b[i]==before[i],"slot before the insert changed");
+            for(int i=index+1;i<=Math.min(slots,7);i++)check(b[i]==before[i-1],"slot after the insert not shifted");
+            if(slots<8){
+                CmykAccentBank.removeSlot(b,slots+1,index);
+                check(Arrays.equals(Arrays.copyOf(b,slots),Arrays.copyOf(before,slots)),"insert then remove not exact");
+            }
+        }
+        System.out.println("PASS "+checks+" CMYK accent bank assertions (no base and legacy solid base)");
     }
 }
