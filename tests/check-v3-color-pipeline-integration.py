@@ -8,8 +8,11 @@ end=s.index('private JSONObject toJson',start)
 load=s[start:end]
 assert 'ProjectOpenPreflight.validate(projectJson)' in load
 assert 'final VinylEngine.Settings saved=fromJson(projectJson)' not in load
-assert load.index('posted=postUi(()->{') < load.index('acceptedSettings=fromJson(projectJson)')
-assert load.index('projectSession.revision()!=openedAtEditRevision') < load.index('acceptedSettings=fromJson(projectJson)')
+# 582: decode is pure (decodeProject) and is applied only after the original
+# cache commit and ownership transfer succeed; see check-project-load-transaction-582.py.
+assert load.index('posted=postUi(()->{') < load.index('decoded=decodeProject(projectJson)')
+assert load.index('projectSession.revision()!=openedAtEditRevision') < load.index('decoded=decodeProject(projectJson)')
+assert load.index('decoded=decodeProject(projectJson)') < load.index('acceptedSettings=applyDecodedProject(decoded)')
 assert 'skipNextPhotoPaletteSuggestion=true;changedPhoto();' in load
 assert 'skipNextPhotoPaletteSuggestion=true;\n                changedPhoto();' in s
 assert 'newStyleHueBaseColors=newStyleColors.clone();' in s

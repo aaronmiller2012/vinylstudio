@@ -11308,24 +11308,42 @@ public class StudioActivity extends Activity {
                 discardProjectLoad(ownership);
                 toast(getString(R.string.ui_project_was_modified_while_opening_open));return;
             }
-            try{ProjectEncodedOriginal.commit(getFilesDir(),encodedStage);}
-            catch(IOException cacheError){
-                discardProjectLoad(ownership);
-                toast(getString(R.string.ui_full_resolution_original_could_not_be));return;
-            }
-            // Decode project state ONLY on the UI thread and only once the accepted load
-            // has passed cancellation, edit-revision, save-busy, and archive validation.
-            // Never deserialize into Activity fields on a worker thread.
-            final VinylEngine.Settings acceptedSettings;
-            try{acceptedSettings=fromJson(projectJson);}
+            // Transactional acceptance. Nothing belonging to the open project (fields,
+            // original cache, library identity) changes until every fallible step has
+            // passed: 1) pure decode, 2) recoverable cache commit, 3) ownership claim.
+            // Decode on the UI thread only after the load has passed cancellation,
+            // edit-revision, save-busy and archive validation; it writes no fields.
+            final DecodedProject decoded;
+            try{decoded=decodeProject(projectJson);}
             catch(Exception invalid){
                 android.util.Log.e("VinylProject","Validated project could not be applied",invalid);
                 discardProjectLoad(ownership);
                 toast(getString(R.string.ui_project_settings_could_not_be_restored));return;
             }
+            final ProjectEncodedOriginal.Commit cacheCommit;
+            try{cacheCommit=ProjectEncodedOriginal.begin(getFilesDir(),encodedStage);}
+            catch(IOException cacheError){
+                // begin() restored the previous project's original before throwing.
+                android.util.Log.e("VinylProject","Original cache commit failed",cacheError);
+                discardProjectLoad(ownership);
+                toast(getString(R.string.ui_full_resolution_original_could_not_be));return;
+            }
             if(!ownership.transferToUi()){
+                try{cacheCommit.rollback();}
+                catch(IOException rollbackError){
+                    // The journal stays; recover() retries at the next begin/startup.
+                    android.util.Log.e("VinylProject","Original cache rollback deferred",rollbackError);
+                }
                 discardProjectLoad(ownership);return;
             }
+            try{cacheCommit.finish();}
+            catch(IOException finishError){
+                // A surviving journal would roll the NEW original back later. Fail
+                // closed instead: saving then asks to reopen the ZIP, never mixes photos.
+                android.util.Log.e("VinylProject","Original cache journal not closed",finishError);
+                ProjectEncodedOriginal.clear(getFilesDir());
+            }
+            final VinylEngine.Settings acceptedSettings=applyDecodedProject(decoded);
             pendingProjectLoads.remove(ownership);
             includeSourcePhotoInCutZip=false; // never import sharing consent from project files
             encodedProjectOriginal=true;
@@ -11559,39 +11577,42 @@ public class StudioActivity extends Activity {
         for(int c=0;c<layer.curve.length;c++)
             layer.curve[c]=finiteRange(layer.curve[c],0f,1f,c/4f);
     }
-    private VinylEngine.Settings fromJson(JSONObject json) throws JSONException {
-        projectSourceSchema=ProjectSettingsMigration.readSchema(json);
-        newerProjectSchemaWarning=ProjectSettingsMigration.isFuture(json);
-        projectEngineBuild=EngineBuild.normalize(json.optInt(EngineBuild.KEY,0));
-        projectSourceJson=new JSONObject(json.toString());
+    /** Pure decode: may throw, but never writes Activity state. Callers apply the
+     * result with {@link #applyDecodedProject} only after every gate has passed, so a
+     * malformed project, undo entry or autosave cannot leave a half-restored editor. */
+    private DecodedProject decodeProject(JSONObject json) throws JSONException {
+        final DecodedProject d=new DecodedProject();
+        d.schema=ProjectSettingsMigration.readSchema(json);
+        d.newerSchema=ProjectSettingsMigration.isFuture(json);
+        d.engineBuild=EngineBuild.normalize(json.optInt(EngineBuild.KEY,0));
+        d.source=new JSONObject(json.toString());
         json=ProjectSettingsMigration.migrate(json);
-        autoSilhouetteColor=json.optInt("autoSilhouetteColor",AutoSilhouetteUnderlay.DEFAULT_COLOR);
-        autoSilhouetteColorManual=json.optBoolean("autoSilhouetteColorManual",
-            json.has("autoSilhouetteColor")&&autoSilhouetteColor!=AutoSilhouetteUnderlay.DEFAULT_COLOR);
-        silhouetteOnlyMode=json.optBoolean("silhouetteOnlyMode",false);chosenProfile=Math.max(0,Math.min(2,json.optInt("sizeProfile",VinylSizing.BALANCED)));VinylEngine.Settings s=VinylEngine.Settings.defaults();s.layers.clear();s.widthMm=finiteRange(json.optDouble("widthMm",152.4),10f,1000f,152.4f);s.marginMm=finiteRange(json.optDouble("marginMm",5),0f,s.widthMm*.45f,5f);s.outerSpacingMm=finiteRange(json.optDouble("outerSpacingMm",8),0f,60f,8f);s.minimumMm=finiteRange(json.optDouble("minimumMm",VinylEngine.MINIMUM_CUT_WIDTH_MM),.051f,20f,VinylEngine.MINIMUM_CUT_WIDTH_MM);s.bridgeMm=finiteRange(json.optDouble("bridgeMm",.5),0f,20f,.5f);s.registrationClearanceMm=finiteRange(json.optDouble("registrationClearanceMm",1),0f,20f,1f);s.mode=json.optInt("mode",VinylEngine.CMYK);if(s.mode<VinylEngine.SPOT||s.mode>VinylEngine.STENCIL)s.mode=VinylEngine.CMYK;s.stencilCleanup=Math.max(0,Math.min(3,json.optInt("stencilCleanup",1)));s.stencilSmoothing=finiteRange(json.optDouble("stencilSmoothing",.10f),0f,.25f,.10f);s.stencilPaperBackground=json.optBoolean("stencilPaperBackground",true);
-        designType=json.optInt("workflowType",s.mode==VinylEngine.STENCIL?1:0);s.dither=Math.max(VinylEngine.NEAREST,Math.min(VinylEngine.FLOYD,json.optInt("dither",1)));s.pattern=Math.max(0,Math.min(VinylEngine.PATTERNS.length-1,json.optInt("pattern",VinylEngine.LINE)));s.paper=json.optInt("paper",0xfffaf9f6);
+        d.autoSilhouetteColor=json.optInt("autoSilhouetteColor",AutoSilhouetteUnderlay.DEFAULT_COLOR);
+        d.autoSilhouetteColorManual=json.optBoolean("autoSilhouetteColorManual",
+            json.has("autoSilhouetteColor")&&d.autoSilhouetteColor!=AutoSilhouetteUnderlay.DEFAULT_COLOR);
+        d.silhouetteOnlyMode=json.optBoolean("silhouetteOnlyMode",false);d.chosenProfile=Math.max(0,Math.min(2,json.optInt("sizeProfile",VinylSizing.BALANCED)));VinylEngine.Settings s=VinylEngine.Settings.defaults();s.layers.clear();s.widthMm=finiteRange(json.optDouble("widthMm",152.4),10f,1000f,152.4f);s.marginMm=finiteRange(json.optDouble("marginMm",5),0f,s.widthMm*.45f,5f);s.outerSpacingMm=finiteRange(json.optDouble("outerSpacingMm",8),0f,60f,8f);s.minimumMm=finiteRange(json.optDouble("minimumMm",VinylEngine.MINIMUM_CUT_WIDTH_MM),.051f,20f,VinylEngine.MINIMUM_CUT_WIDTH_MM);s.bridgeMm=finiteRange(json.optDouble("bridgeMm",.5),0f,20f,.5f);s.registrationClearanceMm=finiteRange(json.optDouble("registrationClearanceMm",1),0f,20f,1f);s.mode=json.optInt("mode",VinylEngine.CMYK);if(s.mode<VinylEngine.SPOT||s.mode>VinylEngine.STENCIL)s.mode=VinylEngine.CMYK;s.stencilCleanup=Math.max(0,Math.min(3,json.optInt("stencilCleanup",1)));s.stencilSmoothing=finiteRange(json.optDouble("stencilSmoothing",.10f),0f,.25f,.10f);s.stencilPaperBackground=json.optBoolean("stencilPaperBackground",true);
+        d.designType=json.optInt("workflowType",s.mode==VinylEngine.STENCIL?1:0);s.dither=Math.max(VinylEngine.NEAREST,Math.min(VinylEngine.FLOYD,json.optInt("dither",1)));s.pattern=Math.max(0,Math.min(VinylEngine.PATTERNS.length-1,json.optInt("pattern",VinylEngine.LINE)));s.paper=json.optInt("paper",0xfffaf9f6);
         // D5: projects saved before the mounting surface was decoupled separated against their
         // saved paper; inherit it so their cut geometry reproduces exactly on reopen.
         s.separationBackground=json.has("separationBackground")?json.optInt("separationBackground",s.paper):s.paper;s.circleCrop=json.optBoolean("circleCrop",false);s.cricutMat=CricutMatPreflight.normalizeMat(json.optString("cricutMat",null));s.markLayout=RegistrationMarks.normalizePlacement(json.optInt("markLayout",RegistrationMarks.PLACEMENT_CORNERS));s.snipFillMode=Math.max(0,Math.min(2,json.optInt("snipFillMode",0)));s.markStyle=Math.max(0,Math.min(6,json.optInt("markStyle",0)));s.markSizeMm=finiteRange(json.optDouble("markSizeMm",RegistrationMarks.DEFAULT_DIAMETER_MM),RegistrationMarks.MIN_DIAMETER_MM,RegistrationMarks.MAX_DIAMETER_MM,RegistrationMarks.DEFAULT_DIAMETER_MM);s.registration=json.optBoolean("registration",true);s.substrateAware=false;s.substrateTolerance=Math.max(0,Math.min(80,json.optInt("substrateTolerance",24)));
         s.paletteId=json.optInt("paletteId",-1);
         if(s.paletteId<0||s.paletteId>=VinylPalettes.NAMES.length)s.paletteId=-1;
-        selectedPaletteKey=json.optString("selectedPaletteKey",s.mode==VinylEngine.CMYK?"cmyk":
+        d.selectedPaletteKey=json.optString("selectedPaletteKey",s.mode==VinylEngine.CMYK?"cmyk":
             s.paletteId>=0?"preset:"+s.paletteId:"");
-        paletteReversed.clear();JSONObject reversedJson=json.optJSONObject("paletteReversed");
+        JSONObject reversedJson=json.optJSONObject("paletteReversed");
         if(reversedJson!=null){java.util.Iterator<String> keys=reversedJson.keys();
-            while(keys.hasNext()){String key=keys.next();paletteReversed.put(key,reversedJson.optBoolean(key,false));}}
+            while(keys.hasNext()){String key=keys.next();d.paletteReversed.put(key,reversedJson.optBoolean(key,false));}}
         JSONArray savedPhotoPalette=json.optJSONArray("preparedPhotoPalette");
         if(savedPhotoPalette!=null&&savedPhotoPalette.length()==8){
             int[] copy=new int[8];for(int i=0;i<8;i++)copy[i]=savedPhotoPalette.optInt(i,0xff808080);
-            preparedPhotoPalette=copy;
-        }else preparedPhotoPalette=null;
-        preparedPhotoPaletteKey="";
+            d.preparedPhotoPalette=copy;
+        }
         JSONArray newHueJson=json.optJSONArray("newStyleHueBaseColors");
         if(newHueJson!=null&&newHueJson.length()>=8){
-            newStyleHueBaseColors=new int[9];for(int i=0;i<9;i++)
-                newStyleHueBaseColors[i]=newHueJson.optInt(i,newStyleColors[i]);
-            newStyleHueDegrees=PaletteHueShift.clampDegrees(json.optInt("newStyleHueDegrees",0));
-        }else{newStyleHueBaseColors=newStyleColors.clone();newStyleHueDegrees=0;}
+            d.newStyleHueBaseColors=new int[9];for(int i=0;i<9;i++)
+                d.newStyleHueBaseColors[i]=newHueJson.optInt(i,newStyleColors[i]);
+            d.newStyleHueDegrees=PaletteHueShift.clampDegrees(json.optInt("newStyleHueDegrees",0));
+        }else{d.newStyleHueBaseColors=newStyleColors.clone();d.newStyleHueDegrees=0;}
 
         s.exposureStops=finiteRange(json.optDouble("exposureStops",0f),-1.5f,1.5f,0f);
         s.photoContrast=finiteRange(json.optDouble("photoContrast",1f),.5f,1.8f,1f);
@@ -11654,7 +11675,32 @@ public class StudioActivity extends Activity {
             JSONArray cv=o.optJSONArray("curve");if(cv!=null&&cv.length()==5)for(int j=0;j<5;j++)l.curve[j]=(float)cv.optDouble(j,j/4f);normalizeLoadedLayer(l);s.layers.add(l);}JSONArray m=json.optJSONArray("marks");if(m!=null&&m.length()==4){s.marks=new float[4][2];for(int i=0;i<4;i++){JSONArray p=m.getJSONArray(i);s.marks[i][0]=(float)p.getDouble(0);s.marks[i][1]=(float)p.getDouble(1);}}s.marksAutoCompact=RegistrationPlacementState.restoredAutomatic(json.optBoolean("marksAutoCompact",false),s.markLayout,s.marks);if(s.mode==VinylEngine.CMYK){if(VinylEngine.CmykExtendedStack.hasAnchors(s.layers))VinylEngine.CmykExtendedStack.canonicalize(s.layers);else s.mode=VinylEngine.SPOT;}
         if(s.linkedControls){for(VinylEngine.Layer l:s.layers){l.spacing=s.masterSpacingMm;l.density=s.masterDensity;l.contrast=s.masterContrast;}}
         if(s.anglePreset!=VinylEngine.ANGLES_CUSTOM)VinylEngine.applyAnglePreset(s);
-        return s;}
+        d.settings=s;
+        return d;}
+    /** Fully decoded project state; nothing in here aliases live editor state. */
+    private static final class DecodedProject {
+        VinylEngine.Settings settings;JSONObject source;
+        int schema,engineBuild,autoSilhouetteColor,chosenProfile,designType,newStyleHueDegrees;
+        boolean newerSchema,autoSilhouetteColorManual,silhouetteOnlyMode;
+        String selectedPaletteKey;int[] preparedPhotoPalette,newStyleHueBaseColors;
+        final java.util.HashMap<String,Boolean> paletteReversed=new java.util.HashMap<>();
+    }
+    /** Publish a decoded project into the editor. Assignment only: it cannot throw
+     * part-way, so the editor is either entirely the old project or the new one. */
+    private VinylEngine.Settings applyDecodedProject(DecodedProject d){
+        projectSourceSchema=d.schema;newerProjectSchemaWarning=d.newerSchema;
+        projectEngineBuild=d.engineBuild;projectSourceJson=d.source;
+        autoSilhouetteColor=d.autoSilhouetteColor;autoSilhouetteColorManual=d.autoSilhouetteColorManual;
+        silhouetteOnlyMode=d.silhouetteOnlyMode;chosenProfile=d.chosenProfile;designType=d.designType;
+        selectedPaletteKey=d.selectedPaletteKey;
+        paletteReversed.clear();paletteReversed.putAll(d.paletteReversed);
+        preparedPhotoPalette=d.preparedPhotoPalette;preparedPhotoPaletteKey="";
+        newStyleHueBaseColors=d.newStyleHueBaseColors;newStyleHueDegrees=d.newStyleHueDegrees;
+        return d.settings;
+    }
+    private VinylEngine.Settings fromJson(JSONObject json) throws JSONException {
+        return applyDecodedProject(decodeProject(json));
+    }
     /** Restore inactive layer settings from project and undo history without exposing extra swatches. */
     private void restoreParkedVinylLayers(JSONObject json){
         parkedVinylLayers.clear();JSONArray saved=json.optJSONArray("parkedVinylLayers");
@@ -12149,6 +12195,12 @@ public class StudioActivity extends Activity {
         chosen=-1;rebuildLayers();
         File directory=getFilesDir();
         final File scratch=getCacheDir();
+        // A project open interrupted by process death between the original-cache
+        // commit and UI acceptance restores the previous project's original.
+        try{ProjectEncodedOriginal.recover(directory);}
+        catch(IOException recoveryError){
+            android.util.Log.e("VinylStudio","Interrupted original-cache commit not recovered",recoveryError);
+        }
         // Retain provenance intent even if the cache is corrupt/ambiguous.
         // Otherwise subsequent save silently substitutes a sampled bitmap.
         encodedProjectOriginal=prefs.getBoolean("encodedProjectOriginal",false);

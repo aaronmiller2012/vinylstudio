@@ -53,26 +53,116 @@ final class ProjectEncodedOriginal {
         }catch(IOException|RuntimeException failure){staged.delete();throw failure;}
         return new Stage(staged,suffix);
     }
+    /** Immediate, non-revocable commit (tests and callers that accept at once). */
     static void commit(File appDir,Stage staged) throws IOException {
+        begin(appDir,staged).finish();
+    }
+
+    // ---- Recoverable commit -------------------------------------------------
+    // Project open publishes the new original BEFORE the UI has finally accepted
+    // the load. Until finish(), the previous project's cache is kept in
+    // *.rollback files and a journal names which of them existed. rollback(),
+    // or recover() after process death, restores the previous cache exactly.
+    private static final String JOURNAL="editing-archive-original.txn";
+    private static final String BACKUP=".rollback";
+    private static final String[] NAMES={ACTIVE,PNG,JPG}; // marker first: fail closed
+    /** Test hook: throws at a named phase to prove every partial state recovers. */
+    interface FaultInjector { void at(String phase) throws IOException; }
+    static volatile FaultInjector faults=null;
+    private static void fault(String phase) throws IOException {
+        FaultInjector hook=faults;if(hook!=null)hook.at(phase);
+    }
+
+    /** An in-flight cache replacement. Exactly one of finish()/rollback() ends it. */
+    static final class Commit {
+        private final File dir;private boolean ended;
+        private Commit(File dir){this.dir=dir;}
+        /** Accept: the previous project's cache is discarded. */
+        synchronized void finish() throws IOException {
+            if(ended)return;ended=true;
+            File journal=new File(dir,JOURNAL);
+            // Deleting the journal is the commit point; leftovers are orphans.
+            if(journal.exists()&&!journal.delete())throw new IOException("Original cache journal cannot be closed");
+            for(String name:NAMES)new File(dir,name+BACKUP).delete();
+        }
+        /** Reject: restore the previous project's cache byte-for-byte. */
+        synchronized void rollback() throws IOException {
+            if(ended)return;ended=true;
+            recover(dir);
+        }
+    }
+
+    static Commit begin(File appDir,Stage staged) throws IOException {
         if(staged==null||!staged.pending.isFile())throw new IOException("Original source staging missing");
-        File target=new File(appDir,"png".equals(staged.suffix)?PNG:JPG);
-        try{Files.move(staged.pending.toPath(),target.toPath(),
+        recover(appDir); // never stack on an interrupted transaction
+        StringBuilder existed=new StringBuilder();
+        for(String name:NAMES)if(new File(appDir,name).exists())existed.append(name).append('\n');
+        writeDurably(new File(appDir,JOURNAL),existed.toString());
+        Commit commit=new Commit(appDir);
+        try{
+            fault("journal");
+            for(String name:NAMES){
+                File live=new File(appDir,name);
+                if(live.exists())move(live,new File(appDir,name+BACKUP));
+                fault("backup:"+name);
+            }
+            File target=new File(appDir,"png".equals(staged.suffix)?PNG:JPG);
+            move(staged.pending,target);
+            fault("image");
+            // The committed format is an explicit revision decision. An older PNG
+            // must never win over a newer JPEG if the process dies before cleanup.
+            writeDurably(new File(appDir,ACTIVE),staged.suffix);
+            fault("marker");
+        }catch(IOException|RuntimeException failure){
+            try{commit.rollback();}
+            catch(IOException rollbackFailure){failure.addSuppressed(rollbackFailure);}
+            throw failure;
+        }
+        return commit;
+    }
+
+    /** Roll back an interrupted transaction (journal present) or drop orphaned
+     * backups from one that already committed. Idempotent; safe at every startup. */
+    static void recover(File dir) throws IOException {
+        File journal=new File(dir,JOURNAL);
+        if(!journal.isFile()){
+            for(String name:NAMES)new File(dir,name+BACKUP).delete();
+            return;
+        }
+        java.util.Set<String> existed=new java.util.HashSet<>(java.util.Arrays.asList(
+            new String(Files.readAllBytes(journal.toPath()),java.nio.charset.StandardCharsets.US_ASCII).split("\n")));
+        IOException failure=null;
+        for(String name:NAMES){
+            File live=new File(dir,name),backup=new File(dir,name+BACKUP);
+            try{
+                if(existed.contains(name)){
+                    // No backup yet means the original was never moved aside.
+                    if(backup.exists())move(backup,live);
+                }else if(live.exists()&&!live.delete())
+                    throw new IOException("Uncommitted original cache file cannot be removed: "+name);
+            }catch(IOException error){if(failure==null)failure=error;else failure.addSuppressed(error);}
+        }
+        // Keep the journal if anything failed, so the next recover() retries.
+        if(failure!=null)throw failure;
+        if(!journal.delete())throw new IOException("Original cache journal cannot be removed");
+    }
+
+    private static void move(File from,File to) throws IOException {
+        try{Files.move(from.toPath(),to.toPath(),
                 StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
         catch(AtomicMoveNotSupportedException unsupported){
-            Files.move(staged.pending.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            Files.move(from.toPath(),to.toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
-        // The committed format is an explicit revision decision. An older PNG
-        // must never win over a newer JPEG if the process dies before cleanup.
-        File active=new File(appDir,ACTIVE),temp=File.createTempFile("vinyl-source-choice-",".pending",appDir);
-        try(FileOutputStream out=new FileOutputStream(temp)){
-            out.write(staged.suffix.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-            out.getFD().sync();
-        }
-        try{Files.move(temp.toPath(),active.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
-        finally{temp.delete();}
-        File other=new File(appDir,"png".equals(staged.suffix)?JPG:PNG);
-        if(other.exists()&&!other.delete())throw new IOException("Stale original image cache cannot be removed");
+    }
+    private static void writeDurably(File target,String text) throws IOException {
+        File temp=File.createTempFile("vinyl-source-choice-",".pending",target.getParentFile());
+        try{
+            try(FileOutputStream out=new FileOutputStream(temp)){
+                out.write(text.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                out.getFD().sync();
+            }
+            move(temp,target);
+        }finally{temp.delete();}
     }
     enum Provenance { SELECTED, MISSING, AMBIGUOUS, CORRUPT }
     static Provenance provenance(File dir){
@@ -116,7 +206,10 @@ final class ProjectEncodedOriginal {
         if(png.isFile()&&jpg.isFile())return null;
         return png.isFile()?png:jpg.isFile()?jpg:null;
     }
-    static void clear(File dir){new File(dir,ACTIVE).delete();new File(dir,PNG).delete();new File(dir,JPG).delete();}
+    static void clear(File dir){
+        new File(dir,ACTIVE).delete();new File(dir,PNG).delete();new File(dir,JPG).delete();
+        new File(dir,JOURNAL).delete();for(String name:NAMES)new File(dir,name+BACKUP).delete();
+    }
     static String zipName(File file){return file!=null&&file.getName().endsWith(".jpg")?"original.jpg":"original.png";}
     static InputStream open(File file) throws IOException{return Files.newInputStream(file.toPath());}
 }
