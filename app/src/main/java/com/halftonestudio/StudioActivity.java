@@ -1718,6 +1718,10 @@ public class StudioActivity extends Activity {
     }
     /** 582 P0#4: the minimum cut width every render, check and export uses (stored value raised to the software floor). */
     private float cutMinimumMm(){return CutWidthPolicy.effectiveMm(settings.minimumMm);}
+    private String baseScreenSummary(){
+        return String.format(Locale.US,"Base screen: %.1f LPI · %.3f in spacing · minimum requested cut width %.3f in",
+            VinylEngine.MM_PER_INCH/Math.max(.1f,settings.masterSpacingMm),VinylEngine.toInches(settings.masterSpacingMm),VinylEngine.toInches(cutMinimumMm()));
+    }
     private static String inches(float mm){return String.format(Locale.US,"%.3f in",VinylEngine.toInches(mm));}
     private void inchSlider(LinearLayout parent,String label,float valueMm,float minIn,float maxIn,float stepIn,java.util.function.Consumer<Float> onMillimeters){
         LinearLayout row=horizontal(parent);String friendly=VinylPlainLanguage.label(label);
@@ -7352,10 +7356,13 @@ public class StudioActivity extends Activity {
             });
         }
         linkedMasterControlsNotice(controls);
+        // 582: built here, placed below the style sliders, and kept current while Spacing moves
+        // (the tablet showed "0.123 in spacing" with the slider at 0.065, 0.225 and 0.400 in).
+        final TextView baseScreen=text(baseScreenSummary(),12,MUTED,false);
         if(settings.linkedControls){
             if(AsciiSliderLimits.applies(settings,-1))
-                asciiSpacingSlider(controls,"1 · Spacing",settings.masterSpacingMm,-1,v->{settings.masterSpacingMm=v;setLinkedValues();});
-            else inchSlider(controls,"1 · Spacing",settings.masterSpacingMm,.065f,.40f,.005f,v->{settings.masterSpacingMm=v;setLinkedValues();});
+                asciiSpacingSlider(controls,"1 · Spacing",settings.masterSpacingMm,-1,v->{settings.masterSpacingMm=v;setLinkedValues();baseScreen.setText(baseScreenSummary());});
+            else inchSlider(controls,"1 · Spacing",settings.masterSpacingMm,.065f,.40f,.005f,v->{settings.masterSpacingMm=v;setLinkedValues();baseScreen.setText(baseScreenSummary());});
         }
         if(LineArtEngine.supportsShapeDefinition(settings.pattern))shapeControls();
         switch(settings.pattern){
@@ -7442,8 +7449,7 @@ public class StudioActivity extends Activity {
             slider(controls,"Outer background reduction · %",settings.portraitBackgroundGuard*100,0,100,5,v->settings.portraitBackgroundGuard=v/100f);
             controls.addView(text(getString(R.string.ui_line_retention_joins_short_supported_under),12,MUTED,false));
         }
-        controls.addView(text(String.format(Locale.US,"Base screen: %.1f LPI · %.3f in spacing · minimum requested cut width %.3f in",
-            VinylEngine.MM_PER_INCH/Math.max(.1f,settings.masterSpacingMm),VinylEngine.toInches(settings.masterSpacingMm),VinylEngine.toInches(cutMinimumMm())),12,MUTED,false));
+        controls.addView(baseScreen);
         if(settings.mode==VinylEngine.CMYK && hasMidtoneRibbonLayer()){
             slider(controls,"Portrait midtone recovery · %",settings.portraitMidtones*100,0,100,5,v->settings.portraitMidtones=v/100f);
             controls.addView(text(getString(R.string.ui_restores_facial_detail_without_reducing_the),12,MUTED,false));

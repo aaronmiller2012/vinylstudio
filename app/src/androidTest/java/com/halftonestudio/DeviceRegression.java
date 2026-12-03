@@ -82,6 +82,7 @@ final class DeviceRegression {
         cases.put("m582_named_palette_hue",this::namedPaletteHue);
         cases.put("m582_cmyk_solid_base_keeps_accents",this::cmykSolidBaseKeepsAccents);
         cases.put("m582_layer_count_refreshes_panel",this::layerCountRefreshesPanel);
+        cases.put("m582_spacing_updates_base_screen",this::spacingUpdatesBaseScreen);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -735,6 +736,45 @@ final class DeviceRegression {
                 SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+500);}
             finally{close();}
         }
+    }
+    /** 582 (SM-T510 UI pass): the Adjust card's "Base screen" summary followed only panel
+     * rebuilds, so it read 0.123 in while Spacing was moved to 0.065, 0.225 and 0.400 in. */
+    void spacingUpdatesBaseScreen()throws Exception{
+        requireSandbox();launch();
+        try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic
+            importPortrait();style(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+            check(waitSettled(120_000),"Round Dots did not settle");
+            onMain(()->{activity.selectWorkspaceForTest(2);return null;});in.waitForIdleSync();
+            for(boolean toMax:new boolean[]{true,false}){
+                final String expected=toMax?"Base screen: 2.5 LPI · 0.400 in spacing":"Base screen: 15.4 LPI · 0.065 in spacing";
+                boolean accepted=onMain(()->{
+                    SeekBar bar=seekBarDescribed(activity.getWindow().getDecorView(),"1 · Spacing, ");
+                    if(bar==null)return false;
+                    Bundle args=new Bundle();
+                    args.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,toMax?bar.getMax():0);
+                    return bar.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),args);
+                });
+                check(accepted,"Spacing slider not adjustable");
+                check(onMain(()->findText(activity.getWindow().getDecorView(),expected))!=null,
+                    "Base screen summary did not follow Spacing: expected '"+expected+"'");
+                check(waitSettled(120_000),"render after Spacing did not settle");
+                check(onMain(()->findText(activity.getWindow().getDecorView(),expected))!=null,
+                    "Base screen summary wrong after the render settled: expected '"+expected+"'");
+            }
+        }finally{
+            try{onMain(()->{activity.restorePristineEditorForTest();activity.selectWorkspaceForTest(2);return null;});
+                SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+500);}
+            finally{close();}
+        }
+    }
+    private static SeekBar seekBarDescribed(View v,String prefix){
+        if(v instanceof SeekBar&&v.isShown()&&String.valueOf(v.getContentDescription()).startsWith(prefix))return (SeekBar)v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){SeekBar f=seekBarDescribed(g.getChildAt(i),prefix);if(f!=null)return f;}
+        }
+        return null;
     }
     private static View clickableDescription(View v,String description){
         if(v.isShown()&&v.isEnabled()&&v.isClickable()&&description.contentEquals(String.valueOf(v.getContentDescription())))return v;

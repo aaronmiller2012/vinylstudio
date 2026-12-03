@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""582 (SM-T510 UI pass): a sheet-count change must never reuse a cached Layers card.
+"""582 (SM-T510 UI pass): a sheet-count change must never reuse a cached Layers card, and the
+Adjust card's Base screen summary must follow the Spacing slider.
 
 On the tablet, opening Layers after a render cached its card; tapping 9 sheets then rendered nine
 sheets under a card that still said "5 sheets" and offered Delete/Skip buttons bound to the old
@@ -27,4 +28,9 @@ assert 'cases.put("m582_layer_count_refreshes_panel",this::layerCountRefreshesPa
 case = body('void layerCountRefreshesPanel()throws Exception{', 'private static View clickableDescription(', d)
 assert 'chip.performClick()' in case and 'new int[]{8,5,4}' in case and 'restorePristineEditorForTest' in case
 
-print('PASS layer-count changes rebuild the Layers card (cache key + explicit invalidation, device case wired)')
+# Same tablet pass: the Adjust card's "Base screen" summary must follow the Spacing slider.
+adjust = body('linkedMasterControlsNotice(controls);', 'private void chooseChannelLineStyle(int index){')
+assert adjust.count('baseScreen.setText(baseScreenSummary());') == 2, 'both Spacing sliders refresh the summary'
+assert 'controls.addView(baseScreen);' in adjust and '"Base screen: %.1f LPI' not in adjust
+assert 'cases.put("m582_spacing_updates_base_screen",this::spacingUpdatesBaseScreen);' in d
+print('PASS layer-count changes rebuild the Layers card; Base screen follows Spacing (device cases wired)')
