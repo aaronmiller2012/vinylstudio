@@ -32,7 +32,10 @@ public final class M6ConfettiVectorTest {
             int review=0,loops=0;
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();
             try(ZipOutputStream zip=new ZipOutputStream(bytes)){
-                CutSheetZipWriter cuts=new CutSheetZipWriter(zip,OutputDeviceProfile.CRICUT,c.minimumMm,c.gapMm,true).selectMat("12x12");
+                // 582 P0#3: an 11 in artwork plus above-and-below marks (about 11.5 x 9.3 in) exceeds the
+                // 11 x 11 in cut-sheet limit of the 12 x 12 mat, so the full-size case uses the 12 x 24 mat.
+                String mat=width<150?"12x12":"12x24";
+                CutSheetZipWriter cuts=new CutSheetZipWriter(zip,OutputDeviceProfile.CRICUT,c.minimumMm,c.gapMm,true).selectMat(mat);
                 for(int i=0;i<r.layers.size();i++){
                     StyleKit.Layer l=r.layers.get(i);check(l.vectorGeometryLocked&&!l.loops.isEmpty()&&l.color==colors[i],"invalid slot "+i);
                     String svg=NewStyleExport.layerSvg(r,i,true,RegistrationMarks.CIRCLE,2.5f,1f,marks,c.minimumMm);
@@ -41,6 +44,13 @@ public final class M6ConfettiVectorTest {
                     check(g.openPaths==0&&d.openPaths==0&&g.circles.size()==4,"open paths or missing registration marks");
                     check(Math.abs(g.widthMm-d.widthMm)<.05&&Math.abs(g.heightMm-d.heightMm)<.05,"DXF frame mismatch");
                     check(g.closedLoops.size()+g.circles.size()<=5000,"mat import contour limit");
+                    if(mat.equals("12x24")){
+                        boolean refused=false;
+                        try(ZipOutputStream probe=new ZipOutputStream(new ByteArrayOutputStream())){
+                            new CutSheetZipWriter(probe,OutputDeviceProfile.CRICUT,c.minimumMm,c.gapMm,true).selectMat("12x12").put("layer-"+i+".svg",svg);
+                        }catch(IOException limit){refused=limit.getMessage().contains("11 × 11 in cut-sheet limit");}
+                        check(refused,"12 x 12 mat must refuse the full-size sheet, never rescale it");
+                    }
                     cuts.put("layer-"+i+".svg",svg);loops+=g.closedLoops.size();sheets++;
                 }
                 cuts.finish();review=cuts.reviewSheetCount();
