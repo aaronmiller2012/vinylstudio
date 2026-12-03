@@ -63,7 +63,7 @@ public final class AsciiBudgetAdviceTest {
             if(!s.layers.get(i).enabled)continue;
             int contours=0;for(VinylEngine.Shape shape:fitted.shapes.get(i))contours+=shape.contours==null?1:shape.contours.length;
             check(contours<=AsciiBudgetAdvice.CONTOUR_LIMIT,"layer "+(i+1)+" exceeds the budget: "+contours);
-            used[i]=fitted.asciiFitSpacingMm[i];
+            used[i]=fitted.budgetFitSpacingMm[i];
             if(used[i]==0){used[i]=saved[i];continue;}
             raised++;
             float req=Math.max(.5f,saved[i]);
@@ -79,22 +79,22 @@ public final class AsciiBudgetAdviceTest {
         for(int j=0;j<saved.length;j++)direct.layers.get(j).spacing=used[j];
         VinylEngine.Result same=VinylEngine.generate(px,96,96,direct);
         for(int i=0;i<saved.length;i++){
-            check(same.asciiFitSpacingMm[i]==0,"layer "+(i+1)+": the fitted spacing itself needed another fit");
+            check(same.budgetFitSpacingMm[i]==0,"layer "+(i+1)+": the fitted spacing itself needed another fit");
             check(geometry(same.shapes.get(i)).equals(geometry(fitted.shapes.get(i))),"layer "+(i+1)+" differs from rendering its fitted spacing directly");
         }
         // Minimal: one slider step finer (still coarser than saved) does not fit, so it fits one step up.
         for(int i=0;i<saved.length;i++){
             float finer=(float)(used[i]-.005*25.4);
-            if(fitted.asciiFitSpacingMm[i]==0||finer<=Math.max(.5f,saved[i])+1e-3)continue;
+            if(fitted.budgetFitSpacingMm[i]==0||finer<=Math.max(.5f,saved[i])+1e-3)continue;
             for(int j=0;j<saved.length;j++)direct.layers.get(j).spacing=j==i?finer:used[j];
             VinylEngine.Result one=VinylEngine.generate(px,96,96,direct);
-            check(Math.abs(one.asciiFitSpacingMm[i]-used[i])<1e-3,"layer "+(i+1)+" fit is not the smallest slider step: "+one.asciiFitSpacingMm[i]+" vs "+used[i]);
+            check(Math.abs(one.budgetFitSpacingMm[i]-used[i])<1e-3,"layer "+(i+1)+" fit is not the smallest slider step: "+one.budgetFitSpacingMm[i]+" vs "+used[i]);
         }
         check(raised>0,"fixture did not exercise the budget fit");
         // Deterministic: preview, final and export renders agree.
         VinylEngine.Result again=VinylEngine.generate(px,96,96,s);
         for(int i=0;i<saved.length;i++){
-            check(again.asciiFitSpacingMm[i]==fitted.asciiFitSpacingMm[i],"fit spacing not deterministic");
+            check(again.budgetFitSpacingMm[i]==fitted.budgetFitSpacingMm[i],"fit spacing not deterministic");
             check(geometry(again.shapes.get(i)).equals(geometry(fitted.shapes.get(i))),"fit geometry not deterministic");
         }
         // Still refused, with no partial sheet, when even the 0.400-in maximum cannot fit.

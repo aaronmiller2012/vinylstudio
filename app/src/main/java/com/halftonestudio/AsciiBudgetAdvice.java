@@ -2,8 +2,9 @@ package com.halftonestudio;
 
 import java.util.Locale;
 
-/** Advisory text and the automatic spacing fit for ASCII cut-path budgets. The exact accepted
- * contour count of an actual render remains authoritative. */
+/** Advisory text and the automatic spacing fit for ASCII and Shapes cut-path budgets. The exact
+ * accepted contour count of an actual render remains authoritative. Both Spacing sliders use the
+ * same 0.005-in increment and 0.400-in maximum. */
 final class AsciiBudgetAdvice {
     static final int CONTOUR_LIMIT=4986;
     private AsciiBudgetAdvice(){}
@@ -17,7 +18,7 @@ final class AsciiBudgetAdvice {
         double mm=Math.max(spacing*1.15,Math.sqrt(2.0*area/CONTOUR_LIMIT));
         return Math.max(.065,Math.ceil(mm/25.4/.005)*.005);
     }
-    /** Slider increment and maximum of the ASCII Spacing control. */
+    /** Slider increment and maximum of the ASCII and Shapes Spacing controls. */
     static final double STEP_IN=.005,MAX_SPACING_IN=.400;
     /** One ASCII layer would exceed {@link #CONTOUR_LIMIT}; no partial layer is kept. */
     static final class Exceeded extends IllegalArgumentException {
@@ -49,15 +50,17 @@ final class AsciiBudgetAdvice {
         while(ok-fail>1){int mid=(fail+ok)>>>1;if(fits.test(mid))ok=mid;else fail=mid;}
         return ok;
     }
-    /** Status note for a render whose ASCII spacing was raised; null when none was. */
+    /** Status note for a render whose screen spacing was raised; null when none was. */
     static String fittedSummary(VinylEngine.Result r,int onlyLayer){
-        if(r==null||r.asciiFitSpacingMm==null)return null;
+        if(r==null||r.budgetFitSpacingMm==null)return null;
         StringBuilder b=null;
-        for(int i=0;i<r.asciiFitSpacingMm.length&&i<r.settings.layers.size();i++){
-            if(!(r.asciiFitSpacingMm[i]>0)||(onlyLayer>=0&&i!=onlyLayer))continue;
+        for(int i=0;i<r.budgetFitSpacingMm.length&&i<r.settings.layers.size();i++){
+            if(!(r.budgetFitSpacingMm[i]>0)||(onlyLayer>=0&&i!=onlyLayer))continue;
             float saved=Math.max(.5f,r.settings.layers.get(i).spacing);
-            b=b==null?new StringBuilder(String.format(Locale.US,"ASCII spacing raised to fit the %,d-path cut budget:",CONTOUR_LIMIT)):b.append(',');
-            b.append(String.format(Locale.US," L%d %.3f in (saved %.3f in)",i+1,r.asciiFitSpacingMm[i]/25.4,saved/25.4));
+            b=b==null?new StringBuilder(r.settings.pattern==VinylEngine.ASCII
+                    ?String.format(Locale.US,"ASCII spacing raised to fit the %,d-path cut budget:",CONTOUR_LIMIT)
+                    :"Spacing raised to fit the Cricut 5,000-shape limit:"):b.append(',');
+            b.append(String.format(Locale.US," L%d %.3f in (saved %.3f in)",i+1,r.budgetFitSpacingMm[i]/25.4,saved/25.4));
         }
         return b==null?null:b.toString();
     }
@@ -65,6 +68,11 @@ final class AsciiBudgetAdvice {
         return String.format(Locale.US,
             "ASCII layer %d exceeds the %,d-path cut budget even at the %.3f in maximum spacing (saved %.3f in). Reduce artwork dimensions or choose a less dense style. No partial sheet was returned.",
             layer,CONTOUR_LIMIT,MAX_SPACING_IN,requestedMm/25.4);
+    }
+    static String unreachableShapes(int layer,float requestedMm){
+        return String.format(Locale.US,
+            "Layer %d exceeds the Cricut 5,000-shape SVG limit even at the %.3f in maximum spacing (saved %.3f in). Reduce artwork dimensions or choose a less dense style. No partial sheet was returned.",
+            layer,MAX_SPACING_IN,requestedMm/25.4);
     }
     static String message(int layer,int contours,float width,float height,float margin,float spacing){
         double suggestion=suggestedIn(width,height,margin,spacing);
