@@ -74,6 +74,8 @@ final class DeviceRegression {
         cases.put("m7_b3_failed_import_restores_status",this::b3);
         cases.put("m7_b8_unchanged_slider_release_no_render",this::b8);
         cases.put("m11_slider_accessibility_undo",this::sliderAccessibilityUndo);
+        cases.put("m582_slider_drag_back_keeps_redo",this::sliderDragBackKeepsRedo);
+        cases.put("m582_render_during_drag_keeps_gesture",this::renderDuringDragKeepsGesture);
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
@@ -506,6 +508,105 @@ final class DeviceRegression {
             in.waitForIdleSync();
             SeekBar restored=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
             check(restored!=null&&onMain(restored::getProgress)==start,"Undo did not restore slider");
+        }finally{close();}
+    }
+    /** 582 audit 9: after Undo, a real touch drag that leaves the starting value and
+     * returns to it is not an edit: it must keep Redo and add no undo entry, yet still
+     * leave settled artwork. A real accessibility change before it stays undoable. */
+    void sliderDragBackKeepsRedo()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style("multilayer.tonal");
+            check(waitSettled(120_000),"Tonal did not settle");
+            onMain(()->{activity.selectWorkspaceForTest(2);return null;});in.waitForIdleSync();SystemClock.sleep(400);
+            SeekBar bar=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(bar!=null,"no slider in Adjust");
+            int start=onMain(bar::getProgress),max=onMain(bar::getMax);
+            check(max>=4,"slider range too small: "+max);
+            int step=Math.max(1,max/6),target=start+step<=max?start+step:start-step;
+            boolean accepted=onMain(()->{
+                Bundle args=new Bundle();
+                args.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,target);
+                return bar.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),args);
+            });
+            check(accepted&&onMain(bar::getProgress)==target,"accessibility adjustment failed");
+            check(waitSettled(120_000),"adjustment did not settle");
+            onMain(()->{activity.undoForTest();return null;});in.waitForIdleSync();
+            check(waitSettled(120_000),"undo did not settle");
+            SeekBar again=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(again!=null&&onMain(again::getProgress)==start,"Undo did not restore slider");
+            int redoBefore=onMain(()->activity.redoDepthForTest()),undoBefore=onMain(()->activity.undoDepthForTest());
+            check(redoBefore>=1,"no redo entry after undo");
+            int[] xy=new int[2];onMain(()->{again.getLocationOnScreen(xy);return null;});
+            int w=onMain(again::getWidth),h=onMain(again::getHeight);
+            float pad=onMain(()->(float)again.getPaddingLeft()),track=w-pad-onMain(()->(float)again.getPaddingRight());
+            float thumbX=xy[0]+pad+track*start/(float)max,y=xy[1]+h/2f;
+            float away=start<max/2?Math.min(xy[0]+w-pad-2,thumbX+track*.2f):Math.max(xy[0]+pad+2,thumbX-track*.2f);
+            int requestsBefore=onMain(()->activity.committedRenderRequestsForTest());
+            long t=SystemClock.uptimeMillis();
+            in.sendPointerSync(MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,thumbX,y,0));
+            int midway=-1;
+            for(int i=1;i<=24;i++){
+                float f=i<=12?i/12f:(24-i)/12f;
+                in.sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,thumbX+(away-thumbX)*f,y,0));
+                SystemClock.sleep(16);
+                if(i==12)midway=onMain(again::getProgress);
+            }
+            in.sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,thumbX,y,0));
+            in.waitForIdleSync();
+            check(midway!=start,"drag never left the starting value (progress "+midway+")");
+            check(onMain(again::getProgress)==start,"drag did not return to start: "+onMain(again::getProgress)+" vs "+start);
+            check(onMain(()->activity.redoDepthForTest())==redoBefore,"drag-back destroyed redo");
+            check(onMain(()->activity.undoDepthForTest())==undoBefore,"drag-back added an undo entry");
+            check(onMain(()->activity.committedRenderRequestsForTest())-requestsBefore==1,"drag-back must still request exactly one settled render");
+            check(waitSettled(120_000),"drag-back did not settle");
+            onMain(()->{activity.redoForTest();return null;});in.waitForIdleSync();
+            check(waitSettled(120_000),"redo did not settle");
+            SeekBar redone=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(redone!=null&&onMain(redone::getProgress)==target,"Redo after drag-back did not restore the adjustment");
+        }finally{close();}
+    }
+    /** 582: a suite-style render that finishes while the user is still dragging must not
+     * rebuild the panel under the finger. That used to detach the SeekBar, cancel the
+     * gesture mid-way and drop the rest of the drag. */
+    void renderDuringDragKeepsGesture()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.GLASS));
+            check(waitSettled(120_000),"Stained Glass did not settle");
+            onMain(()->{activity.selectWorkspaceForTest(2);return null;});in.waitForIdleSync();SystemClock.sleep(400);
+            SeekBar bar=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(bar!=null,"no slider in Adjust");
+            int start=onMain(bar::getProgress),max=onMain(bar::getMax);
+            int[] xy=new int[2];onMain(()->{bar.getLocationOnScreen(xy);return null;});
+            int w=onMain(bar::getWidth),h=onMain(bar::getHeight);
+            float pad=onMain(()->(float)bar.getPaddingLeft()),track=w-pad-onMain(()->(float)bar.getPaddingRight());
+            float x0=xy[0]+pad+track*start/(float)max,y=xy[1]+h/2f;
+            float dir=start<max/2?1f:-1f,mid=x0+dir*track*.12f,end=x0+dir*track*.24f;
+            int undoBefore=onMain(()->activity.undoDepthForTest());
+            long t=SystemClock.uptimeMillis();
+            in.sendPointerSync(MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x0,y,0));
+            for(int i=1;i<=8;i++){in.sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,x0+(mid-x0)*i/8,y,0));SystemClock.sleep(16);}
+            check(onMain(()->activity.sliderDraggingForTest()),"drag did not start");
+            // Hold still until a draft render has published while the finger is down.
+            long deadline=SystemClock.elapsedRealtime()+30_000;boolean published=false;
+            while(SystemClock.elapsedRealtime()<deadline){
+                if(onMain(()->activity.alternateReadyGenerationForTest())>=0){published=true;break;}
+                SystemClock.sleep(50);
+            }
+            check(published,"no render published during the drag; case cannot exercise the defect");
+            in.waitForIdleSync();SystemClock.sleep(200);
+            check(onMain(bar::isAttachedToWindow),"render completion detached the slider under the finger");
+            check(onMain(()->activity.sliderDraggingForTest()),"render completion cancelled the drag");
+            for(int i=1;i<=8;i++){in.sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,mid+(end-mid)*i/8,y,0));SystemClock.sleep(16);}
+            int expected=onMain(bar::getProgress);
+            in.sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,end,y,0));
+            in.waitForIdleSync();
+            check(Math.abs(expected-start)>=Math.max(2,max/10),"second half of the drag was lost: "+start+" -> "+expected);
+            check(onMain(()->activity.undoDepthForTest())==Math.min(40,undoBefore+1),"one drag must be one undo entry");
+            check(waitSettled(120_000),"final render after the drag did not settle");
+            SeekBar after=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(after!=null&&onMain(after::getProgress)==expected,"refreshed panel does not show the released value");
         }finally{close();}
     }
     private void touch(float x0,float y0,float x1,float y1){

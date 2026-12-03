@@ -1278,6 +1278,12 @@ public class StudioActivity extends Activity {
     };
     private long toolPanelRevision=0;
     private void invalidateToolPanels(){toolPanelRevision++;toolPanelCache.clear();}
+    /** Ends a slider drag. A panel refresh deferred during it runs once, after the
+     * SeekBar's own stop callback has returned, unless that callback already refreshed. */
+    private void endSliderDrag(){
+        sliderDragging=false;
+        if(shelfRefreshDeferred)handler.post(()->{if(shelfRefreshDeferred&&!sliderDragging)refreshShelfPanel();});
+    }
 
     /** Native Android 13+ predictive/system Back, installed only on supported API levels. */
     private Object systemBackCallback;
@@ -1666,8 +1672,8 @@ public class StudioActivity extends Activity {
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             final SliderEditSession edit=new SliderEditSession();
             @Override public void onStartTrackingTouch(SeekBar s){edit.beginTouch();sliderDragging=true;}
-            @Override public void onStopTrackingTouch(SeekBar s){sliderDragging=false;if(edit.finishTouch()){requestRender();if(afterSettled!=null)afterSettled.run();}}
-            @Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){if(!fromUser)return;edit.beforeUserChange(StudioActivity.this::checkpoint);float v=SliderRangePolicy.value(progress,min,max,increment);display.setText(sliderValueText(label,v,increment));s.setContentDescription(friendly+", "+display.getText());if(progress%10==0)s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);int previousSerial=serial,previousAlt=alternateGeneration;callback.accept(v);
+            @Override public void onStopTrackingTouch(SeekBar s){endSliderDrag();if(edit.finishTouch(sliderHistory)){requestRender();if(afterSettled!=null)afterSettled.run();}}
+            @Override public void onProgressChanged(SeekBar s,int progress,boolean fromUser){if(!fromUser)return;edit.beforeUserChange(sliderHistory);float v=SliderRangePolicy.value(progress,min,max,increment);display.setText(sliderValueText(label,v,increment));s.setContentDescription(friendly+", "+display.getText());if(progress%10==0)s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);int previousSerial=serial,previousAlt=alternateGeneration;callback.accept(v);
             if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();
             if(!sliderDragging&&afterSettled!=null)bar.post(()->{if(bar.isAttachedToWindow()&&!sliderDragging)afterSettled.run();});}});
     }
@@ -1697,8 +1703,8 @@ public class StudioActivity extends Activity {
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             final SliderEditSession edit=new SliderEditSession();
             @Override public void onStartTrackingTouch(SeekBar seek){edit.beginTouch();sliderDragging=true;}
-            @Override public void onStopTrackingTouch(SeekBar seek){sliderDragging=false;if(edit.finishTouch())requestRender();}
-            @Override public void onProgressChanged(SeekBar seek,int progress,boolean user){if(!user)return;edit.beforeUserChange(StudioActivity.this::checkpoint);
+            @Override public void onStopTrackingTouch(SeekBar seek){endSliderDrag();if(edit.finishTouch(sliderHistory))requestRender();}
+            @Override public void onProgressChanged(SeekBar seek,int progress,boolean user){if(!user)return;edit.beforeUserChange(sliderHistory);
                 float mm=VinylEngine.toMm(SliderRangePolicy.value(progress,minIn,maxIn,stepIn));display.setText(inches(mm));seek.setContentDescription(friendly+", "+display.getText());int previousSerial=serial,previousAlt=alternateGeneration;onMillimeters.accept(mm);
                 if(previousSerial==serial&&previousAlt==alternateGeneration)requestRender();}
         });
@@ -2596,8 +2602,15 @@ public class StudioActivity extends Activity {
         decorateCollapsibleSections();
     }
     /** Refresh only the open shelf controls; preserve scroll, zoom, and canvas View identity. */
+    /** A panel refresh requested while a slider was being dragged; runs at release. */
+    private boolean shelfRefreshDeferred;
     private void refreshShelfPanel(){
         invalidateToolPanels();
+        // 582: never replace the panel under an active drag. Removing the SeekBar sends it
+        // ACTION_CANCEL, ending the user's gesture mid-way (a render finishing during a slow
+        // drag used to do exactly that). The slider's own TextViews stay valid meanwhile.
+        if(sliderDragging){shelfRefreshDeferred=true;return;}
+        shelfRefreshDeferred=false;
         if(sheetScroll==null||sheetContent==null||tool<0||tool>10)return;
         final int y=sheetScroll.getScrollY();
         final LinearLayout host=sheetContent;
@@ -2765,7 +2778,7 @@ public class StudioActivity extends Activity {
         acceptedCropBounds=PhotoCropRotation.valid(result.bounds)?result.bounds.clone():null;
         // Settings-only history cannot restore old photo pixels or Snip coordinates.
         // Do not allow Undo to reattach a previous frame's settings to a new crop.
-        undo.clear();redo.clear();
+        undo.clear();redo.clear();pendingGesture.clear();
         settings.circleCrop=result.circular;photo=result.bitmap;changedPhoto();canvasGeometry=null;imageW=photo.getWidth();imageH=photo.getHeight();pixels=new int[imageW*imageH];photo.getPixels(pixels,0,imageW,0,0,imageW,imageH);
         latest=null;renderedSerial=-1;settings.marks=null;settings.marksAutoCompact=false;chosen=-1;artwork.resetZoom();
         preparedToneCache.clear();settings.snips.clear();snipDraft.clear();snipClosed=false;snipPan=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();
@@ -7842,7 +7855,7 @@ public class StudioActivity extends Activity {
                     toast(getString(R.string.ui_finish_rendering_photo_colors_before_editing));
                     seek.setProgress(currentVinylHue()+180);return;
                 }
-                edit.beforeUserChange(StudioActivity.this::checkpoint);
+                edit.beforeUserChange(sliderHistory);
                 applyCurrentVinylHue(newValue);
                 if(currentVinylHue()!=newValue){seek.setProgress(currentVinylHue()+180);return;}
                 amount.setText(String.format(Locale.US,"%+d°",newValue));
@@ -7862,8 +7875,8 @@ public class StudioActivity extends Activity {
                 });
             }
             @Override public void onStopTrackingTouch(SeekBar seek){
-                sliderDragging=false;
-                if(edit.finishTouch()){
+                endSliderDrag();
+                if(edit.finishTouch(sliderHistory)){
                     refreshShelfPanel(); // Refresh editable swatch cards after a changed drag.
                     refreshHueArtwork();
                 }
@@ -9637,6 +9650,7 @@ public class StudioActivity extends Activity {
     }
     void checkpointForTest(){checkpoint();}
     void undoForTest(){history(false);}
+    void redoForTest(){history(true);}
     float zoomForTest(){return artwork==null?Float.NaN:artwork.zoomForTest();}
     void zoomToForTest(float zoom){if(artwork!=null)artwork.zoomToForTest(zoom);}
     void selectLayerForTest(int index){selectUnifiedLayer(index);}
@@ -9687,6 +9701,9 @@ public class StudioActivity extends Activity {
     void beginPhotoImportForTest(Uri uri){beginPhotoImport(uri);}
     int committedRenderRequestsForTest(){return committedRenderRequests;}
     int undoDepthForTest(){return undo.size();}
+    int redoDepthForTest(){return redo.size();}
+    int alternateReadyGenerationForTest(){return alternateReadyGeneration;}
+    boolean sliderDraggingForTest(){return sliderDragging;}
     String styleKeyForTest(){return styleSelection().toString();}
     String currentStyleNameForTest(){return currentStyleName();}
     android.view.View artworkViewForTest(){return artwork;}
@@ -9735,7 +9752,7 @@ public class StudioActivity extends Activity {
         tessPaletteRanks=SmartPaletteReduction.identity(8);newStylePaletteRanks=SmartPaletteReduction.identity(9);
         Arrays.fill(layeredLayerFamilies,-1);
         Arrays.fill(tonalColorOverrides,0);tonalPaletteRanks=SmartPaletteReduction.identity(8);tonalBaseSource=-1;tonalAutoWhiteBackground=true;tonalCutLayerPreview=true;tonalIncludeSourcePhoto=false;continuousStrokeMm=.35f;
-        undo.clear();redo.clear();snipDraft.clear();snipTimeline.clear();snipClosed=false;
+        undo.clear();redo.clear();pendingGesture.clear();snipDraft.clear();snipTimeline.clear();snipClosed=false;
         editingSnipIndex=-1;editingOriginal=null;chosen=-1;
         getPreferences(MODE_PRIVATE).edit().remove("editor").remove("draftSnipV22")
             .remove("currentLibraryId").remove("currentLibraryName").remove(PhotoPairToken.PREF).apply();
@@ -11164,7 +11181,7 @@ public class StudioActivity extends Activity {
     /** UI thread: a freshly imported and cropped photo becomes the working project. */
     private void commitImportedPhoto(Bitmap original,PhotoCropEditor.CropResult selection){
         includeSourcePhotoInCutZip=false;currentLibraryId=null;projectLabel="Photo project";
-        restoredOriginalSource=null;originalPhoto=original;settings.marks=null;settings.marksAutoCompact=false;undo.clear();redo.clear();
+        restoredOriginalSource=null;originalPhoto=original;settings.marks=null;settings.marksAutoCompact=false;undo.clear();redo.clear();pendingGesture.clear();
         encodedProjectOriginal=false;projectSession.markEdited();
         // Synchronous on purpose: must be durable before the encoded original is deleted.
         //noinspection ApplySharedPref
@@ -11367,7 +11384,7 @@ public class StudioActivity extends Activity {
             tessGapMm=projectGap;tessEdge=projectEdge;tessColors=projectColors;
             invalidateStipplePhotoPaletteRequest();
             tessHueBaseColors=projectHueBase;tessHueDegrees=projectHue;
-            tessPalette=projectPalette;stippleOrderNormalize();tessSelectedLayer=-1;layeredResult=null;latest=null;canvasGeometry=null;latestDiagnostics=null;tonalPreview=null;preparedToneCache.clear();undo.clear();redo.clear();snipDraft.clear();snipClosed=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();chosen=-1;rebuildLayers();
+            tessPalette=projectPalette;stippleOrderNormalize();tessSelectedLayer=-1;layeredResult=null;latest=null;canvasGeometry=null;latestDiagnostics=null;tonalPreview=null;preparedToneCache.clear();undo.clear();redo.clear();pendingGesture.clear();snipDraft.clear();snipClosed=false;editingSnipIndex=-1;editingOriginal=null;snipTimeline.clear();chosen=-1;rebuildLayers();
             // setWorkflowStep alone does not restore activeWorkspace; a stale Prepare
             // workspace cancels the artwork render even when the saved stage is Adjust.
             final int restoredStep=WorkflowFlow.phaseOf(savedStep)==WorkflowFlow.PREPARE?WorkflowFlow.ADJUST:savedStep;
@@ -12088,8 +12105,21 @@ public class StudioActivity extends Activity {
         if(overrides!=null)for(int i=0;i<8&&i<overrides.length();i++)tonalColorOverrides[i]=overrides.optInt(i,0);
     }
     private String snapshot(){return toJson(settings).toString();}
-    private void checkpoint(){cancelPaletteReduction();if(restoring)return;undo.push(snapshot());redo.clear();}
-    private void history(boolean forward){cancelPaletteReduction();BoundedEditHistory src=forward?redo:undo,dest=forward?undo:redo;if(src.isEmpty()){toast("Nothing to "+(forward?"redo":"undo"));return;}dest.push(snapshot());try{invalidateStipplePhotoPaletteRequest();JSONObject restored=new JSONObject(src.pop());settings=fromJson(restored);restoreParkedVinylLayers(restored);restoreArtworkModes(restored);chosen=-1;rebuildLayers();
+    private void checkpoint(){cancelPaletteReduction();if(restoring)return;commitPendingGesture();undo.push(snapshot());redo.clear();}
+    /** 582: a drag's pre-gesture state; committed only if the drag really changed something. */
+    private final SliderEditSession.Pending pendingGesture=new SliderEditSession.Pending();
+    private final SliderEditSession.History sliderHistory=new SliderEditSession.History(){
+        @Override public void beginPending(){cancelPaletteReduction();if(!restoring)pendingGesture.begin(snapshot());}
+        @Override public void commitPending(){commitPendingGesture();}
+        @Override public void checkpoint(){StudioActivity.this.checkpoint();}
+    };
+    /** Ends an uncommitted drag: one undo entry, and redo cleared, only if the state changed. */
+    private void commitPendingGesture(){
+        if(!pendingGesture.isPending())return;
+        String before=pendingGesture.take(snapshot());
+        if(before!=null){undo.push(before);redo.clear();}
+    }
+    private void history(boolean forward){cancelPaletteReduction();commitPendingGesture();BoundedEditHistory src=forward?redo:undo,dest=forward?undo:redo;if(src.isEmpty()){toast("Nothing to "+(forward?"redo":"undo"));return;}dest.push(snapshot());try{invalidateStipplePhotoPaletteRequest();JSONObject restored=new JSONObject(src.pop());settings=fromJson(restored);restoreParkedVinylLayers(restored);restoreArtworkModes(restored);chosen=-1;rebuildLayers();
         // M3: undo/redo keeps the workspace and panel the user is in, refreshed with the restored values
         // (it used to jump to the Layers panel, tool 3, from any workspace).
         requestRender();invalidateToolPanels();setToolInternal(tool);}catch(Exception e){toast(getString(R.string.ui_could_not_restore_edit));}}
