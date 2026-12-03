@@ -6533,6 +6533,28 @@ public class StudioActivity extends Activity {
         }catch(IOException failure){lastExportResultForTest="PRIVATE_FAILED "+failure.getMessage();}
     }
     String exportResultForTest(){return lastExportResultForTest;}
+    /** 582 device qualification (perf sandbox only): the cutter/output profile for this session's
+     * exports (e.g. Silhouette Basic DXF, printer PDF). Not saved to preferences. */
+    void outputDeviceForTest(int id){
+        requirePerfSandbox();
+        outputDeviceId=OutputDeviceProfile.byId(id).id;
+        discardPreparedStandardCutZip();discardPreparedSpecialtyCutZip();projectReviewProgress.invalidate();
+    }
+    int outputDeviceForTest(){return outputDeviceId;}
+    /** 582 device qualification (perf sandbox only): the PNG/PDF artwork document written by the
+     * same code as the document picker route, into this app's own files folder. */
+    void artworkDocumentForTest(String relative,boolean pdf){
+        requirePerfSandbox();
+        File root=getExternalFilesDir(null);
+        File target=root==null?null:new File(root,relative);
+        if(target==null||!target.getAbsolutePath().startsWith(root.getAbsolutePath()+File.separator))
+            throw new IllegalArgumentException("Artwork test document must stay in the app folder");
+        File parent=target.getParentFile();
+        if(parent!=null&&!parent.isDirectory()&&!parent.mkdirs())throw new IllegalStateException("cannot create "+parent);
+        pendingDocumentAlternate=alternateActive();
+        pendingDocumentGeneration=pendingDocumentAlternate?alternateGeneration:serial;
+        exportArtworkDocument(Uri.fromFile(target),pdf);
+    }
     List<String> exportSavedForTest(){return new ArrayList<>(lastExportSavedForTest);}
     String exportStateForTest(){return exportState.name()+"|"+exportStateDetail;}
     void discardExportForTest(){discardPreparedExport();}

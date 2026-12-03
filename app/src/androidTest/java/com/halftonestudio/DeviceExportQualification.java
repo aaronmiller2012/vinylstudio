@@ -65,6 +65,9 @@ final class DeviceExportQualification {
             waitSettled(timeout);
             final float mm=Float.parseFloat(arg("widthIn","4"))*25.4f;
             onMain(()->{activity.setArtworkWidthForTest(mm);return null;});waitSettled(timeout);
+            // 582: -e outputDevice <id> (e.g. 5 = Silhouette Basic DXF, 4 = printer PDF); session only.
+            final int device=Integer.parseInt(arg("outputDevice","-1"));
+            if(device>=0)onMain(()->{activity.outputDeviceForTest(device);return null;});
             for(String key:keys){
                 cases++;
                 String json=exportCase(key,timeout);
@@ -118,6 +121,15 @@ final class DeviceExportQualification {
             esc(key),ok,files.startsWith("SAVED"),filesMs,cricutMs,saved.size(),verified,esc(files),esc(cut(cricut,240)),esc(state),
             esc(String.join(";",saved)),esc(problem));
     }
+    /** A complete PNG ends with IEND; a complete PDF ends with %%EOF. */
+    private static boolean complete(File f,boolean pdf){
+        try(java.io.RandomAccessFile r=new java.io.RandomAccessFile(f,"r")){
+            long n=r.length();if(n<16)return false;
+            byte[] tail=new byte[(int)Math.min(32,n)];r.seek(n-tail.length);r.readFully(tail);
+            String t=new String(tail,java.nio.charset.StandardCharsets.ISO_8859_1);
+            return pdf?t.contains("%%EOF"):t.contains("IEND");
+        }catch(java.io.IOException e){return false;}
+    }
     private static String cut(String s,int n){return s.length()>n?s.substring(0,n):s;}
 
     /** 582 directive: no exports in public Downloads during testing. The same final render and
@@ -128,7 +140,8 @@ final class DeviceExportQualification {
         boolean settled=activated&&waitSettled(timeout);
         String result="",state="",status="";long ms=-1;List<String> kept=new ArrayList<>();
         boolean ok=settled;String problem=settled?"":"render did not settle";
-        final String folder="export-qual/"+arg("widthIn","4")+"in/"+key.replaceAll("[^A-Za-z0-9._-]","_");
+        final String device=arg("outputDevice","-1");
+        final String folder="export-qual/"+arg("widthIn","4")+"in"+(device.startsWith("-")?"":"-device"+device)+"/"+key.replaceAll("[^A-Za-z0-9._-]","_");
         if(settled){
             onMain(()->{activity.privateExportFolderForTest(folder);return null;});
             for(int attempt=0;attempt<3;attempt++){
@@ -144,10 +157,28 @@ final class DeviceExportQualification {
             if(!result.startsWith("PRIVATE ")){ok=false;problem="prepare: "+result;}
         }else status=onMain(()->activity.statusTextForTest());
         onMain(()->{activity.discardExportForTest();return null;});
+        // 582: -e documents 1 also writes the PNG and PDF artwork documents (picker code path).
+        StringBuilder docs=new StringBuilder();
+        if(settled&&"1".equals(arg("documents","0")))for(boolean pdf:new boolean[]{false,true}){
+            final String rel=folder+"/artwork-document."+(pdf?"pdf":"png");
+            File doc=new File(in.getTargetContext().getExternalFilesDir(null),rel);
+            //noinspection ResultOfMethodCallIgnored
+            doc.delete();
+            long t0=SystemClock.elapsedRealtime();
+            onMain(()->{activity.artworkDocumentForTest(rel,pdf);return null;});
+            boolean done=false;long last=-1;
+            while(SystemClock.elapsedRealtime()-t0<Math.min(timeout,180_000L)){
+                long len=doc.length();
+                if(len>0&&len==last&&complete(doc,pdf)){done=true;break;}
+                last=len;SystemClock.sleep(500);
+            }
+            if(!done){ok=false;problem+=(problem.isEmpty()?"":"; ")+(pdf?"PDF":"PNG")+" artwork document not written";}
+            docs.append(String.format(Locale.US,"%s%s=%d bytes/%d ms",docs.length()==0?"":";",pdf?"pdf":"png",doc.length(),SystemClock.elapsedRealtime()-t0));
+        }
         return String.format(Locale.US,"{\"event\":\"export\",\"style\":\"%s\",\"ok\":%b,\"qualified\":%b,\"prepareMs\":%d,"+
-            "\"files\":\"%s\",\"state\":\"%s\",\"folder\":\"%s\",\"names\":\"%s\",\"status\":\"%s\",\"problem\":\"%s\"}",
+            "\"files\":\"%s\",\"state\":\"%s\",\"folder\":\"%s\",\"names\":\"%s\",\"documents\":\"%s\",\"status\":\"%s\",\"problem\":\"%s\"}",
             esc(key),ok,result.contains("qualified=true"),ms,esc(result),esc(state),esc(folder),esc(String.join(";",kept)),
-            esc(cut(status,300)),esc(problem));
+            esc(docs.toString()),esc(cut(status,300)),esc(problem));
     }
 
     /** Independent read-back: the app-owned Downloads rows with these names, newest first. */
