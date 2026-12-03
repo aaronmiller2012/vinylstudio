@@ -20,7 +20,11 @@ policy=Path('app/src/main/java/com/halftonestudio/NamedPaletteSnapshot.java').re
 assert 'current.length!=8&&current.length!=9' in policy
 assert 'int[] copy=current.clone();' in policy
 assert 'if(!ready)return null;' in policy
-assert s.count('savedNewStyleColors(')>=4
+# Gallery previews and apply share one saved-palette mapping (582 P1 #7: apply also takes the
+# hue bases, through the same savedNewStyleState that savedNewStyleColors returns).
+assert s.count('savedNewStyleColors(')>=3
+assert 'return savedNewStyleState(saved,reversed).visible;' in s
+assert 'NamedPaletteHue.State state=savedNewStyleState(entry,reversed);' in s
 assert 'OpaqueOverlayPaletteMapping.saved(Arrays.copyOf(saved.baseColors,8)' in s
 assert 'newStylePresetForKey(key,base)' in s
 assert 'if(!newStyleActive()&&!tessellationMode&&!layeredCellMode&&!tonalStencilMode&&!cmyk' in s

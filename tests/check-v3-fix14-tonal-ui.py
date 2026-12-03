@@ -16,7 +16,10 @@ assert 'if(tonalStencilMode){\n            int[] colors=new int[8];int[] display
 assert '!tonalStencilMode && !newStyleActive() && !tessellationMode' in s
 commit=s.split('private boolean commitNamedPalette(',1)[1].split('private int[] savedNewStyleColors(',1)[0]
 assert 'int[] snapshot=currentPaletteBases();' in commit
-assert 'snapshot,newStyleActive()||tonalStencilMode?0:currentVinylHue()' in commit
+# 582 P1 #7: specialty saves keep exact swatches at 0 plus hue bases/angle (NamedPaletteHue);
+# tonal saves its displayed colors at 0; every other editor saves bases + current hue.
+assert 'NamedPaletteHue.entry(id,name,NamedPaletteHue.capture(snapshot,newStyleHueBaseColors,newStyleHueDegrees,newStyleMatchVinyl))' in commit
+assert 'snapshot,tonalStencilMode?0:currentVinylHue(),cmyk,black,accents)' in commit
 assert 'if(!namedPaletteReady())return false;' in commit
 assert 'newStyleCaptureRenderedColors()' not in commit
 assert 'if(!applyTonalSourcePaletteColors(' in s  # Built-in presets follow source-tone order
