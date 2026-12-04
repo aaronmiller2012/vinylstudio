@@ -390,6 +390,8 @@ public class StudioActivity extends Activity {
     private volatile NewStyleVectorCache newStyleVectors;
     private boolean newStyleActive(){return newStyleId>=0;}
 
+    /** Lowest Cell density any layered-cell slider offers (Overprint); restore never clamps above it. */
+    static final int LAYERED_COLUMNS_MIN=8;
     private int layeredColumns=26, layeredMotifDepth=3, layeredFamily=LayeredCellPortraitEngine.AUTO;
     private float layeredPhotoDetail=.74f,layeredArtDetail=.60f,layeredSeamMm=.12f,layeredMinFeatureMm=.50f;
     // Legacy projects keep sliced geometry; explicit new selection enables stacked high detail.
@@ -2880,10 +2882,12 @@ public class StudioActivity extends Activity {
             int[] fittedPixels=ImageLevels.isNeutral(source)?input:ImageLevels.apply(input,w,h,source);
             if(requested!=serial)return;
             VinylSizing.Fit fit=VinylSizing.fit(fittedPixels,w,h,source,profile);
-            CanvasGeometry fitGeometry=CanvasGeometry.create(fit.result);
             postUi(()->{if(requested!=serial)return;
-            checkpoint();fit.settings.minimumMm=storedMinimumMm;settings=fit.settings;latest=fit.result;canvasGeometry=fitGeometry;renderedSerial=requested;
-            rebuildLayers();setToolInternal(tool);artwork.invalidate();status.setText(svgStatus(fit.result));
+            // Build 585 (A2): apply only the fitted settings and let the normal render publish
+            // the artwork. Publishing fit.result directly skipped the Snip base (L1), the
+            // render bookkeeping and the edit mark, so preview and export lost the base sheet.
+            checkpoint();fit.settings.minimumMm=storedMinimumMm;settings=fit.settings;
+            rebuildLayers();requestRender();setToolInternal(tool);
             toast("Spacing chosen for "+VinylSizing.PROFILES[profile]+" · most complex SVG: "+fit.maxLayer+" paths");
         });}catch(Exception err){postUi(()->{if(requested==serial){status.setText(getString(R.string.status_auto_fit_failed,friendlyFailure(err,"Unable to fit this artwork")));toast(getString(R.string.ui_try_easy_weed_or_a_smaller));}});}});
     }
@@ -4981,7 +4985,7 @@ public class StudioActivity extends Activity {
         if(overprintCellKind>0){
             section(host,LayeredCellPortraitEngine.overprintName(overprintCellKind)+" · opaque layered portrait");
             host.addView(text("Solid Snip foundation plus independent, partly overlapping shapes on different vinyl sheets. No nested rings or cutout motifs.",12,MUTED,false));
-            slider(host,"Cell density",layeredColumns,8,40,1,v->{layeredColumns=Math.round(v);requestAlternate();});
+            slider(host,"Cell density",layeredColumns,LAYERED_COLUMNS_MIN,40,1,v->{layeredColumns=Math.round(v);requestAlternate();});
             slider(host,"Photo detail",layeredPhotoDetail*100,0,100,5,v->{layeredPhotoDetail=v/100f;requestAlternate();});
             slider(host,"Layer overlap",layeredArtDetail*100,0,100,5,v->{layeredArtDetail=v/100f;requestAlternate();});
             slider(host,"Marks per cell",layeredMotifDepth,1,3,1,v->{layeredMotifDepth=Math.round(v);requestAlternate();});
@@ -5418,6 +5422,11 @@ public class StudioActivity extends Activity {
     private void requestAlternate(){requestAlternate(false);}
     private void requestAlternate(boolean registrationOnly){
         scheduleEditorAutosave();
+        // Build 585 (A1): every specialty/suite edit (style switch, buttons, keyboard and
+        // accessibility slider steps) belongs to the saved document, exactly like
+        // requestRender(). The revision bump also invalidates the lifecycle snapshot and the
+        // last verified export. Project open calls requestRender() then setDirty(false).
+        if(photo!=null)projectSession.markEdited();
         projectReviewProgress.invalidate();
         if(!registrationOnly)registrationRenderPending=false;
         stencilNeedsRender=true;
@@ -12261,7 +12270,9 @@ public class StudioActivity extends Activity {
         // Do not silently truncate a previously saved, cutter-safe larger gap.
         tessGapMm=(float)Math.max(.15,Math.min(5.0,json.optDouble("tessellationGap",.36)));
         tessEdge=(float)Math.max(0,Math.min(1,json.optDouble("tessellationEdge",.65)));
-        layeredColumns=Math.max(10,Math.min(40,json.optInt("layeredColumns",24)));
+        // Build 585 (C7): the Overprint "Cell density" slider offers 8; a 10 floor here
+        // silently changed saved Overprint artwork on reopen, undo and process-death restore.
+        layeredColumns=Math.max(LAYERED_COLUMNS_MIN,Math.min(40,json.optInt("layeredColumns",24)));
         layeredMotifDepth=Math.max(1,Math.min(3,json.optInt("layeredMotifDepth",3)));
         layeredFamily=Math.max(0,Math.min(LayeredCellPortraitEngine.SCALLOP,json.optInt("layeredFamily",0)));
         layeredPhotoDetail=(float)Math.max(0,Math.min(1,json.optDouble("layeredPhotoDetail",.70)));
