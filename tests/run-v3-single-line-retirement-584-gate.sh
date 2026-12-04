@@ -33,7 +33,7 @@ assert 'if (retired(style) || style == LineStyle.TONAL_SPIROGRAPH)' in c
 # Picker: Spiral only; no specialty route to the old Hilbert/Spirograph IDs.
 assert re.search(r'PRIMARY_SINGLE_LINES=\{\s*ContinuousLineModes\.LineStyle\.SPIRAL\};',a)
 assert 'SINGLE_LINE_NAMES={"Spiral"};' in a
-assert 'if(idx==26||idx==4||idx==5)return;' in a
+assert 'if(idx==26)return;' in a and 'if(idx==4||idx==5)return;' in a
 assert 'SingleLineSample' not in a and 'LineStyle.MOORE' not in a and 'SpaceFillingCurves.MOORE' not in a
 assert 'case 1:' not in v[v.index('private void single(Canvas c,int type)'):v.index('private void art(Canvas c,int type)')]
 assert 'RETIRED_SINGLE = StyleDiscovery.RETIRED_KEYS' in r

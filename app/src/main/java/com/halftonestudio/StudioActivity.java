@@ -4603,8 +4603,9 @@ public class StudioActivity extends Activity {
     static String projectStyleLabelForTest(String json) throws JSONException {return projectStyleFromJson(new JSONObject(json));}
     private void activateSpecialtyStyle(int idx){
         // Historical specialty ID 26 is retired; do not re-enable it through old UI events.
+        if(idx==26)return;
         // IDs 4 and 5 were Adaptive Hilbert and Tonal Spirograph: retired single lines (584).
-        if(idx==26||idx==4||idx==5)return;
+        if(idx==4||idx==5)return;
         checkpoint();rememberNewStylePalette();
         newStyleResult=null;newStyleVectors=null;newStyleSelectedLayer=-1;
         applyStyleSelection(specialtySelection(idx));
