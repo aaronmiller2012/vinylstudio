@@ -388,7 +388,18 @@ jobs:
           # A published version is immutable. Never replace its files on a rerun.
           if existing="$(gh release view "$tag" --json isDraft,targetCommitish 2>/dev/null)"; then
             if [[ "$(jq -r .isDraft <<< "$existing")" == false ]]; then
-              [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Version collision: $tag points at a different commit" >&2; exit 1; }
+              tagged="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)"
+              if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+                # Same version on a later commit (for example README or workflow edits after a release):
+                # allowed only if nothing outside README.md, docs/ and .github/ changed since the tag.
+                app_changes="$(gh api "repos/$GH_REPO/compare/$tagged...$GITHUB_SHA" --jq '
+                  if .status != "ahead" or (.files | length) >= 300 then "unverifiable comparison (" + .status + ")"
+                  else [.files[] | .filename, (.previous_filename // empty)
+                        | select(test("^(README\\.md$|docs/|\\.github/)") | not)] | join(" ") end')"
+                [[ -z "$app_changes" ]] || { echo "Version collision: $tag points at $tagged and this commit changes $app_changes; increment versionCode and versionName." >&2; exit 1; }
+                echo "$tag is already published from $tagged; this commit changes only README.md, docs/ or .github/. Not republishing."
+                exit 0
+              fi
               echo "$tag already published; keeping its original assets."
               exit 0
             fi
@@ -400,12 +411,13 @@ jobs:
               target="$(awk 'END{print $1}' <<< "$refs")"
               [[ "$target" == "$GITHUB_SHA" ]] || { echo "Tag collision: $tag" >&2; exit 1; }
             fi
-            gh release create "$tag" --target "$GITHUB_SHA" --title "VinylStudio $version (Build $code) — development APK" --notes-file RELEASE-NOTES.md --draft --prerelease
+            # Development prereleases are never "Latest". Stable promotion is manual: promote-stable.yml.
+            gh release create "$tag" --target "$GITHUB_SHA" --title "VinylStudio $version (Build $code) — development APK" --notes-file RELEASE-NOTES.md --draft --prerelease --latest=false
           fi
           # Clobber is restricted to our matching DRAFT, never an existing public release.
           gh release upload "$tag" "${files[@]}" --clobber
           assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
           for f in "${files[@]}"; do grep -Fxq "$f" <<< "$assets"; done
           branch_is_current || { echo 'Branch advanced during upload; leaving release in draft.'; exit 0; }
-          gh release edit "$tag" --draft=false --prerelease
+          gh release edit "$tag" --draft=false --prerelease --latest=false
           gh release view "$tag" --json url,isDraft,isPrerelease

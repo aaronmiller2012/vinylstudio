@@ -1,0 +1,54 @@
+name: Promote qualified stable release
+# Manual only: there is deliberately no push, tag, schedule or workflow_run trigger.
+# CI (verify.yml) publishes every build as a development prerelease; a person decides which
+# qualified build becomes the stable "Latest" release. See .github/scripts/promote-stable-release.sh.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to promote, for example v3.11.8-build585
+        required: true
+        type: string
+      confirm:
+        description: Type the same tag again to confirm
+        required: true
+        type: string
+      allow_signing_change:
+        description: Accept an APK certificate that differs from the current Latest (the release notes must explain it)
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: Verify only and change nothing
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    # Shares the publish job's group, so a promotion never interleaves with a prerelease upload.
+    concurrency:
+      group: vinylstudio-public-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      CONFIRM: ${{ inputs.confirm }}
+      ALLOW_SIGNING_CHANGE: ${{ inputs.allow_signing_change }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify the release and promote it to Latest
+        run: |
+          set -euo pipefail
+          [[ "$TAG" == "$CONFIRM" ]] || { echo 'The confirmation does not match the tag.' >&2; exit 1; }
+          bash .github/scripts/promote-stable-release.sh "$TAG"

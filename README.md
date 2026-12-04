@@ -2,9 +2,23 @@
 
 **Current build:** versionName 3.11.8, versionCode 585, APK `VinylHalftoneStudio-v3.11.8-Product585.apk`.
 
+[![Latest release](https://img.shields.io/github/v/release/aaronmiller2012/vinylstudio?label=latest%20release)](https://github.com/aaronmiller2012/vinylstudio/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84)
+[![APK signing: Android Debug key](https://img.shields.io/badge/APK%20signing-Android%20Debug%20key%2C%20not%20Play%20Store-orange)](#download)
+
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
 > **Status:** build 585 (3.11.8) is an engineering-hardening release: every cut sheet (registration marks included) is limited to 11 × 11 in on every mat and cutter, Tonal Stencil and Weighted Stipple sheets are conditioned to the 0.254 mm cut floor, and project open/save, style switching and export review were made safer. Qualified on the SM-T510 tablet with the isolated perf build; Galaxy S22 Ultra and physical cutter checks remain separate.
+
+## Download
+
+- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.11.8 (build 585).
+- **This build directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.8-build585/VinylHalftoneStudio-v3.11.8-Product585.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.8-build585/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.8-build585/VinylStudio-V3-Product585-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.8-build585/QUALIFICATION-REPORT.md).
+- **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
+  - It updates in place the APKs of releases 565, 569–573 and 584, which have the same key.
+  - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.
+  - Uninstalling deletes the project library, so back up in the app first. The release notes give the details.
+- **Other builds.** Prereleases on the [Releases](https://github.com/aaronmiller2012/vinylstudio/releases) page are development builds; they are never marked Latest.
 
 ## Features
 
@@ -39,11 +53,38 @@ bash tests/run-v3-host-gate.sh                       # one host gate
 
 The full list of mandatory gates is in `tests/gates.manifest`, and CI (`.github/workflows/verify.yml`) runs all of them. Host gates compile engines directly against JTS 1.20.0. Set `VINYL_JTS_JAR`, or let the scripts find it in the Gradle cache.
 
-## Automatic GitHub downloads
+## GitHub releases
 
-Push a new build (increment versionCode and versionName together) to main or a release/build-* branch. After the full qualification job succeeds, CI verifies the debug APK identity/signature, creates the exact-commit source ZIP and verified TransferKit, and publishes a development prerelease with SHA256SUMS.txt and release notes. Pull requests and failed builds never publish; previously published versions are not overwritten. See [Releases](https://github.com/aaronmiller2012/vinylstudio/releases).
+**Development prereleases (automatic).**
+- Push a new build (increment versionCode and versionName together) to `main` or a `release/build-*` branch.
+- After the full qualification job and the emulator library-preview test pass, CI does the following:
+  - verifies the debug APK's identity and signature;
+  - creates the exact-commit source ZIP and a verified TransferKit;
+  - publishes a **prerelease** with SHA256SUMS.txt and release notes.
+- CI never marks a prerelease as Latest.
+- Pull requests, other branches, tags and failed builds never publish.
+- A published version is never overwritten.
+- A later commit at the same version that changes only `README.md`, `docs/` or `.github/` is not republished. Any other change needs a new versionCode.
 
-For in-place updates, configure the optional repository Actions secret VINYL_CI_DEBUG_KEYSTORE_BASE64 with the base64 of your existing development debug.keystore (standard androiddebugkey alias/password). Never commit signing keys. Without it each runner may use a different development signing key; back up projects before uninstalling an incompatible APK. These downloads are not production-signed Play Store builds.
+**Stable releases (manual only).**
+- The Latest release is reserved for a build qualified beyond CI: device qualification, with `QUALIFICATION-REPORT.md` attached to its release.
+- To promote one:
+  - publish its release with the qualified APK, source ZIP, TransferKit, `SHA256SUMS.txt`, `RELEASE-NOTES.md`, `APK-SIGNING.txt` and `QUALIFICATION-REPORT.md`;
+  - then run **Actions → Promote qualified stable release** with its tag, or `GH_REPO=aaronmiller2012/vinylstudio bash .github/scripts/promote-stable-release.sh <tag>` with an authenticated `gh`.
+- The promotion refuses any of the following:
+  - a draft or missing release;
+  - a tag commit without a passing `verify` + `android_preview` run;
+  - a missing asset, an asset not covered by `SHA256SUMS.txt`, or a checksum mismatch;
+  - an APK whose package, versionCode or versionName does not match the tag;
+  - release notes that do not state the signing certificate;
+  - a build older than the current Latest;
+  - a certificate different from the current Latest's APK, unless `allow_signing_change` is set.
+- Only that manual promotion changes Latest. `dry_run` verifies without changing anything.
+
+**Signing.** Configure the optional repository Actions secret `VINYL_CI_DEBUG_KEYSTORE_BASE64` with the base64 of the development debug.keystore (standard androiddebugkey alias and password). Never commit signing keys.
+- With it, CI-built APKs update earlier installs in place.
+- Without it, every CI build gets a one-time runner key (577, 578, 580 and 581 did), so those APKs cannot update each other or the stable releases in place. Back up projects before uninstalling an incompatible APK.
+- None of these downloads are production-signed Play Store builds.
 
 ## Documentation
 
