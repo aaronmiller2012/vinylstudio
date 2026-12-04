@@ -28,4 +28,9 @@ assert 'StipplePreflight.inspect(r,cutMinimumMm(),r.options.overprintGapMm)' in 
 stipple = (r / 'app/src/main/java/com/halftonestudio/MultiColorStippleEngine.java').read_text()
 assert 'grid.free(p.x,p.y,r,layer,.08f/mmPerPixel,true)' not in stipple
 
+# B2: the app's Tonal render conditions every stacked sheet to the cut width and weed gap in
+# effect (TonalSheetConditioning585Test proves the engine; this pins the app wiring).
+assert 'final float tonalCutGap=PhysicalSliderFloor.gapMm(settings.bridgeMm,markMinCut);' in src
+assert 'options.conditionForCut=true;options.cutGapMm=tonalCutGap;' in src
+
 print('PASS 585 hardening source contracts')

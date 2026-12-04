@@ -128,6 +128,31 @@ final class SharedStencilBoundaries {
         return false;
     }
     int smoothedVertexCount(){return altered;}
+    /** Build 585 (B2): vertices restored to their exact grid position by {@link #pin}. */
+    private boolean[] pinned;
+    private int pinnedCount;
+    int pinnedVertexCount(){return pinnedCount;}
+    /**
+     * Restores every boundary vertex within {@code radiusMm} of a point to its exact grid position and
+     * emits its segments as straight grid edges. Used locally where smoothing brought two cut
+     * boundaries closer than the cut floor; the exact grid geometry was conditioned to the floor.
+     * Shared by every layer, so interfaces still meet exactly. Returns the vertices newly pinned.
+     */
+    int pin(double xMm,double yMm,double radiusMm){
+        if(pinned==null)pinned=new boolean[edge.length];
+        int x0=(int)Math.floor((xMm-radiusMm)/sx),x1=(int)Math.ceil((xMm+radiusMm)/sx);
+        int y0=(int)Math.floor((yMm-radiusMm)/sy),y1=(int)Math.ceil((yMm+radiusMm)/sy);
+        int added=0;double r2=radiusMm*radiusMm;
+        for(int y=Math.max(0,y0);y<=Math.min(h,y1);y++)for(int x=Math.max(0,x0);x<=Math.min(w,x1);x++){
+            int id=y*cols+x;
+            if(edge[id]==0||pinned[id])continue;
+            double dx=x*sx-xMm,dy=y*sy-yMm;
+            if(dx*dx+dy*dy>r2)continue;
+            pinned[id]=true;px[id]=x;py[id]=y;added++;
+        }
+        pinnedCount+=added;
+        return added;
+    }
     float vertexX(int x,int y){return px[y*cols+x];}
     float vertexY(int x,int y){return py[y*cols+x];}
     private static void fmt(StringBuilder b,double v){
@@ -167,6 +192,9 @@ final class SharedStencilBoundaries {
                     double ax=px[from],ay=py[from],bx=px[to],by=py[to];
                     double length=Math.hypot(bx-ax,by-ay);
                     if(length<=1e-8)throw new IllegalStateException("Collapsed shared boundary segment");
+                    if(pinned!=null&&(pinned[from]||pinned[to])){
+                        out.append('L');point(out,bx,by);from=to;continue;
+                    }
                     double[] ta=tangent(from,to),tb=tangent(to,from);
                     double taLen=Math.hypot(ta[0],ta[1]),tbLen=Math.hypot(tb[0],tb[1]);
                     double ux=bx-ax,uy=by-ay;

@@ -50,6 +50,8 @@ public final class MultilayerStencilEngine {
     static void clearSmoothingCacheForTest(){smoothCache=null;smoothMisses.set(0);}
 
     public static final int MIN_LAYERS = 2, MAX_LAYERS = 8;
+    /** Build 585 (B2): bounded local repair of interface smoothing near cut findings. */
+    static final int SMOOTHING_REPAIR_ROUNDS=6, SMOOTHING_REPAIR_SPOTS=400;
     public static final int MAX_PIXELS = 1_000_000;
     public static final class Options {
         public int layerCount = 4;
@@ -95,6 +97,14 @@ public final class MultilayerStencilEngine {
         public int[] colors = null;
         /** Cosmetic vinyl hue rotation applied after photo-derived ownership/stack planning. */
         public int paletteHueDegrees=0;
+        /**
+         * Build 585 (B2): condition the stacked cut sheets to the cut floor before tracing: every
+         * kept-vinyl feature at least {@link #minimumCutMm}, every same-sheet weed gap at least
+         * {@link #cutGapMm}, no diagonal point contacts. Off by default for direct engine callers
+         * (and their goldens); the app turns it on with the export floor.
+         */
+        public boolean conditionForCut=false;
+        public float cutGapMm=.5f;
         public Options copy() {
             Options c = new Options(); c.layerCount=layerCount; c.blurRadius=blurRadius;
             c.edgeStrength=edgeStrength; c.edgeThreshold=edgeThreshold;c.sourceColorMode=sourceColorMode;
@@ -107,12 +117,14 @@ public final class MultilayerStencilEngine {
             c.markStyle=markStyle; c.markDiameterMm=markDiameterMm;
             c.registrationClearanceMm=registrationClearanceMm;c.minimumCutMm=minimumCutMm;
             c.marks=RegistrationMarks.copyPositions(marks);c.circleCrop=circleCrop;c.cutInsetMm=cutInsetMm;c.outerSpacingMm=outerSpacingMm; c.backgroundArgb=backgroundArgb;
-            c.colors=colors==null?null:colors.clone();c.paletteHueDegrees=paletteHueDegrees;return c;
+            c.colors=colors==null?null:colors.clone();c.paletteHueDegrees=paletteHueDegrees;
+            c.conditionForCut=conditionForCut;c.cutGapMm=cutGapMm;return c;
         }
         public void validate(int width,int height) {
             if(width<1||height<1||(long)width*height>MAX_PIXELS)throw new IllegalArgumentException("Image exceeds 1,000,000 processing pixels; lower the final processing size");
             if(layerCount<MIN_LAYERS||layerCount>MAX_LAYERS)throw new IllegalArgumentException("Layer count must be 2..8");
             if(blurRadius<0||blurRadius>8||!Float.isFinite(edgeStrength)||edgeStrength<0||edgeStrength>1||!Float.isFinite(edgeThreshold)||edgeThreshold<0||edgeThreshold>1)throw new IllegalArgumentException("Invalid smoothing/edge controls");
+            if(!Float.isFinite(cutGapMm)||cutGapMm<0||cutGapMm>5f)throw new IllegalArgumentException("Invalid cut gap");
             if(!Float.isFinite(detail)||detail<0||detail>1||minimumIslandPixels<0||minimumIslandPixels>10000||bridgeWidthPixels<1||bridgeWidthPixels>12||bridgeSearchPixels<1||bridgeSearchPixels>128)throw new IllegalArgumentException("Invalid island/bridge controls");
             if(!Float.isFinite(minimumIslandAreaMm2)||minimumIslandAreaMm2<0||minimumIslandAreaMm2>100||
                !Float.isFinite(underlayTrapMm)||underlayTrapMm<0||underlayTrapMm>2||
@@ -153,6 +165,9 @@ public final class MultilayerStencilEngine {
         public final boolean stackedVinyl;
         public final int baseSourceLayer;
         private Result(int w,int h,float ww,float hh,float[] t,float[][] points,List<Layer> ls,Options opt,boolean stacked,int base){ width=w;height=h;widthMm=ww;heightMm=hh;thresholds=t;registrationPoints=points;layers=ls;options=opt;stackedVinyl=stacked;baseSourceLayer=base; }
+        /** Build 585 (B2): what cut conditioning changed ("" when it did not run). */
+        String conditioning="";
+        public String conditioningSummary(){return conditioning;}
         private volatile SmoothStencilContours.Geometry[] smoothedCut;
         private volatile String[] sharedVisible;
         private volatile String contourMode="legacy";
@@ -182,19 +197,18 @@ public final class MultilayerStencilEngine {
                     SharedStencilBoundaries mesh=SharedStencilBoundaries.create(
                         owner,width,height,widthMm,heightMm,curveMm,options.detail);
                     String[] visible=new String[layers.size()];
+                    TracedLoops[] cutLoops=new TracedLoops[build.length],topLoops=new TracedLoops[build.length];
                     for(int i=0;i<build.length;i++){if(((i)&63)==0)CancellationCheckpoint.check();
                         if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("Stencil vectorization cancelled");
-                        TracedLoops cut=walkUnionContours(layers.get(i).mask,width,height,true);
-                        SharedStencilBoundaries.PathData part=mesh.path(cut.loops);
-                        if(part.loops!=cut.count)throw new IllegalStateException("Shared contour topology mismatch");
-                        build[i]=new SmoothStencilContours.Geometry(part.data,layers.get(i).mask.clone(),part.curved,part.loops);
-                        TracedLoops top=walkUnionContours(layers.get(i).visibleMask,width,height,true);
-                        visible[i]=mesh.path(top.loops).data;
+                        cutLoops[i]=walkUnionContours(layers.get(i).mask,width,height,true);
+                        topLoops[i]=walkUnionContours(layers.get(i).visibleMask,width,height,true);
                     }
+                    emitShared(mesh,cutLoops,topLoops,build,visible);
+                    String repair=options.conditionForCut?repairSmoothing(mesh,cutLoops,topLoops,build,visible):"";
                     if(stackedVinyl)for(int i=1;i<build.length;i++)if(!containsAll(build[i-1].raster,build[i].raster))
                         throw new IllegalStateException("Non-nested stacked vinyl masks");
                     sharedVisible=visible;
-                    contourMode="shared-interfaces "+mesh.smoothedVertexCount()+" smoothed vertices";
+                    contourMode="shared-interfaces "+mesh.smoothedVertexCount()+" smoothed vertices"+repair;
                     smoothedCut=build;
                     return;
                 }catch(IllegalStateException unsupported){
@@ -247,6 +261,74 @@ public final class MultilayerStencilEngine {
                 }
             }
             smoothedCut=build;
+        }
+        private void emitShared(SharedStencilBoundaries mesh,TracedLoops[] cutLoops,TracedLoops[] topLoops,
+                                SmoothStencilContours.Geometry[] build,String[] visible){
+            for(int i=0;i<build.length;i++){
+                SharedStencilBoundaries.PathData part=mesh.path(cutLoops[i].loops);
+                if(part.loops!=cutLoops[i].count)throw new IllegalStateException("Shared contour topology mismatch");
+                build[i]=new SmoothStencilContours.Geometry(part.data,layers.get(i).mask.clone(),part.curved,part.loops);
+                visible[i]=mesh.path(topLoops[i].loops).data;
+            }
+        }
+        /**
+         * Build 585 (B2): the conditioned grid geometry meets the cut floor exactly; interface smoothing
+         * can move a boundary by up to about one grid cell, which can bring two cut boundaries closer
+         * than the floor again. Inspect every sheet with the export's classified inspector and restore
+         * the exact grid geometry locally around each finding (shared by all layers), a bounded number
+         * of rounds with a growing radius. Returns a short note for the contour mode.
+         */
+        private String repairSmoothing(SharedStencilBoundaries mesh,TracedLoops[] cutLoops,TracedLoops[] topLoops,
+                                       SmoothStencilContours.Geometry[] build,String[] visible){
+            final float min=PhysicalSliderFloor.featureMm(options.minimumCutMm);
+            final float gap=Math.max(StyleCutGeometryPreflight.exportGapMm(options.cutGapMm,options.minimumCutMm),options.cutGapMm);
+            final double cell=Math.max(widthMm/width,heightMm/height);
+            double radius=gap+3*cell;
+            int rounds=0,remaining=0;
+            // Pinning only touches vertices near a finding, so a sheet whose path is unchanged keeps its
+            // previous findings and is not inspected again.
+            @SuppressWarnings("unchecked")
+            final List<float[]>[] findings=new List[build.length];
+            String[] inspected=new String[build.length];
+            for(;rounds<SMOOTHING_REPAIR_ROUNDS;rounds++){
+                CancellationCheckpoint.check();
+                remaining=0;int pinnedNow=0;
+                int[] stale=new int[build.length];int staleCount=0;
+                for(int i=0;i<build.length;i++){
+                    if(build[i].loops==0){findings[i]=new ArrayList<>();continue;}
+                    if(!build[i].data.equals(inspected[i])){inspected[i]=build[i].data;stale[staleCount++]=i;}
+                }
+                // Sheets are inspected independently (read-only geometry, one result slot each).
+                final SmoothStencilContours.Geometry[] snapshot=build;
+                LayerParallelism.run(Arrays.copyOf(stale,staleCount),i->findings[i]=sheetFindings(snapshot[i].data,min,gap));
+                for(int i=0;i<build.length;i++){
+                    for(float[] spot:findings[i]){
+                        remaining++;
+                        pinnedNow+=mesh.pin(spot[0],spot[1],radius);
+                    }
+                }
+                if(remaining==0)break;
+                if(pinnedNow==0)radius*=1.6; // nothing new near the spots: widen
+                emitShared(mesh,cutLoops,topLoops,build,visible);
+            }
+            if(rounds==0)return "";
+            return ", "+mesh.pinnedVertexCount()+" pinned near cut findings"+(remaining>0?" ("+remaining+" unresolved)":"");
+        }
+        private List<float[]> sheetFindings(String data,float min,float gap){
+            String svg="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+fmt(widthMm)+"mm\" height=\""+fmt(heightMm)+
+                "mm\" viewBox=\"0 0 "+fmt(widthMm)+" "+fmt(heightMm)+"\"><path fill-rule=\"evenodd\" d=\""+data+"\"/></svg>";
+            ArrayList<float[]> spots=new ArrayList<>();
+            try{
+                SvgDxfR13Exporter.SafetyGeometry g=SvgDxfR13Exporter.safetyGeometry(svg);
+                StyleKit.Result page=new StyleKit.Result((float)g.widthMm,(float)g.heightMm);
+                StyleKit.Layer layer=new StyleKit.Layer("sheet",0);layer.loops.addAll(g.closedLoops);page.layers.add(layer);
+                // The safety parser returns y-up coordinates (shared with DXF); flip back to the grid.
+                for(StyleCutGeometryPreflight.Warning warning:StyleCutGeometryPreflight.inspect(page,min,gap,SMOOTHING_REPAIR_SPOTS))
+                    spots.add(new float[]{warning.midXMm,(float)g.heightMm-warning.midYMm});
+            }catch(java.io.IOException|RuntimeException unreadable){
+                if(unreadable instanceof java.util.concurrent.CancellationException)throw (java.util.concurrent.CancellationException)unreadable;
+            }
+            return spots;
         }
         private static boolean containsAll(boolean[] lower,boolean[] upper){
             for(int i=0;i<upper.length;i++)if(upper[i]&&!lower[i])return false;
@@ -496,6 +578,19 @@ public final class MultilayerStencilEngine {
         // Physical palette overrides must NEVER reorder the stack unexpectedly.
         int[] orderColors=derivedColors!=null?derivedColors:colors;
         int[] order=buildStackOrder(visibleMasks,visibleCounts,orderColors,width,height,opt,stacked);
+        String conditioned="";
+        if(stacked&&opt.conditionForCut&&count>0){
+            // Build 585 (B2): physical sheets are the nested cumulative masks of this ownership map.
+            // Condition each one (top sheet first) and rebuild the map from the conditioned sheets,
+            // so the masks stay unions of visible regions (shared interfaces) and stay nested.
+            float pitchMm=Math.max(opt.widthMm/width,physicalH/height);
+            int changed=conditionStack(owner,valid,order,width,height,pitchMm,
+                PhysicalSliderFloor.featureMm(opt.minimumCutMm),Math.max(StyleCutGeometryPreflight.exportGapMm(opt.cutGapMm,opt.minimumCutMm),opt.cutGapMm));
+            java.util.Arrays.fill(visibleCounts,0);
+            for(int l=0;l<count;l++)java.util.Arrays.fill(visibleMasks[l],false);
+            for(int i=0;i<n;i++)if(owner[i]>=0&&owner[i]<count){visibleMasks[owner[i]][i]=true;visibleCounts[owner[i]]++;}
+            conditioned=String.format(java.util.Locale.US,"cut-conditioned %d px (%.2f%%)",changed,100.0*changed/Math.max(1,n));
+        }
         if(opt.paletteHueDegrees!=0)for(int i=0;i<colors.length;i++)
             colors[i]=PaletteHueShift.rotateOne(colors[i],opt.paletteHueDegrees);
         List<Layer> layers=new ArrayList<>();
@@ -542,7 +637,42 @@ public final class MultilayerStencilEngine {
                     visibleCounts[sourceLayer],0,bridged,stacked&&position==0));
         }
         float[][] marks=opt.registration?SheetFrame.of(opt.widthMm,physicalH,true,opt.markDiameterMm,opt.registrationClearanceMm,opt.marks,opt.outerSpacingMm,opt.circleCrop).marks():new float[0][0];
-        return new Result(width,height,opt.widthMm,physicalH,thresholds,marks,layers,opt,stacked,order.length==0?-1:order[0]);
+        Result result=new Result(width,height,opt.widthMm,physicalH,thresholds,marks,layers,opt,stacked,order.length==0?-1:order[0]);
+        result.conditioning=conditioned;
+        return result;
+    }
+    /**
+     * Build 585 (B2): conditions the nested stacked sheets M_p = {pixels whose layer position >= p}
+     * with {@link PixelEdgeSheetConditioner} (the union tracer follows pixel edges), top sheet
+     * first. Each lower sheet includes the conditioned sheet above it, so
+     * the result stays nested; the ownership map is rebuilt as the highest sheet containing a pixel.
+     * Deterministic. Returns the number of pixels whose owner changed.
+     */
+    static int conditionStack(int[] owner,boolean[] valid,int[] order,int w,int h,float mm,float minMm,float gapMm){
+        final int n=w*h,count=order.length;
+        int[] position=new int[Math.max(count,1)];
+        java.util.Arrays.fill(position,-1);
+        for(int p=0;p<count;p++)if(order[p]>=0&&order[p]<count)position[order[p]]=p;
+        int[] level=new int[n];
+        for(int i=0;i<n;i++){int o=owner[i];level[i]=o>=0&&o<count?position[o]:-1;}
+        int[] next=new int[n];
+        java.util.Arrays.fill(next,-1);
+        boolean[] above=null;
+        for(int p=count-1;p>=0;p--){
+            CancellationCheckpoint.check();
+            boolean[] sheet=new boolean[n];
+            for(int i=0;i<n;i++)sheet[i]=level[i]>=p||(above!=null&&above[i]);
+            PixelEdgeSheetConditioner.condition(sheet,valid,w,h,mm,minMm,gapMm);
+            if(above!=null)for(int i=0;i<n;i++)sheet[i]|=above[i];
+            for(int i=0;i<n;i++)if(sheet[i]&&next[i]<0)next[i]=p;
+            above=sheet;
+        }
+        int changed=0;
+        for(int i=0;i<n;i++){
+            int o=next[i]<0?-1:order[next[i]];
+            if(o!=owner[i]){owner[i]=o;changed++;}
+        }
+        return changed;
     }
     /** Physical disc dilation around upper vinyl's boundary, bounded to the
      * permitted subject matte. Trapping is never added to top-visible vinyl. */

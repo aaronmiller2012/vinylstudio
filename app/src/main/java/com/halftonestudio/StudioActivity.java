@@ -5742,6 +5742,8 @@ public class StudioActivity extends Activity {
         final float markSize=settings.markSizeMm;
         final float markClearance=settings.registrationClearanceMm;
         final float markMinCut=cutMinimumMm();
+        // 585 B2: Tonal sheets are conditioned to the cut width and weed gap in effect (render snapshot).
+        final float tonalCutGap=PhysicalSliderFloor.gapMm(settings.bridgeMm,markMinCut);
         final float[][] markPositions=RegistrationMarks.copyPositions(settings.marks);
         renderController.submit(StudioRenderController.Lane.SPECIALTY,()->{
             try{
@@ -5931,6 +5933,9 @@ public class StudioActivity extends Activity {
                     // Existing minimum cut-size setting is reused by preflight.
                     // Trap and smoothing are derived automatically; no extra sliders.
                     options.bridgeMode=false;
+                    // 585 B2: minimum width, weed gap and point contacts are enforced on every stacked
+                    // sheet before tracing (584 used them only in the export inspection).
+                    options.conditionForCut=true;options.cutGapMm=tonalCutGap;
                     // Physical-area threshold, rather than hardcoded input pixels.
                     options.minimumIslandPixels=PhysicalFeatureRules.minimumIslandPixels(
                         0.10f,smallW,smallH,width,width*smallH/(float)smallW);
