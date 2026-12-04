@@ -132,7 +132,8 @@ final class VectorBooleanEngine {
             // topologically equal to the full snap-rounded re-union (M7MicroFragmentParityTest)
             // and, since the cut inspector became representation-invariant (I1), gives identical
             // findings on real sheets. Raw Confetti (detail <= 25) and Prismatic keep the full
-            // re-union here; 583 moved the adaptive finishConfetti path to the local cleanup.
+            // re-union here. Since 583 the adaptive finishConfetti repair search uses the local
+            // cleanup, but an unrepaired adaptive sheet is still returned as the full re-union.
             Object polished=localCleanup?b.removeMicroFragmentsLocal(merged.path,vinylArea,wasteArea):
                 b.removeMicroFragments(merged.path,vinylArea,wasteArea);
             // M10 (Chainmail): overlapping same-sheet rings leave lens and junction holes narrower than
@@ -155,11 +156,24 @@ final class VectorBooleanEngine {
             Node merged=batch.length>=PARALLEL_MIN_MOTIFS&&ParallelGeometry.enabled()&&forkDepth>0?
                 ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0)):
                 union(batch,0,batch.length);
-            // 583: the local cleanup (topologically equal to the full snap-rounded re-union; M7 parity
-            // test covers the six Confetti styles) skips one whole-sheet overlay per sheet.
-            Object original=b.intersect(b.removeMicroFragmentsLocal(merged.path,minVinylArea,minWasteArea),clip);
+            // 583: the repair search runs on the local cleanup, which is topologically equal to the full
+            // snap-rounded re-union (M7 parity covers the six Confetti styles) and skips one whole-sheet
+            // overlay per sheet. Confetti's contract is "the raw sheet unless a verified repair", so a
+            // sheet that is not repaired is returned exactly as the full re-union (M6ConfettiRepairTest).
+            Object local=b.removeMicroFragmentsLocal(merged.path,minVinylArea,minWasteArea);
+            Object original=b.intersect(local,clip);
             ArrayList<float[]> raw=checkedContours(b.contours(original),width,height);
             if(raw.isEmpty())throw new IllegalStateException("Vector overlay has no cuttable geometry after Snip clipping; reduce layers or increase artwork size");
+            ArrayList<float[]> repaired=repairConfetti(original,raw,width,height,min,gap);
+            if(repaired!=raw)return repaired;
+            Object exact=b.removeMicroFragments(merged.path,minVinylArea,minWasteArea);
+            if(exact==local)return raw; // nothing was removed: both cleanups returned the union itself
+            ArrayList<float[]> unrepaired=checkedContours(b.contours(b.intersect(exact,clip)),width,height);
+            if(unrepaired.isEmpty())throw new IllegalStateException("Vector overlay has no cuttable geometry after Snip clipping; reduce layers or increase artwork size");
+            return unrepaired;
+        }
+        /** The repaired sheet, or {@code raw} itself (same object) when no repair is accepted. */
+        private ArrayList<float[]> repairConfetti(Object original,ArrayList<float[]> raw,float width,float height,float min,float gap){
             if(!ConfettiVectorRepair.eligible(raw))return raw;
             try{
                 List<StyleCutGeometryPreflight.Warning> rawWarnings=ConfettiVectorRepair.warnings(raw,width,height,min,gap);
