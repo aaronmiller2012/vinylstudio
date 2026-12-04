@@ -5695,10 +5695,11 @@ public class StudioActivity extends Activity {
         final int mosaicStyle=tessellationStyle, mosaicCount=tessLayerCount,mosaicDetail=tessDetail;
         final float mosaicGap=Math.max(tessGapMm,cutGapFloor),mosaicEdge=tessEdge;
         final int[] mosaicColors=tessColors.clone();
-        final MultiColorStippleEngine.Options stippleSnapshot=stippleSettings.copy();
-        // D8: a dot below the cut minimum is a sub-minimum feature; floor it at render.
-        for(int i=0;i<stippleSnapshot.minDotMm.length;i++)
-            stippleSnapshot.minDotMm[i]=PhysicalSliderFloor.effective(stippleSnapshot.minDotMm[i],PhysicalSliderFloor.featureMm(cutMinimumMm()));
+        // D8 / Build 585 (B3): dots below the cut minimum, and same-sheet gaps below the export
+        // gap, are floored at render (stored values unchanged). 584 floored only the dot size,
+        // so the 0.08 mm default same-sheet gap reached the cut sheets.
+        final MultiColorStippleEngine.Options stippleSnapshot=stippleSettings.flooredForCut(
+            PhysicalSliderFloor.featureMm(cutMinimumMm()),PhysicalSliderFloor.gapMm(settings.bridgeMm,cutMinimumMm()));
         stippleSnapshot.paper=settings.separationBackground; // D5: not the mounting surface
         final int[] mosaicLayerFamilies=layeredLayerFamilies.clone();
         final int mazeSize=mazeGrid,mazeLevel=mazeDifficulty;
@@ -9131,7 +9132,8 @@ public class StudioActivity extends Activity {
             .setNegativeButton("Cancel",null).show());
         action(a,"Record scrap calibration results…",this::showCalibrationRecords);
         if(stippleActive()&&cutMaterialProfileId==CutMaterialProfile.CUSTOM){
-            slider(a,"Stipple same-sheet clearance · mm",stippleSettings.overprintGapMm,0,1.5f,.05f,v->{
+            float[] sheetGapRange=PhysicalSliderFloor.range(0f,1.5f,PhysicalSliderFloor.gapMm(settings.bridgeMm,cutMinimumMm()),.05f);
+            slider(a,"Stipple same-sheet clearance · mm",PhysicalSliderFloor.effective(stippleSettings.overprintGapMm,sheetGapRange[0]),sheetGapRange[0],sheetGapRange[1],.05f,v->{
                 cutMaterialProfileId=CutMaterialProfile.CUSTOM;stippleSettings.overprintGapMm=v;requestAlternate();
             });
             a.addView(text(getString(R.string.ui_this_gap_applies_between_shapes_cut),12,MUTED,false));
@@ -9260,7 +9262,7 @@ public class StudioActivity extends Activity {
                 }catch(Exception e){android.util.Log.w("VinylCutCheck","Coverage scan unavailable",e);}
             });
         }
-        StipplePreflight.Report preflight=StipplePreflight.inspect(r,cutMinimumMm(),stippleSettings.overprintGapMm);
+        StipplePreflight.Report preflight=StipplePreflight.inspect(r,cutMinimumMm(),r.options.overprintGapMm);
         a.addView(text(preflight.summary(),12,preflight.tooClose>0||preflight.undersized>0?0xffF1CF8E:MUTED,false));
         action(a,"Inspect individual closed vector paths",()->showStippleCutPaths(tessSelectedLayer));
     }

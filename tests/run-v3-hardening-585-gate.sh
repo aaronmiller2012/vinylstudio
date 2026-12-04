@@ -8,7 +8,7 @@ printf '\n===== 585 HARDENING GATE =====\n'
 TMP="$(mktemp -d)"; trap 'rm -rf -- "$TMP"' EXIT
 JTS="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -name 'jts-core-1.20.0.jar' 2>/dev/null | head -n 1 || true)"
 CP="$TMP${JTS:+:$JTS}"
-TESTS=(ExportReview585Test)
+TESTS=(ExportReview585Test StippleSheetGap585Test)
 SRC=(); for t in "${TESTS[@]}"; do SRC+=("tests/$t.java"); done
 javac -nowarn -J-Xmx900m -cp "$CP" -sourcepath app/src/main/java:tests/android-host-stubs -d "$TMP" "${SRC[@]}"
 for t in "${TESTS[@]}"; do

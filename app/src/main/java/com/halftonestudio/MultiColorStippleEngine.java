@@ -53,7 +53,22 @@ public final class MultiColorStippleEngine {
             o.adaptiveCoverage=adaptiveCoverage;o.targetCoverage=targetCoverage;
             o.pointDensity=pointDensity;o.dotSize=dotSize;
             o.optimizePacking=optimizePacking;return o;}
+        /**
+         * Build 585 (B3): the render snapshot never generates below the cut settings the export
+         * inspects against. Dots are at least {@code featureMm} wide, and dots on the same sheet
+         * are at least {@code gapMm} apart in every overlap mode (the export gap). The stored
+         * values are not rewritten, so lowering the material floor restores the user's setting.
+         */
+        public Options flooredForCut(float featureMm,float gapMm){
+            Options o=copy();
+            for(int i=0;i<o.minDotMm.length;i++)o.minDotMm[i]=PhysicalSliderFloor.effective(o.minDotMm[i],featureMm);
+            o.overprintGapMm=Math.min(3f,PhysicalSliderFloor.effective(o.overprintGapMm,gapMm));
+            o.minGapMm=Math.min(3f,PhysicalSliderFloor.effective(o.minGapMm,gapMm));
+            return o;
+        }
     }
+    /** Shared mode keeps a small cross-colour clearance: different colours are different sheets. */
+    static final float SHARED_CROSS_SHEET_GAP_MM=.08f;
     public static final class Dot {
         public final float x,y,r;public final int layer;
         Dot(float x,float y,float r,int layer){this.x=x;this.y=y;this.r=r;this.layer=layer;}
@@ -411,14 +426,23 @@ public final class MultiColorStippleEngine {
         void add(Dot d){int x=(int)Math.floor(d.x/cell),y=(int)Math.floor(d.y/cell);
             cells.computeIfAbsent(key(x,y),k->new ArrayList<>()).add(d);largestRadius=Math.max(largestRadius,d.r);}
         boolean free(float x,float y,float r,int layer,float gap,boolean cross){
-            return freeExcept(x,y,r,layer,gap,cross,null);
+            return freeExcept(x,y,r,layer,gap,cross?gap:-1f,null);
+        }
+        /** Same-layer clearance {@code sameGap}; every other layer at {@code crossGap}. */
+        boolean free(float x,float y,float r,int layer,float sameGap,float crossGap){
+            return freeExcept(x,y,r,layer,sameGap,crossGap,null);
         }
         boolean freeExcept(float x,float y,float r,int layer,float gap,boolean cross,Dot exclude){
-            int gx=(int)Math.floor(x/cell),gy=(int)Math.floor(y/cell),reach=(int)Math.ceil((r+gap+largestRadius+cell)/cell);
+            return freeExcept(x,y,r,layer,gap,cross?gap:-1f,exclude);
+        }
+        /** {@code crossGap < 0}: other layers are ignored. */
+        private boolean freeExcept(float x,float y,float r,int layer,float gap,float crossGap,Dot exclude){
+            final boolean cross=crossGap>=0f;
+            int gx=(int)Math.floor(x/cell),gy=(int)Math.floor(y/cell),reach=(int)Math.ceil((r+Math.max(gap,crossGap)+largestRadius+cell)/cell);
             for(int yy=gy-reach;yy<=gy+reach;yy++)for(int xx=gx-reach;xx<=gx+reach;xx++){if(((xx)&63)==0)CancellationCheckpoint.check();
                 ArrayList<Dot> list=cells.get(key(xx,yy));if(list==null)continue;
                 for(Dot b:list){CancellationCheckpoint.check();if(b==exclude||(!cross&&b.layer!=layer))continue;
-                    float spacing=r+b.r+(b.layer==layer?gap:gap);
+                    float spacing=r+b.r+(b.layer==layer?gap:crossGap);
                     float dx=b.x-x,dy=b.y-y;if(dx*dx+dy*dy<(spacing-.0002f)*(spacing-.0002f))return false;}
             }return true;
         }
@@ -470,7 +494,9 @@ public final class MultiColorStippleEngine {
                 if(!valid(o,w,h,p.x,p.y,r)){skippedMask++;continue;}
                 // Shared centers belong to exactly one swatch. A global clearance check
                 // guarantees actual dot silhouettes cannot overlap after relaxation.
-                if(!grid.free(p.x,p.y,r,layer,.08f/mmPerPixel,true)){skippedSpace++;continue;}
+                // Build 585 (B3): same-sheet dots keep the configured same-sheet clearance (the export
+                // gap once floored); only dots of other colours (other sheets) may sit 0.08 mm apart.
+                if(!grid.free(p.x,p.y,r,layer,o.overprintGapMm/mmPerPixel,SHARED_CROSS_SHEET_GAP_MM/mmPerPixel)){skippedSpace++;continue;}
                 Dot d=new Dot(p.x,p.y,r,layer);all.add(d);grid.add(d);perLayerCounts[layer]++;
             }
         }else{

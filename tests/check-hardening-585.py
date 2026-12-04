@@ -21,4 +21,11 @@ assert 'layeredColumns=Math.max(LAYERED_COLUMNS_MIN,' in src
 assert 'geometryDecision.unverified+1' not in src
 assert 'Solid Snip base contour requires independent physical review' not in suite
 
+# B3: the Stipple render snapshot floors the same-sheet gaps; Shared mode has no 0.08 mm literal
+# for same-sheet dots; the advisory preflight uses the floored (rendered) gap.
+assert 'stippleSettings.flooredForCut(' in src
+assert 'StipplePreflight.inspect(r,cutMinimumMm(),r.options.overprintGapMm)' in src
+stipple = (r / 'app/src/main/java/com/halftonestudio/MultiColorStippleEngine.java').read_text()
+assert 'grid.free(p.x,p.y,r,layer,.08f/mmPerPixel,true)' not in stipple
+
 print('PASS 585 hardening source contracts')
