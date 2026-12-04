@@ -337,13 +337,16 @@ public final class TessellationMotifEngine {
     /** Pieces narrower than the cut minimum (edge slivers from the page or
      * Snip clip, very small tiles) can be neither cut nor weeded: skip them. */
     private static void addMaskClipped(StyleKit.Layer layer,float[] polygon,StyleKit.Source src,float minimumMm){
+        addMaskClipped(layer,polygon,src,minimumMm,0f);
+    }
+    private static void addMaskClipped(StyleKit.Layer layer,float[] polygon,StyleKit.Source src,float minimumMm,float minimumAreaMm2){
         if(polygon.length<6||Math.abs(signed(polygon))<.015)return;
         if(VinylStyleSuite.fullyInside(polygon,src)){
             if(minimumMm<=0||!VinylEngine.tinyPiece(polygon,minimumMm))layer.loops.add(polygon);
             return;
         }
         for(float[] piece:MaskedFacetClipper.intersect(polygon,src))
-            if(minimumMm<=0||cuttableEdgePiece(piece,minimumMm))layer.loops.add(piece);
+            if((minimumMm<=0||cuttableEdgePiece(piece,minimumMm))&&Math.abs(signed(piece))>=minimumAreaMm2)layer.loops.add(piece);
     }
     /** A silhouette-clipped piece is re-traced on the photo grid; keep it only
      * if it is, on its own, a cuttable piece of vinyl (no sub-minimum neck). */
@@ -388,8 +391,9 @@ public final class TessellationMotifEngine {
         across*=(float)Math.max(1.0,Math.pow(o.widthMm/203.2,TessellationTuning.SIZE_EXPONENT));
         float unit=Math.max(2.6f,o.widthMm/across);
         if(!reference){
-            // Never coarser than 583; finer only while every tile family survives the inset.
-            float unit583=Math.max(2.6f,o.widthMm/(10f+21f*fractionalDetail));
+            // Never coarser than 583 actually rendered (including its full-canvas budget loop);
+            // finer only while every tile family survives the inset at a weedable size.
+            float unit583=legacyUnit583(o.pattern,src.widthMm,src.heightMm,o.widthMm,fractionalDetail);
             float worstMargin=o.gapMm*.5f+.34f*o.gapMm*.24f+src.mmPerPx*.75f;
             float floor=(worstMargin+TessellationTuning.FEATURE_HALF_WIDTH_MM)/smallestInradiusPerUnit(o.pattern);
             unit=Math.max(unit,Math.min(unit583,floor));
@@ -455,13 +459,13 @@ public final class TessellationMotifEngine {
                 float extra=margin+src.mmPerPx*.75f;
                 tile=concave?TessellationReferenceLayouts.insetConcave(cropped,extra):inset(cropped,extra);
             }
-            if(tile.length<6||Math.abs(signed(tile))<o.minimumMm*o.minimumMm*3){
+            if(tile.length<6||Math.abs(signed(tile))<Math.max(o.minimumMm*o.minimumMm*3,TessellationTuning.WEED_AREA_MM2)){
                 if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.INSET_REJECTED,0);
                 continue;
             }
             StyleKit.Layer target=res.layers.get(layer);
             int before=target.loops.size();
-            addMaskClipped(target,tile,src,o.minimumMm);used++;
+            addMaskClipped(target,tile,src,o.minimumMm,TessellationTuning.WEED_AREA_MM2);used++;
             if(diagnostics!=null){
                 int pieces=target.loops.size()-before;
                 diagnostics.record(pieces==0?TessellationDiagnostics.Outcome.CLIP_EMPTY:
@@ -476,6 +480,20 @@ public final class TessellationMotifEngine {
         res.summary="Tessellation Portrait: "+PATTERNS[o.pattern]+", "+used+
             " photo-colored tiles, "+o.layerCount+" sheets";
         return res;
+    }
+    /** The unit build 583 settled on for a classic layout: its Detail pitch, then its budget loop
+     * that counted every on-canvas cell (bounds only). */
+    private static float legacyUnit583(int pattern,float w,float h,float widthMm,float fractionalDetail){
+        float unit=Math.max(2.6f,widthMm/(10f+21f*fractionalDetail));
+        for(int tryNum=0;tryNum<9;tryNum++){
+            StyleKit.checkCancelled();List<float[]> cells=tiles(pattern,w,h,unit);
+            int visible=0;
+            for(float[] c:cells){CancellationCheckpoint.check();float[] b=bounds(c);
+                if(b[2]>0&&b[0]<w&&b[3]>0&&b[1]<h)visible++;}
+            if(visible<=MAX_CELLS-40)break;
+            unit*=Math.max(1.08f,(float)Math.sqrt(visible/(double)(MAX_CELLS-80))*1.05f);
+        }
+        return unit;
     }
     private static final float[] INRADIUS_PER_UNIT=new float[PATTERN_SLOT_COUNT];
     /** Largest inset distance (per unit length) that the pattern's smallest convex tile survives,

@@ -6,8 +6,8 @@ import java.util.*;
  * Build 584 tessellation portrait-detail regression on the SYNTHETIC head-and-shoulders
  * fixture of DigitalCamoDots584Test (no personal photograph). Production engine with the
  * Vinyl Style Suite gap, 8 sheets, solid base. Contracts:
- *  - Triangular Ribbon Weave bands have no repeated vertex and none is inset-rejected
- *    (583: every apex band was degenerate and exposed the base);
+ *  - Triangular Ribbon Weave bands have no repeated vertex and at most 5% are left to the
+ *    base, only for the 1 mm2 weedable floor (583: every apex band was degenerate, 48%);
  *  - max Detail on the classic layouts is materially finer than 583 and grows with size;
  *  - no tile family of any classic layout is inset away (smallest-tile floor);
  *  - every active pattern: deterministic, inside the cell/path budgets, exact swatches,
@@ -46,7 +46,8 @@ public final class TessellationDetail584Test {
         ok(repeated==0,"Triangular Ribbon Weave bands with a repeated vertex: "+repeated);
         TessellationDiagnostics trw=new TessellationDiagnostics();
         int trwTiles=emitted(px,w,h,opts(TessellationMotifEngine.TRIANGULAR_RIBBONS,8,100,a8),trw);
-        ok(count(trw,"INSET_REJECTED")==0,"Triangular Ribbon Weave inset rejects: "+trw);
+        // Only tiles under the 1 mm2 weedable floor may be left to the base (583: 48% rejected).
+        ok(count(trw,"INSET_REJECTED")*20<=trwTiles,"Triangular Ribbon Weave inset rejects over 5%: "+trw);
 
         // 2. Classic layouts: max Detail finer than 583, and larger artwork finer still.
         int[] classic={TessellationMotifEngine.SQUARE,TessellationMotifEngine.KISRHOMBILLE,TessellationMotifEngine.TETRAKIS,
@@ -74,8 +75,10 @@ public final class TessellationDetail584Test {
             TessellationMotifEngine.Options o=opts(p,8,100,a8);
             StyleKit.Result r=TessellationMotifEngine.generate(px,w,h,o,d);
             StyleKit.Result again=TessellationMotifEngine.generate(px,w,h,opts(p,8,100,a8));
+            // A whole tile family inset away would remove a third or more of the tiles; isolated
+            // edge/apex pieces under the weedable floor stay under 5%.
             if(p<TessellationMotifEngine.INTERLOCKING_BASKET)
-                ok(count(d,"INSET_REJECTED")<=2,TessellationMotifEngine.PATTERNS[p]+": a tile family is inset away: "+d);
+                ok(count(d,"INSET_REJECTED")*20<=count(d,"EMITTED"),TessellationMotifEngine.PATTERNS[p]+": a tile family is inset away: "+d);
             ok(r.layers.size()==8,"sheet count changed");
             for(int l=0;l<r.layers.size();l++){
                 ok(r.layers.get(l).color==PALETTE[l],TessellationMotifEngine.PATTERNS[p]+": swatch "+(l+1)+" changed");

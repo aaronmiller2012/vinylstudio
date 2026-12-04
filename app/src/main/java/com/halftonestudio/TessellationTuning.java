@@ -24,6 +24,9 @@ final class TessellationTuning {
     static final float LEGACY_DENSITY=1f;
     /** Half-width (mm) the smallest tile of a pattern must keep after the weed-gap inset. */
     static final float FEATURE_HALF_WIDTH_MM=.45f;
+    /** A tile (or silhouette-clipped piece) whose cut area would be under this many mm2 after
+     * the weed-gap inset is left to the solid base: dust-sized vinyl cannot be weeded or placed. */
+    static final float WEED_AREA_MM2=1.0f;
     /** Luminance spread (0..1) above which a tile's samples are split into two tones. */
     static final boolean CLUSTER_EDGES=true;
     static final float CLUSTER_SPLIT=.18f;

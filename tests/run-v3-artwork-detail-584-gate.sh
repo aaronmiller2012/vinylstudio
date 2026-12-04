@@ -23,9 +23,11 @@ for field in re.findall(r'^\s*static\s+(?!final)\S+\s+(\w+)\s*=',t,re.M):
     raise AssertionError('runtime-mutable tessellation knob: '+field)
 assert 'DEDUPE_VERTICES=true' in t and 'SUBJECT_BUDGET=true' in t and 'LEGACY_DENSITY=1f' in t
 assert 'FEATURE_HALF_WIDTH_MM=.45f' in t and 'SIZE_EXPONENT=.5f' in t and 'CLUSTER_EDGES=true' in t
+assert 'WEED_AREA_MM2=1.0f' in t, 'dust-sized tiles are left to the solid base'
 m=(src/'TessellationMotifEngine.java').read_text()
 assert 'MAX_CELLS=2300, MAX_PATHS=4800' in m, 'tessellation safety budgets unchanged'
 assert 'Math.min(unit583,floor)' in m, 'density never coarser than 583, finer only above the tile floor'
+assert 'float unit583=legacyUnit583(' in m, 'the 583 reference includes its own budget loop'
 g=(src/'GridMosaicEngine.java').read_text()
 assert 'getProperty' not in g and 'Random' not in g, 'grid mosaic is deterministic and has no knobs'
 assert re.search(r'static final float BLOCK_MM=10f;',g)
