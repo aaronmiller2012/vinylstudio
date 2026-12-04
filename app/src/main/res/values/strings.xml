@@ -259,7 +259,6 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="ui_save_inspection_zip">Save inspection ZIP</string>
     <string name="ui_artwork_or_style_changed_reopen_export">Artwork or style changed; reopen Export after rendering</string>
     <string name="ui_artwork_changed_review_cut_geometry_again">Artwork changed; review cut geometry again</string>
-    <string name="ui_export_with_review">Export with review</string>
     <string name="ui_ascii_uses_adaptive_physically_safe_vector">ASCII uses adaptive, physically safe vector letters and symbols on the standard CMYK/spot screens. Smaller Spacing produces more detail within your material\'s limits.</string>
     <string name="ui_complete_words_are_distributed_over_the">Complete words are distributed over the existing color screens. No solid underlay is forced. Short words fit more photographic regions; cutting size remains protected.</string>
     <string name="ui_words_for_portrait">Words for portrait</string>
