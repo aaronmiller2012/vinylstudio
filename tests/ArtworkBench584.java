@@ -49,25 +49,7 @@ public final class ArtworkBench584 {
     static final class Render{final List<Sheet> sheets=new ArrayList<>();float widthMm,heightMm;
         long renderMs,prepMs;int findings=-1,detail;String summary="";long peakMb;}
 
-    /** -Dtess.field=value sets a TessellationTuning experiment field (584 tree only). */
-    static void applyTuning()throws Exception{
-        if(System.getProperty("grid.block")!=null){
-            try{java.lang.reflect.Field f=Class.forName("com.halftonestudio.GridMosaicEngine").getDeclaredField("block");
-                f.setAccessible(true);f.setInt(null,Integer.parseInt(System.getProperty("grid.block")));
-                System.err.println("grid block="+System.getProperty("grid.block"));}catch(ReflectiveOperationException old){}
-        }
-        Class<?> t;try{t=Class.forName("com.halftonestudio.TessellationTuning");}catch(ClassNotFoundException old){return;}
-        for(String k:System.getProperties().stringPropertyNames()){
-            if(!k.startsWith("tess."))continue;
-            java.lang.reflect.Field f=t.getDeclaredField(k.substring(5));f.setAccessible(true);String v=System.getProperty(k);
-            if(f.getType()==boolean.class)f.setBoolean(null,Boolean.parseBoolean(v));
-            else if(f.getType()==int.class)f.setInt(null,Integer.parseInt(v));
-            else f.setFloat(null,Float.parseFloat(v));
-            System.err.println("tuning "+f.getName()+"="+v);
-        }
-    }
     public static void main(String[] a)throws Exception{
-        applyTuning();
         try{VectorBooleanEngine.install(new JtsVectorBooleanBackend());}catch(Throwable t){System.out.println("JTS unavailable: "+t);}
         File photoFile=new File(a[0]);Path out=Paths.get(a[1]);String label=a[2];
         Map<String,String> o=new LinkedHashMap<>();
