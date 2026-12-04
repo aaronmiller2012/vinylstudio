@@ -23,12 +23,26 @@ repository.
 |---|---|---|---|
 | A | Adaptive supersampling of tile colour | No measurable change | Rejected |
 | B | Two-tone tile sampling: a tile straddling a strong photo edge takes its larger side's colour (luminance two-means, split ≥ 0.18) | Small gain on eyes, brows and beard edges | **Promoted** |
-| C | Subject-only cell budget, classic-layout density boost, size-aware pitch (× (width / 8 in)^0.5, never coarser), smallest-tile floor | Main gain | **Promoted** |
+| C | Subject-only cell budget, classic-layout density boost, size-aware pitch (× (width / 8 in)^0.5, never coarser), smallest-tile floor | Main gain | **Promoted**; the density boost is per layout (below) |
 | D | Stronger tone normalisation and clamp | Lower SSIM, more same-swatch clumping | Rejected (`TessellationToneMapper` is the 583 original) |
 | E | Repeated-vertex removal in reference layouts | Triangular Ribbon Weave at 8 in: SSIM 0.352 → 0.411, edge correlation 0.185 → 0.263 | **Promoted** |
 
 The combination B + C + E gave the best screening result: mean SSIM +0.013, edge correlation +0.016,
 eye-region SSIM +0.05. It was promoted.
+
+### Density boost per layout
+
+The full matrix showed that the classic-layout density boost does not help every layout. It was screened per
+layout with every other 584 change in place, comparing boost on against boost off.
+
+| | Layouts | Whole-image SSIM, boost on − off |
+|---|---|---|
+| Keep the boost | Square, Equilateral triangles, Rhombille, Kisrhombille, Tetrakis, Elongated triangular, Deltoidal trihexagonal, Triakis, Floret, Prismatic | +0.001 to +0.04; the facial ROIs gain +0.03 to +0.08 |
+| Keep 583's Detail density (`TessellationTuning.classicDensityBoost`) | Hexagon honeycomb, Trihexagonal, Octagon + square, Pentagonal weave, Rhombitrihexagonal, Snub trihexagonal | −0.06, −0.03, −0.002, −0.006, −0.003, −0.011 |
+
+For the second group, the fixed-width grout and the small secondary tiles take a larger share of the face at a
+finer pitch. Truncated hexagonal and Truncated trihexagonal are bound by the cell budget, so the boost makes no
+difference to them.
 
 ## Manufacturing guards
 
@@ -67,23 +81,29 @@ These were added after the first full-matrix candidate. That candidate raised th
 
 | Metric (mean) | 583 | 584 |
 |---|---|---|
-| SSIM | 0.3734 | 0.3747 |
-| Edge correlation | 0.2239 | 0.2329 |
-| Eyes ROI SSIM | 0.3109 | 0.3321 |
-| Nose and mouth ROI SSIM | 0.3035 | 0.3083 |
-| Beard ROI SSIM | 0.4625 | 0.4732 |
-| Colour error ΔE (lower is better) | 0.1512 | 0.1555 |
+| SSIM | 0.3734 | 0.3818 |
+| Edge correlation | 0.2239 | 0.2380 |
+| Eyes ROI SSIM | 0.3109 | 0.3286 |
+| Nose and mouth ROI SSIM | 0.3035 | 0.3108 |
+| Beard ROI SSIM | 0.4625 | 0.4746 |
+| Colour error ΔE (lower is better) | 0.1512 | 0.1533 |
 | Pieces < 1 mm² per case | 18.7 | 1.4 |
 | Cut-inspection findings | 31.3 | 29.8 |
-| Contours per case (max) | 520 (1,694) | 801 (1,927) |
-| Largest sheet (contours) | 661 | 771 |
-| Host render ms | 54 | 65 |
+| Contours per case (max) | 520 (1,694) | 679 (1,927) |
+| Largest sheet (contours) | 661 | 738 |
+| Cut length per case | 9.8 m | 10.8 m |
+
+Triangular Ribbon Weave, one of 583's known poor portrait layouts, improves in every variant: SSIM +0.05 to
++0.06 at 8 in across palettes, surfaces and masks.
 
 ### Trade-offs
 
-- **Hexagon honeycomb and Trihexagonal.** Global SSIM is lower (−0.06 and −0.03), as is nose/mouth SSIM.
-  - The finer tiles make the fixed-width grout cover a larger share of the area.
-  - The eye region improves at max Detail.
-  - Visual review shows more readable features. The trade-off is reported, not hidden.
-- **Cutting and weeding.** More detail means more contours and more cut length (mean 9.8 m → 11.6 m).
-- **Colour error** rises slightly (ΔE +0.004).
+- **Small residual SSIM losses in six layouts.** Hexagon honeycomb, Trihexagonal, Octagon + square,
+  Rhombitrihexagonal, Truncated hexagonal and Truncated trihexagonal lose 0.002 to 0.009 whole-image SSIM
+  against 583. They are either at 583's density or bound by the cell budget.
+  - The cause is the weedable floor: dust that 583 cut is left to the solid base.
+  - Their sub-1 mm² pieces fall sharply, for example Octagon + square from about 100 to 3 per case.
+  - This trade of likeness for weedability is intended.
+- **Cutting and weeding.** The boosted layouts cut more contours and more length. Every sheet stays within the
+  4,800-path engine budget and the 5,000-shape export limit.
+- **Colour error** rises slightly (ΔE +0.002) because the finer layouts show more grout.

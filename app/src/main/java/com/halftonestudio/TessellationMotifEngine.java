@@ -384,7 +384,7 @@ public final class TessellationMotifEngine {
         final boolean reference=o.pattern>=INTERLOCKING_BASKET;
         final float fractionalDetail=o.detail/100f;
         final float densityBoost=reference?1f+.90f*fractionalDetail:
-            1f+.90f*fractionalDetail*TessellationTuning.LEGACY_DENSITY;
+            1f+.90f*fractionalDetail*(TessellationTuning.classicDensityBoost(o.pattern)?TessellationTuning.LEGACY_DENSITY:0f);
         float across=(10f+21f*fractionalDetail)*densityBoost;
         // 584: a larger sheet carries proportionally more physical tiles at the same Detail;
         // never fewer than 583 (factor >= 1). The 2.6 mm floor and both budgets still apply.
