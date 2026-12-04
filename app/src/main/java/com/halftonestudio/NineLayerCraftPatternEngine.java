@@ -330,9 +330,14 @@ public final class NineLayerCraftPatternEngine {
         if(o.pattern==CAMO_URBAN)OrganicFlowPortraitEngine.conditionMasks(surface,o.minCutMm,o.gapMm,false,false);
         if(camouflageType(o.pattern)&&o.pattern!=CAMO_URBAN){
             resolveCamoOcclusion(surface,cells,colors,pitch,o);
+            // 584: Digital Camo dots. Dissolve base pinholes, slivers the conditioning opening
+            // would erase, and sub-unit fragments on the visible stack before conditioning,
+            // then once more (cut-safe hole fill / island removal only) after it.
+            if(o.pattern==CAMO_DIGITAL)digitalCleanup(surface,cells,colors,o,true);
             // Conditioning is the existing physical-mm close/open used for
             // cuttable organic masks. Keep digital block cleanup orthogonal.
             OrganicFlowPortraitEngine.conditionMasks(surface,o.minCutMm,o.gapMm,o.pattern==CAMO_DIGITAL);
+            if(o.pattern==CAMO_DIGITAL)digitalCleanup(surface,cells,colors,o,false);
         }
         int subjectMotifs=0;for(Cell cell:cells)if(!cell.perimeter)subjectMotifs++;
         StyleKit.Result result=surface.finish(colors,"craft-"+o.pattern+"-layer",subjectMotifs,o.minCutMm);
@@ -358,6 +363,25 @@ public final class NineLayerCraftPatternEngine {
         if(surface.vectorEnabled())result.summary+=" · independent vector Boolean overlays";
         if(destaired>0)result.summary+=" · "+destaired+" contours de-staircased";
         return result;
+    }
+    /** 584: Digital Camo visible-stack cleanup (see DigitalCamoCleanup). Uses the same photo
+     * tone ranks as the occlusion pass; the unit is the smallest designed block side. */
+    static DigitalCamoCleanup.Stats digitalCleanup(PatternPortraitTrioEngine.Surface surface,ArrayList<Cell> cells,
+            int[] palette,Options o,boolean beforeConditioning){
+        Integer[] slots=new Integer[o.layers-1];for(int i=0;i<slots.length;i++)slots[i]=i+1;
+        Arrays.sort(slots,(a,b)->Double.compare(PerceptualVinylColor.lab(palette[a])[0],PerceptualVinylColor.lab(palette[b])[0]));
+        int[] rankOfSlot=new int[o.layers];
+        for(int r=0;r<slots.length;r++)rankOfSlot[slots[r]]=r;
+        float[] sorted=new float[cells.size()];int n=0;
+        for(Cell c:cells)sorted[n++]=c.lum;
+        Arrays.sort(sorted,0,n);
+        float[] thresholds=new float[Math.max(0,slots.length-1)];
+        for(int i=0;i<thresholds.length&&n>0;i++)thresholds[i]=sorted[Math.min(n-1,(i+1)*n/slots.length)];
+        // Same radii as OrganicFlowPortraitEngine.conditionMasks: the opening that would erase a
+        // sliver, and the closing reach within which the silhouette rim is left to conditioning.
+        int sliver=beforeConditioning?Math.max(1,(int)Math.ceil((o.minCutMm*.50f+.08f)/surface.mm)):0;
+        int rim=Math.max(1,(int)Math.ceil((o.gapMm*.50f+.07f)/surface.mm));
+        return DigitalCamoCleanup.clean(surface,rankOfSlot,thresholds,o.minCutMm*3.2f,sliver,!beforeConditioning,rim);
     }
     /** Choose the visible color from competing patches by local tone rank.
      * Keep hidden lower vinyl; remove only upper colors that obscure detail. */

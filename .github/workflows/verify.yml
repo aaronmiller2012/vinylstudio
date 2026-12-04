@@ -154,6 +154,8 @@ jobs:
       # >>> synced from tests/gates.manifest by scripts/sync-gates.py (do not edit by hand)
       - name: Gate run-v3-single-line-retirement-584-gate
         run: bash tests/run-v3-single-line-retirement-584-gate.sh
+      - name: Gate run-v3-digital-camo-dots-584-gate
+        run: bash tests/run-v3-digital-camo-dots-584-gate.sh
       - name: Gate run-v3-s573-stabilization-gate
         run: bash tests/run-v3-s573-stabilization-gate.sh
       - name: Gate run-v3-export-572-gate

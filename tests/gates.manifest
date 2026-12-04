@@ -5,6 +5,7 @@
 # tests/check-gate-manifest.py fails any build whose pipelines drift from this list.
 tests/run-v3-audit575-gate.sh
 tests/run-v3-single-line-retirement-584-gate.sh
+tests/run-v3-digital-camo-dots-584-gate.sh
 tests/run-v3-s573-stabilization-gate.sh
 tests/run-v3-export-572-gate.sh
 tests/run-v3-m10-gate.sh
