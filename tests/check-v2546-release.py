@@ -7,8 +7,10 @@ mesh=(root/'SharedStencilBoundaries.java').read_text()
 preview=(root/'SpecialtyVectorCache.java').read_text()
 meta=json.loads(Path('tests/release-info.json').read_text())
 assert 'SharedStencilBoundaries.create(' in engine
-assert 'mesh.path(cut.loops)' in engine
-assert 'mesh.path(top.loops)' in engine
+# 585 (B2): the shared cut/visible paths are emitted by emitShared(), which the smoothing repair
+# re-runs after pinning, so the traced loops are held per sheet (cutLoops[i] / topLoops[i]).
+assert 'mesh.path(cut.loops)' in engine or 'mesh.path(cutLoops[i].loops)' in engine
+assert 'mesh.path(top.loops)' in engine or 'mesh.path(topLoops[i].loops)' in engine
 assert 'sharedVisible=visible' in engine
 assert 'r.cutPathData(i)' in preview and 'r.visiblePathData(i)' in preview
 assert 'cubicTo' in preview

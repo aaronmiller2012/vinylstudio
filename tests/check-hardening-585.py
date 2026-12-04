@@ -113,4 +113,19 @@ assert colors.count('addSnipBaseSheetNote(host,') == 2 and 'labels[i]="L"+(i+1)+
 assert 'TextView swatch=text(colorSheetLabel(slot),13,' in src
 assert 'addSnipBaseSheetNote(derived,tessLayerCount);' in src
 
+# M9 (snip edge): snipped pixels never receive vinyl; sub-gap transparent specks, notches and pinches
+# are widened by clearing vinyl once on the whole subject, and a lower stacked sheet never removes a
+# pixel of the sheet above (TonalSnipEdge585Test).
+pe = (r / 'app/src/main/java/com/halftonestudio/PixelEdgeSheetConditioner.java').read_text()
+assert 'int cleared=clearSnipNecks(mask,allowed,w,h,kg,snipNecks,fixed)+clearSnippedGaps(mask,allowed,w,h,kg,sum,fixed);' in pe
+assert 'for(int i=0;i<n;i++)mask[i]=!tmp[i]&&allowed[i];' in pe, 'fills stay inside the allowed (shrinking) set'
+stack = mse.split('static int conditionStack(', 1)[1].split('\n    }\n', 1)[0]
+assert 'PixelEdgeSheetConditioner.condition(support,valid,w,h,mm,minMm,gapMm,allowed);' in stack
+assert 'PixelEdgeSheetConditioner.condition(sheet,allowed,w,h,mm,minMm,gapMm,null,above);' in stack
+
+# M5: Weighted Stipple's dot grid key is mixed (bijective), so HashMap buckets do not collapse on
+# XOR diagonals (StippleGridHash585Test).
+mcs = (r / 'app/src/main/java/com/halftonestudio/MultiColorStippleEngine.java').read_text()
+assert 'private long key(int x,int y){return ((((long)x)<<32)^(y&0xffffffffL))*0x9E3779B97F4A7C15L;}' in mcs
+
 print('PASS 585 hardening source contracts')

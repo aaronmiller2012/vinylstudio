@@ -661,12 +661,21 @@ public final class MultilayerStencilEngine {
         for(int i=0;i<n;i++){int o=owner[i];level[i]=o>=0&&o<count?position[o]:-1;}
         int[] next=new int[n];
         java.util.Arrays.fill(next,-1);
+        // Snipped (transparent) pixels never receive vinyl, so a sub-gap transparent speck or notch is
+        // widened by clearing vinyl around it. That must happen once, on the whole subject: a clearing
+        // made in one lower sheet alone would be undone when the sheet above is merged into it.
+        boolean[] allowed=new boolean[n];
+        {
+            boolean[] support=new boolean[n];
+            for(int i=0;i<n;i++)support[i]=level[i]>=0;
+            PixelEdgeSheetConditioner.condition(support,valid,w,h,mm,minMm,gapMm,allowed);
+        }
         boolean[] above=null;
         for(int p=count-1;p>=0;p--){
             CancellationCheckpoint.check();
             boolean[] sheet=new boolean[n];
             for(int i=0;i<n;i++)sheet[i]=level[i]>=p||(above!=null&&above[i]);
-            PixelEdgeSheetConditioner.condition(sheet,valid,w,h,mm,minMm,gapMm);
+            PixelEdgeSheetConditioner.condition(sheet,allowed,w,h,mm,minMm,gapMm,null,above);
             if(above!=null)for(int i=0;i<n;i++)sheet[i]|=above[i];
             for(int i=0;i<n;i++)if(sheet[i]&&next[i]<0)next[i]=p;
             above=sheet;

@@ -422,7 +422,14 @@ public final class MultiColorStippleEngine {
         private final HashMap<Long,ArrayList<Dot>> cells=new HashMap<>();final float cell;
         private float largestRadius=0f;
         Grid(float c){cell=Math.max(.2f,c);}
-        private long key(int x,int y){return (((long)x)<<32)^(y&0xffffffffL);}
+        /**
+         * Build 585: (x << 32) ^ y hashes to x ^ y (Long.hashCode), so every cell on one XOR diagonal
+         * shared a bucket and HashMap bins degraded to trees; the 585 same-sheet gap floor widened each
+         * neighbour search and this became most of the Stipple render time. Multiplying by an odd
+         * constant is a bijection on 64 bits: keys stay unique, results are unchanged (the map is never
+         * iterated), and the hash is mixed.
+         */
+        private long key(int x,int y){return ((((long)x)<<32)^(y&0xffffffffL))*0x9E3779B97F4A7C15L;}
         void add(Dot d){int x=(int)Math.floor(d.x/cell),y=(int)Math.floor(d.y/cell);
             cells.computeIfAbsent(key(x,y),k->new ArrayList<>()).add(d);largestRadius=Math.max(largestRadius,d.r);}
         boolean free(float x,float y,float r,int layer,float gap,boolean cross){
