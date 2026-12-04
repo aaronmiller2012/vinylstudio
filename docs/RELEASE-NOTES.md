@@ -24,7 +24,7 @@ Detailed per-build notes, newest first. Some referenced internal reports are not
   - the Layers card is rebuilt when the sheet count changes (it showed 5 sheets over a 9-sheet render);
   - the Adjust "Base screen" summary follows Spacing.
 - PNG artwork declares its physical size (pHYs).
-- Faster adaptive Confetti: the six Confetti styles use the local micro-fragment cleanup, which is topologically equal to the full re-union (M7 parity test now covers them). SM-T510 at 8 in: six styles 259 s -> 221 s (-15%), Round Confetti 74 s -> 57 s. Cut-contour counts unchanged; host cut-inspection findings 6437 -> 6356 over 72 cases.
+- Faster adaptive Confetti: the six Confetti styles search for cut repairs on the local micro-fragment cleanup, which is topologically equal to the full re-union (M7 parity test now covers them); a sheet that needs no repair is still returned as the exact raw union (M6 repair contract). SM-T510 at 8 in: six styles 259 s -> 221-227 s (-12% to -15%, single runs), Round Confetti 74 s -> 57 s (median of 3). Cut-contour counts unchanged; host cut-inspection findings 6437 -> 6356 over 72 cases.
 - Device qualification tooling:
   - private export destination for SVG/DXF/PNG/PDF qualification without public storage;
   - hermetic Round Dots cases;
