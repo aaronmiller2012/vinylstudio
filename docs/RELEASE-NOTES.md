@@ -2,6 +2,43 @@
 
 Detailed per-build notes, newest first. Some referenced internal reports are not part of the public repository.
 
+## Build 583 (3.11.6) — device-qualified 582 integration
+
+- Integrates the 582 development line (36 commits after build 581's base) and preserves the unchanged build 581 release history by merge. The release-only 581 fixture patch is identical to handoff commit 698f33e.
+- Cut-sheet limits:
+  - one minimum-cut-width floor (default 0.010 in / 0.254 mm, a software lower bound, not a material guarantee) in every render, check and export path;
+  - the user's 11 in cut-sheet limit, registration marks included, is enforced on every export route, without silently resizing saved work.
+- ASCII layers fit the cut-path budget, and every Shapes screen fits the Cricut 5,000-shape limit, instead of refusing. The saved spacing is kept and the fit is reported.
+- Palettes:
+  - CMYK accents (active and parked) stay exact through palette edits, layer addition and a legacy solid Snip base;
+  - specialty named palettes keep exact swatches, hue bases and angle across style switches and project reloads;
+  - swatch identity survives layer delete and move.
+- Sliders and history:
+  - endpoint restoration is shared;
+  - history is gesture-aware (no-op touch keeps redo, one drag is one undo, accessibility steps included);
+  - a landing render never cancels a drag.
+- Projects:
+  - project open is transactional (decode, recoverable cache commit, then apply);
+  - autosave also follows workspace and panel navigation.
+- Fixed on the SM-T510 tablet during real-touch qualification:
+  - the Layers card is rebuilt when the sheet count changes (it showed 5 sheets over a 9-sheet render);
+  - the Adjust "Base screen" summary follows Spacing.
+- PNG artwork declares its physical size (pHYs).
+- Faster adaptive Confetti: the six Confetti styles use the local micro-fragment cleanup, which is topologically equal to the full re-union (M7 parity test now covers them). SM-T510 at 8 in: six styles 259 s -> 221 s (-15%), Round Confetti 74 s -> 57 s. Cut-contour counts unchanged; host cut-inspection findings 6437 -> 6356 over 72 cases.
+- Device qualification tooling:
+  - private export destination for SVG/DXF/PNG/PDF qualification without public storage;
+  - hermetic Round Dots cases;
+  - two new on-device regression cases.
+- Qualified on the SM-T510 tablet with the isolated `.perf` build:
+  - 96/96 host gates and 34/34 on-device cases plus process-death restore;
+  - real-touch pass over crop, Snip, sliders, undo/redo, colors, layers, library save/switch/reopen, Poster and 11 in refusal;
+  - private exports at 4/8/10.9/11 in.
+- Known limits:
+  - inspection-only specialty exports (Tonal, Stipple, Chainmail, ASCII, some Confetti/Braided sizes) still require review;
+  - Triangular Ribbon Weave, Isometric Ribbon Cubes and Prismatic Diagonal portrait quality is unchanged;
+  - Tonal named palettes save at 0°;
+  - Galaxy S22 Ultra and physical cutter checks remain separate.
+
 ## Build 581 (3.11.5) — crop, registration and ASCII reliability candidate
 
 - Consolidates all 11 side-development commits on top of qualified build 580.
