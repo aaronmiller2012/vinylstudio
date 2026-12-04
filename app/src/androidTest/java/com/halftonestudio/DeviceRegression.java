@@ -106,25 +106,40 @@ final class DeviceRegression {
         String id=null;
         try{
             importPortrait();
+            // A 583 Moore project is a Single Line project: same style flags as a supported line
+            // (Spiral), only the stored line name differs. Higher-precedence styles (suite,
+            // tessellation, tonal...) would rightly win over a stored line name.
+            style("single.spiral");
+            check(waitSettled(120_000),"Single Line control style did not settle");
             org.json.JSONObject base=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+            check("SPIRAL".equals(base.optString("continuousStyleName")),"control is not a Single Line project");
             // Distinctive user state that must survive: a manual swatch.
+            // A manual swatch is stored as its hue base (final colors are recomputed from it on load).
             org.json.JSONArray tess=base.getJSONArray("tessellationColors");tess.put(2,0xff3a7d44);
+            org.json.JSONArray hueBase=base.optJSONArray("tessellationHueBaseColors");
+            if(hueBase!=null)hueBase.put(2,0xff3a7d44);
+            base.put("tessellationHueDegrees",0);
             // Control: what a plain snapshot round trip normally rewrites.
             String plain=base.toString();
-            onMain(()->{activity.applyEditorForTest(plain);return null;});
+            // Opening a project applies it and renders (as the library open path does).
+            onMain(()->{activity.applyEditorForTest(plain);activity.requestRenderForTest();return null;});
             check(waitSettled(90_000),"control project did not settle");
             java.util.Set<String> normal=changedKeys(base,new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())));
             check(!onMain(()->activity.retiredLineNoticeShowingForTest()),"notice shown for a supported project");
 
             org.json.JSONObject legacy=new org.json.JSONObject(plain);legacy.put("continuousStyleName","MOORE");
             check(StudioActivity.projectStyleLabelForTest(legacy.toString()).startsWith("Moore (retired)"),"library label hides retirement");
-            onMain(()->{activity.applyEditorForTest(legacy.toString());return null;});
+            onMain(()->{activity.applyEditorForTest(legacy.toString());activity.requestRenderForTest();return null;});
             check(waitSettled(90_000),"retired project did not settle");
             in.waitForIdleSync();SystemClock.sleep(300);in.waitForIdleSync();
             check(onMain(()->activity.retiredLineNoticeShowingForTest()),"retired style notice not shown");
             onMain(()->{activity.dismissRetiredLineNoticeForTest();return null;});
             check("MOORE".equals(onMain(()->activity.retiredLineStyleForTest())),"retired style not remembered");
-            check(onMain(()->activity.currentStyleName()).contains("Moore (retired)"),"editor does not name the retired style");
+            // The editor subtitle names the retired style (the status line is replaced by the render
+            // summary, as for every render). Export file names keep the pattern that is actually
+            // rendered, so currentStyleName() is not the user-facing name.
+            String subtitle=onMain(()->activity.editorSubtitleForTest());
+            check(subtitle.contains("Moore (retired)"),"editor subtitle does not name the retired style: "+subtitle);
             org.json.JSONObject opened=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
             check("MOORE".equals(opened.optString("continuousStyleName")),"stored style silently converted");
             java.util.Set<String> changed=changedKeys(legacy,opened);changed.removeAll(normal);
