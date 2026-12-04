@@ -15,6 +15,10 @@ public final class V531ProfileRegistry {
         }
         line("tonal","Tonal Stencil");line("mosaic:0","Voronoi Mosaic");line("mosaic:1","Grid Mosaic");line("mosaic:2","Weighted Stipple");
         for(String k:new String[]{"layered","offset","cap","scale","overprint-1","overprint-2","overprint-3","overprint-4"})line("cell:"+k,"Cell "+k);
-        for(String k:new String[]{"SPIRAL","ADAPTIVE_HILBERT","GOSPER","PEANO","WUNDERLICH","MOORE","COIL"})line("single:"+k,k);
+        // Build 584 retired ADAPTIVE_HILBERT, GOSPER, PEANO, WUNDERLICH, MOORE and COIL: no render profile.
+        for(String k:new String[]{"SPIRAL"}){
+            if(ContinuousLineModes.retired(ContinuousLineModes.LineStyle.valueOf(k)))throw new IllegalStateException("Retired line profiled: "+k);
+            line("single:"+k,k);
+        }
     }
 }

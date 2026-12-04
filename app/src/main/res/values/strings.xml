@@ -218,7 +218,7 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="ui_photo_aware_centerlines_bright_regions_use">Photo-aware centerlines: bright regions use continuous shortcuts, shadows retain details and add folds. Pen uses one centerline; vinyl uses a single unioned closed ribbon silhouette.</string>
     <string name="ui_photographic_curve_rendering">Photographic curve rendering</string>
     <string name="ui_the_vinyl_export_is_one_merged">The vinyl export is one merged filled silhouette, never an open stroke. Dense curves are rejected if available pitch is too tight; simplify or enlarge to cut safely.</string>
-    <string name="ui_pen_engrave_output_is_one_connected">Pen/engrave output is one connected line, not a cuttable vinyl shape. Moore is a closed centerline loop.</string>
+    <string name="ui_pen_engrave_output_is_one_connected">Pen/engrave output is one connected line, not a cuttable vinyl shape.</string>
     <string name="ui_best_settings_for_this_photo">Best settings for this photo</string>
     <string name="ui_analyzing_photo">Analyzing photo…</string>
     <string name="ui_photo_or_style_changed_run_auto">Photo or style changed. Run Auto again.</string>
@@ -506,4 +506,11 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="export_cricut_sent_state">sent to Design Space · confirm the upload there</string>
     <string name="export_weed_hardest">Hardest sheet to weed: %1$s</string>
     <string name="export_share_opened">share sheet opened · the receiving app decides what it imports</string>
+    <string name="retired_line_style_title">%1$s has been retired</string>
+    <string name="retired_line_style_message">This project used the %1$s Single Line style, which is no longer available. Your photo, crop, Snips, colors and settings are unchanged, and the project keeps its original style until you choose a replacement.</string>
+    <string name="retired_line_style_choose">Choose a style</string>
+    <string name="retired_line_style_later">Not now</string>
+    <string name="retired_line_style_status">%1$s (retired Single Line) · photo, crop, Snips and colors kept · choose a supported style</string>
+    <string name="retired_line_style_toast">%1$s is retired; your project is unchanged</string>
+    <string name="retired_line_style_label">%1$s (retired)</string>
 </resources>

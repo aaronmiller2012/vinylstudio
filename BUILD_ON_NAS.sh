@@ -112,6 +112,7 @@ bash tests/run-v3-beta25-snip-mat-gate.sh
 bash tests/run-v3-release-hardening-gate.sh
 # >>> synced from tests/gates.manifest by scripts/sync-gates.py (do not edit by hand)
 bash tests/run-v3-audit575-gate.sh
+bash tests/run-v3-single-line-retirement-584-gate.sh
 bash tests/run-v3-s573-stabilization-gate.sh
 bash tests/run-v3-export-572-gate.sh
 bash tests/run-v3-m10-gate.sh

@@ -86,6 +86,86 @@ final class DeviceRegression {
         cases.put("m7_b11_b12_workspace_switch_keeps_final_artwork",this::b12);
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
+        cases.put("m584_retired_single_line_project_recovers",this::retiredSingleLineProject);
+    }
+    /** Keys whose value differs between two editor snapshots. */
+    private static java.util.Set<String> changedKeys(org.json.JSONObject a,org.json.JSONObject b){
+        java.util.TreeSet<String> out=new java.util.TreeSet<>();
+        java.util.Iterator<String> it=a.keys();
+        while(it.hasNext()){String k=it.next();if(!String.valueOf(a.opt(k)).equals(String.valueOf(b.opt(k))))out.add(k);}
+        it=b.keys();while(it.hasNext()){String k=it.next();if(!a.has(k))out.add(k);}
+        return out;
+    }
+    /** 584: a project saved with a retired Single Line style (Moore) opens with its photo, crop,
+     * colors and settings intact, shows a notice, keeps the stored style through save/reopen and
+     * undo, and changes only when the user chooses a replacement. Fails on 583, where the project
+     * reopened directly into the Moore renderer. */
+    void retiredSingleLineProject() throws Exception {
+        requireSandbox();launch();
+        StudioProjectLibrary library=StudioProjectLibrary.shared(in.getTargetContext().getFilesDir());
+        String id=null;
+        try{
+            importPortrait();
+            org.json.JSONObject base=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+            // Distinctive user state that must survive: a manual swatch.
+            org.json.JSONArray tess=base.getJSONArray("tessellationColors");tess.put(2,0xff3a7d44);
+            // Control: what a plain snapshot round trip normally rewrites.
+            String plain=base.toString();
+            onMain(()->{activity.applyEditorForTest(plain);return null;});
+            check(waitSettled(90_000),"control project did not settle");
+            java.util.Set<String> normal=changedKeys(base,new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())));
+            check(!onMain(()->activity.retiredLineNoticeShowingForTest()),"notice shown for a supported project");
+
+            org.json.JSONObject legacy=new org.json.JSONObject(plain);legacy.put("continuousStyleName","MOORE");
+            check(StudioActivity.projectStyleLabelForTest(legacy.toString()).startsWith("Moore (retired)"),"library label hides retirement");
+            onMain(()->{activity.applyEditorForTest(legacy.toString());return null;});
+            check(waitSettled(90_000),"retired project did not settle");
+            in.waitForIdleSync();SystemClock.sleep(300);in.waitForIdleSync();
+            check(onMain(()->activity.retiredLineNoticeShowingForTest()),"retired style notice not shown");
+            onMain(()->{activity.dismissRetiredLineNoticeForTest();return null;});
+            check("MOORE".equals(onMain(()->activity.retiredLineStyleForTest())),"retired style not remembered");
+            check(onMain(()->activity.currentStyleName()).contains("Moore (retired)"),"editor does not name the retired style");
+            org.json.JSONObject opened=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+            check("MOORE".equals(opened.optString("continuousStyleName")),"stored style silently converted");
+            java.util.Set<String> changed=changedKeys(legacy,opened);changed.removeAll(normal);
+            check(changed.isEmpty(),"retired project lost or changed settings: "+changed);
+            check(opened.getJSONArray("tessellationColors").getInt(2)==0xff3a7d44,"manual swatch lost");
+            check(!onMain(()->activity.activateStyleForTest("single.moore")),"retired Moore still in the style picker");
+            for(String key:new String[]{"single.hilbert","single.gosper","single.peano","single.wunderlich","single.coil"})
+                check(!onMain(()->activity.activateStyleForTest(key)),"retired style still in the picker: "+key);
+
+            // Save and reopen: still the retired style, nothing converted.
+            onMain(()->{activity.saveLibraryForTest("Retired Moore test");return null;});
+            long end=SystemClock.elapsedRealtime()+60_000;
+            while(SystemClock.elapsedRealtime()<end&&(id=onMain(()->activity.libraryIdForTest()))==null)SystemClock.sleep(150);
+            check(id!=null,"retired project was not saved");
+            SystemClock.sleep(1500);
+            final String savedId=id;
+            onMain(()->{activity.restorePristineEditorForTest();return null;});
+            onMain(()->{activity.openLibraryForTest(savedId,"Retired Moore test");return null;});
+            check(waitSettled(90_000),"reopened retired project did not settle");
+            end=SystemClock.elapsedRealtime()+10_000;
+            while(SystemClock.elapsedRealtime()<end&&!onMain(()->activity.retiredLineNoticeShowingForTest()))SystemClock.sleep(100);
+            check(onMain(()->activity.retiredLineNoticeShowingForTest()),"notice not shown on reopen");
+            onMain(()->{activity.dismissRetiredLineNoticeForTest();return null;});
+            org.json.JSONObject reopened=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+            check("MOORE".equals(reopened.optString("continuousStyleName")),"save/reopen converted the retired style");
+            check(reopened.getJSONArray("tessellationColors").getInt(2)==0xff3a7d44,"manual swatch lost on reopen");
+
+            // The user chooses the replacement; undo returns to the untouched retired project quietly.
+            onMain(()->{activity.checkpointForTest();return null;});
+            style("single.spiral");
+            check(waitSettled(120_000),"replacement style did not settle");
+            check("SPIRAL".equals(new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())).optString("continuousStyleName")),"replacement not applied");
+            check(onMain(()->activity.retiredLineStyleForTest())==null,"retired name kept after replacement");
+            onMain(()->{activity.undoForTest();return null;});
+            check(waitSettled(90_000),"undo did not settle");
+            check("MOORE".equals(new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())).optString("continuousStyleName")),"undo lost the retired project style");
+            check(!onMain(()->activity.retiredLineNoticeShowingForTest()),"undo re-opened the notice");
+        }finally{
+            if(activity!=null)onMain(()->{activity.dismissRetiredLineNoticeForTest();activity.restorePristineEditorForTest();return null;});
+            close();if(id!=null)library.delete(id);
+        }
     }
     /** Locate actual visible production-dialog controls, not private crop internals. */
     private static View cropControl(View v,String label){

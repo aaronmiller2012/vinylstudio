@@ -246,9 +246,18 @@ public class StudioActivity extends Activity {
     private boolean bottleCapMode=false;
     private boolean fishScaleMode=false;
     private int overprintCellKind=LayeredCellPortraitEngine.OVERPRINT_NONE;
+    /** 584: enum name of a retired Single Line style this project was saved with, while the editor
+     * shows it as a plain photo. It is written back unchanged until the user chooses a new style,
+     * so opening and saving never silently converts the project. */
+    private String retiredLineStyleName=null;
+    /** True only while undo/redo replays a snapshot: the retired-style notice is shown on open. */
+    private boolean historyReplay=false;
     /** M3: the ONLY method that assigns the artwork-mode fields above and newStyleId.
      * They are derived from one StyleSelection, so no picker can leave two modes on. */
     private void applyStyleSelection(StyleSelection s){
+        // Any style selection (including a restored one) supersedes a retired-style fallback;
+        // restoreArtworkModes re-establishes it after its own selection when the project needs it.
+        retiredLineStyleName=null;
         if(!s.equals(styleSelection()))setAlternateStatus(getString(R.string.quality_rendering));
         continuousStyle=s.is(StyleSelection.Kind.CONTINUOUS_LINE)?ContinuousLineModes.LineStyle.valueOf(s.lineStyle):null;
         tonalStencilMode=s.is(StyleSelection.Kind.TONAL_STENCIL);
@@ -3943,12 +3952,11 @@ public class StudioActivity extends Activity {
         }
         for(int index=0;index<PRIMARY_SINGLE_LINES.length;index++){
             final ContinuousLineModes.LineStyle line=PRIMARY_SINGLE_LINES[index];
-            String label=line==ContinuousLineModes.LineStyle.ADAPTIVE_HILBERT?
-                "Hilbert":SINGLE_LINE_NAMES[index];
+            String label=SINGLE_LINE_NAMES[index];
             addPickerChoice(out,single,label,"One continuous path",StudioThumbnailRegistry.single(line),continuousStyle==line,()->{
                 dialog.dismiss();
                 if(ContinuousLineModes.curveFamily(line)>=0)selectSpaceCurve(line);
-                else activateSpecialtyStyle(line==ContinuousLineModes.LineStyle.SPIRAL?0:4);
+                else activateSpecialtyStyle(0);
             });
         }
         for(int id:new int[]{VinylStyleSuite.TSP,VinylStyleSuite.LINOCUT,VinylStyleSuite.TRUCHET,
@@ -4193,7 +4201,7 @@ public class StudioActivity extends Activity {
         }
     }
     private List<String> readDiscovery(String key,int limit){
-        try { return StyleDiscovery.decode(getSharedPreferences("style_discovery_v1",MODE_PRIVATE).getString(key,""),limit); }
+        try { return StyleDiscovery.withoutRetired(StyleDiscovery.decode(getSharedPreferences("style_discovery_v1",MODE_PRIVATE).getString(key,""),StyleDiscovery.LIMIT),limit); }
         catch(ClassCastException invalid){ return new ArrayList<>(); }
     }
     private void saveDiscovery(String key,List<String> values){
@@ -4486,53 +4494,16 @@ public class StudioActivity extends Activity {
     }
     /** All multilayer line styles in one drawer; never silently reroute to ellipses. */
     private void showLinesPickerDialog(){ showCompactStylePicker("Lines"); }
-    /** User-facing single-line styles. Retired styles remain in the stable enum to open old projects. */
+    /** User-facing single-line styles. Retired styles remain in the stable enum to open old projects.
+     * Build 584 retired Hilbert, Gosper, Peano, Wunderlich, Moore and Coil (ContinuousLineModes.retired). */
     private static final ContinuousLineModes.LineStyle[] PRIMARY_SINGLE_LINES={
-        ContinuousLineModes.LineStyle.SPIRAL,ContinuousLineModes.LineStyle.ADAPTIVE_HILBERT,
-        ContinuousLineModes.LineStyle.GOSPER,ContinuousLineModes.LineStyle.PEANO,
-        ContinuousLineModes.LineStyle.WUNDERLICH,ContinuousLineModes.LineStyle.MOORE,
-        ContinuousLineModes.LineStyle.COIL};
+        ContinuousLineModes.LineStyle.SPIRAL};
     private static final String[] ASCII_SAMPLE_GLYPHS={"A","@","+","/","#"};
-    private static final String[] SINGLE_LINE_NAMES={"Spiral","Adaptive Hilbert","Gosper",
-        "Peano","Wunderlich","Moore","Coil"};
+    private static final String[] SINGLE_LINE_NAMES={"Spiral"};
     private void showSingleLinePickerDialog(){ showCompactStylePicker("Single Line"); }
     /** Distinct multi-stroke and glyph engines belong to Art techniques, not Single Line.
      * Their immutable style IDs remain unchanged for imported/saved projects. */
     private void showArtTechniquesDialog(){ showCompactStylePicker("Art techniques"); }
-    /** Sample previews use the SAME mathematical carrier as the real recursive styles. */
-    private final class SingleLineSample extends View {
-        final ContinuousLineModes.LineStyle style;final Paint pen=new Paint(3);final Path carrier;
-        private final Path line=new Path(); // reused across frames
-        SingleLineSample(ContinuousLineModes.LineStyle style){super(StudioActivity.this);this.style=style;
-            if(ContinuousLineModes.curveFamily(style)>=0){
-                SpaceFillingCurves.Options o=new SpaceFillingCurves.Options();
-                o.family=ContinuousLineModes.curveFamily(style);o.depth=2;
-                o.width=160;o.height=110;o.photoInfluence=0;
-                SpaceFillingCurves.Result geometry=SpaceFillingCurves.generate(o);
-                carrier=ContinuousLineModes.curvePath(geometry);
-            }else carrier=null;
-        }
-        @Override protected void onDraw(Canvas canvas){
-            super.onDraw(canvas);float w=getWidth(),h=getHeight();
-            pen.setStyle(Paint.Style.STROKE);pen.setColor(0xffa4c7ed);
-            pen.setStrokeWidth(dp(1.25f));pen.setStrokeJoin(Paint.Join.ROUND);
-            if(carrier!=null){canvas.save();canvas.scale(w/160f,h/110f);canvas.drawPath(carrier,pen);canvas.restore();return;}
-            line.rewind();
-            if(style==ContinuousLineModes.LineStyle.SPIRAL){
-                for(int n=0;n<440;n++){float t=n*.065f,r=(Math.min(w,h)*.43f)*n/440f;
-                    float x=w/2+r*(float)Math.cos(t),y=h/2+r*(float)Math.sin(t);
-                    if(n==0)line.moveTo(x,y);else line.lineTo(x,y);}
-            }else{ // adaptive square-grid Hilbert carrier, continuous
-                float[][] points={{.1f,.1f},{.1f,.4f},{.4f,.4f},{.4f,.1f},{.6f,.1f},
-                    {.9f,.1f},{.9f,.4f},{.6f,.4f},{.6f,.6f},{.9f,.6f},
-                    {.9f,.9f},{.6f,.9f},{.4f,.9f},{.4f,.6f},{.1f,.6f},{.1f,.9f}};
-                for(int i=0;i<points.length;i++){
-                    float x=points[i][0]*w,y=points[i][1]*h;
-                    if(i==0)line.moveTo(x,y);else line.lineTo(x,y);}
-            }
-            canvas.drawPath(line,pen);
-        }
-    }
     /** Text portraits share Colors/Layers/Export but have distinct tool screens. */
     private void activateTextPortrait(int variant){
         // Word Portrait is new-workflow variant 1, while legacy ASCII variant 0
@@ -4565,8 +4536,7 @@ public class StudioActivity extends Activity {
                     curveToneMethod=selected;dialog.dismiss();setToolInternal(1);requestAlternate();})
                 .setNegativeButton("Cancel",null).show();
         });
-        int maxDepth=continuousStyle==ContinuousLineModes.LineStyle.SIERPINSKI?7:
-            continuousStyle==ContinuousLineModes.LineStyle.MOORE?6:5;
+        int maxDepth=continuousStyle==ContinuousLineModes.LineStyle.SIERPINSKI?7:5;
         if(curveDepth>maxDepth)curveDepth=maxDepth;
         slider(host,"Recursion / line density",curveDepth,1,maxDepth,1,v->{curveDepth=Math.round(v);requestAlternate();});
         slider(host,"Image influence · %",curvePhotoInfluence*100f,0,100,5,v->{curvePhotoInfluence=v/100f;requestAlternate();});
@@ -4609,9 +4579,32 @@ public class StudioActivity extends Activity {
         if(idx==7)return StyleSelection.maze();
         return StyleSelection.HALFTONE;
     }
+    private String retiredLineStyleLabel(){
+        try{return getString(R.string.retired_line_style_label,ContinuousLineModes.retiredDisplayName(
+            ContinuousLineModes.LineStyle.valueOf(retiredLineStyleName)));}
+        catch(IllegalArgumentException|NullPointerException unknown){return "Vinyl artwork";}
+    }
+    /** 584: a project saved with a retired Single Line style. Nothing has been changed; the
+     * user decides whether and when to choose a replacement. */
+    private AlertDialog retiredLineNotice;
+    private void showRetiredLineStyleNotice(String shown){
+        if(isFinishing()||isDestroyed()||retiredLineStyleName==null)return;
+        if(retiredLineNotice!=null&&retiredLineNotice.isShowing())retiredLineNotice.dismiss();
+        retiredLineNotice=new AlertDialog.Builder(this)
+            .setTitle(getString(R.string.retired_line_style_title,shown))
+            .setMessage(getString(R.string.retired_line_style_message,shown))
+            .setPositiveButton(getString(R.string.retired_line_style_choose),(d,w)->showCompactStylePicker("All"))
+            .setNegativeButton(getString(R.string.retired_line_style_later),null).show();
+    }
+    /** Instrumentation (androidTest): the retired Single Line notice and preserved name. */
+    boolean retiredLineNoticeShowingForTest(){return retiredLineNotice!=null&&retiredLineNotice.isShowing();}
+    void dismissRetiredLineNoticeForTest(){if(retiredLineNotice!=null)retiredLineNotice.dismiss();}
+    String retiredLineStyleForTest(){return retiredLineStyleName;}
+    static String projectStyleLabelForTest(String json) throws JSONException {return projectStyleFromJson(new JSONObject(json));}
     private void activateSpecialtyStyle(int idx){
         // Historical specialty ID 26 is retired; do not re-enable it through old UI events.
-        if(idx==26)return;
+        // IDs 4 and 5 were Adaptive Hilbert and Tonal Spirograph: retired single lines (584).
+        if(idx==26||idx==4||idx==5)return;
         checkpoint();rememberNewStylePalette();
         newStyleResult=null;newStyleVectors=null;newStyleSelectedLayer=-1;
         applyStyleSelection(specialtySelection(idx));
@@ -5836,7 +5829,7 @@ public class StudioActivity extends Activity {
                         SpaceFillingCurves.Options curveOptions=new SpaceFillingCurves.Options();
                         curveOptions.family=family;
                         curveOptions.depth=Math.min(draft?Math.min(curveDepthSetting,4):curveDepthSetting,
-                            family==SpaceFillingCurves.SIERPINSKI?7:family==SpaceFillingCurves.MOORE?6:5);
+                            family==SpaceFillingCurves.SIERPINSKI?7:5);
                         curveOptions.circularCrop=circular;
                         curveOptions.width=w;curveOptions.height=h;
                         float safeMm=cutInsetMm+(ribbonMode?ribbonWidth*.5f:0f);
@@ -7267,7 +7260,7 @@ public class StudioActivity extends Activity {
                         String svg=ContinuousLineSvg.svg(previewPath,previewWidth,previewHeight,mm,lineStrokeMm);
                         SpecialtyCutSafety.validateSingleSvg(svg,targetForThisExport);
                         cuts.put("single-line-"+style.name().toLowerCase(Locale.US)+".svg",svg);
-                        putZip(zip,"README.txt",(curveOutput&&style==ContinuousLineModes.LineStyle.MOORE?"One closed continuous CENTERLINE loop; pen or engraving only. ":"One OPEN centerline; pen or engraving only. ")+"Not a weedable vinyl silhouette. No extra registration geometry. Included JPEG shows preview.\n"+report.message+"\n");
+                        putZip(zip,"README.txt","One OPEN centerline; pen or engraving only. "+"Not a weedable vinyl silhouette. No extra registration geometry. Included JPEG shows preview.\n"+report.message+"\n");
                     } else if(layers!=null){
                         int nonEmpty=0;
                         for(int i=0;i<layers.layers.size();i++){
@@ -10062,6 +10055,7 @@ public class StudioActivity extends Activity {
         if(tessellationMode)return "Tessellation";
         if(mazePortraitMode)return "Maze";
         if(continuousStyle!=null)return continuousStyle.name().replace('_',' ');
+        if(retiredLineStyleName!=null)return retiredLineStyleLabel();
         return settings.mode==VinylEngine.STENCIL?"Stencil":"Vinyl artwork";
     }
     private static String projectStyleFromJson(JSONObject json){
@@ -10075,6 +10069,10 @@ public class StudioActivity extends Activity {
         if(json.optBoolean("tessellationMode",false))return "Tessellation";
         if(json.optBoolean("mazePortraitMode",false))return "Maze";
         String line=json.optString("continuousStyleName","");
+        try{ContinuousLineModes.LineStyle stored=ContinuousLineModes.LineStyle.valueOf(line);
+            if(ContinuousLineModes.retired(stored))
+                return ContinuousLineModes.retiredDisplayName(stored)+" (retired) · choose another style";
+        }catch(IllegalArgumentException notALineStyle){}
         return line.isEmpty()?"Vinyl artwork":line.replace('_',' ');
     }
     private String externalProjectName(Uri uri){
@@ -11762,7 +11760,8 @@ public class StudioActivity extends Activity {
             memories.put(entry);
         }
         out.put("newStylePaletteMemory",memories);
-        out.put("continuousStyleName",continuousStyle==null?"":continuousStyle.name());
+        out.put("continuousStyleName",continuousStyle!=null?continuousStyle.name():
+            retiredLineStyleName!=null?retiredLineStyleName:"");
         out.put("tonalStencilMode",tonalStencilMode);out.put("tonalLayerCount",tonalLayerCount);
         out.put("tonalBlur",tonalBlur);out.put("tonalEdge",tonalEdge);
         out.put("tonalBaseSource",tonalBaseSource);out.put("tonalMatchMyVinyl",tonalMatchMyVinyl);out.put("tonalAutoWhiteBackground",tonalAutoWhiteBackground);
@@ -12178,8 +12177,13 @@ public class StudioActivity extends Activity {
             rememberNewStylePalette();
         }
         String lineName=json.optString("continuousStyleName","");
-        String savedLine=null;
-        try{if(!lineName.isEmpty()&&!lineName.equals("TONAL_SPIROGRAPH"))savedLine=ContinuousLineModes.LineStyle.valueOf(lineName).name();}catch(IllegalArgumentException ignored){}
+        String savedLine=null,retiredLine=null;
+        try{if(!lineName.isEmpty()&&!lineName.equals("TONAL_SPIROGRAPH")){
+            ContinuousLineModes.LineStyle stored=ContinuousLineModes.LineStyle.valueOf(lineName);
+            // 584: a retired Single Line never renders. The project opens as a plain photo with
+            // its crop, Snips, colors and settings, and keeps the stored name until replaced.
+            if(ContinuousLineModes.retired(stored))retiredLine=stored.name();else savedLine=stored.name();
+        }}catch(IllegalArgumentException ignored){}
         boolean savedTonal=json.optBoolean("tonalStencilMode",false);
         boolean savedMaze=json.optBoolean("mazePortraitMode",false);
         boolean savedTess=json.optBoolean("tessellationMode",false);
@@ -12214,6 +12218,17 @@ public class StudioActivity extends Activity {
         applyStyleSelection(StyleSelection.fromLegacyFlags(savedSuite,savedLine,savedTonal,savedMaze,savedTess,savedLayered,
             json.optBoolean("offsetCellMode",false),json.optBoolean("bottleCapMode",false),
             json.optBoolean("fishScaleMode",false),savedLayered?savedOverprintKind:0));
+        // Same precedence as fromLegacyFlags: the retired line only mattered when nothing
+        // ranked above it was stored, i.e. when the editor is now on plain photo artwork.
+        if(retiredLine!=null&&styleSelection().equals(StyleSelection.HALFTONE)){
+            retiredLineStyleName=retiredLine;
+            String shown=ContinuousLineModes.retiredDisplayName(ContinuousLineModes.LineStyle.valueOf(retiredLine));
+            setAlternateStatus(getString(R.string.retired_line_style_status,shown));
+            if(!historyReplay){
+                toast(getString(R.string.retired_line_style_toast,shown));
+                handler.post(()->showRetiredLineStyleNotice(shown));
+            }
+        }
         tessellationStyle=Math.max(0,Math.min(TessellationEngine.STIPPLE,json.optInt("tessellationStyle",0)));
         stippleSettings=new MultiColorStippleEngine.Options();
         stippleSettings.overlap=Math.max(0,Math.min(3,json.optInt("stippleOverlap",MultiColorStippleEngine.OVERPRINT)));
@@ -12366,7 +12381,7 @@ public class StudioActivity extends Activity {
         String before=pendingGesture.take(snapshot());
         if(before!=null){undo.push(before);redo.clear();}
     }
-    private void history(boolean forward){cancelPaletteReduction();commitPendingGesture();BoundedEditHistory src=forward?redo:undo,dest=forward?undo:redo;if(src.isEmpty()){toast("Nothing to "+(forward?"redo":"undo"));return;}dest.push(snapshot());try{invalidateStipplePhotoPaletteRequest();JSONObject restored=new JSONObject(src.pop());settings=fromJson(restored);restoreParkedVinylLayers(restored);restoreArtworkModes(restored);chosen=-1;rebuildLayers();
+    private void history(boolean forward){cancelPaletteReduction();commitPendingGesture();BoundedEditHistory src=forward?redo:undo,dest=forward?undo:redo;if(src.isEmpty()){toast("Nothing to "+(forward?"redo":"undo"));return;}dest.push(snapshot());try{invalidateStipplePhotoPaletteRequest();JSONObject restored=new JSONObject(src.pop());settings=fromJson(restored);restoreParkedVinylLayers(restored);historyReplay=true;try{restoreArtworkModes(restored);}finally{historyReplay=false;}chosen=-1;rebuildLayers();
         // M3: undo/redo keeps the workspace and panel the user is in, refreshed with the restored values
         // (it used to jump to the Layers panel, tool 3, from any workspace).
         requestRender();invalidateToolPanels();setToolInternal(tool);}catch(Exception e){toast(getString(R.string.ui_could_not_restore_edit));}}
@@ -13167,6 +13182,7 @@ public class StudioActivity extends Activity {
         else if(tessellationMode)styleName="Tessellation portrait";
         else if(mazePortraitMode)styleName="Maze portrait";
         else if(continuousStyle!=null)styleName=continuousStyle.toString().replace('_',' ');
+        else if(retiredLineStyleName!=null)styleName=retiredLineStyleLabel();
         // B2: the project name stays visible next to the style, so a style carried over to a
         // newly imported photo is never mistaken for the previous project's name.
         if(styleName!=null)info=projectLabel==null||projectLabel.isEmpty()||projectLabel.equals(styleName)?styleName:projectLabel+" · "+styleName;

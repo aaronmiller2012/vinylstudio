@@ -29,7 +29,12 @@ for family in ('MULTILAYER','SHAPES','LINES','SINGLE','ART','MAZE'):
 assert len(keys)==int(count.group(1)) and len(keys)==len(set(keys)), 'Incorrect registry count or duplicate thumbnail keys'
 baseline=(p/'tests/thumbnail-identities-561.txt').read_text().splitlines()
 assert len(baseline)==81 and len(set(baseline))==81, 'Baseline inventory corrupted'
-assert set(baseline)<=set(keys), 'Existing thumbnail identities missing: '+str(sorted(set(baseline)-set(keys)))
+# Build 584 deliberately and permanently retired exactly these six Single Line identities
+# (tests/run-v3-single-line-retirement-584-gate.sh). Every other 561 identity must remain.
+RETIRED_584={'single.hilbert','single.gosper','single.peano','single.wunderlich','single.moore','single.coil'}
+assert RETIRED_584<=set(baseline), 'Retired identities must come from the pinned inventory'
+assert not (RETIRED_584&set(keys)), 'Retired Single Line identity offered again: '+str(sorted(RETIRED_584&set(keys)))
+assert set(baseline)-RETIRED_584<=set(keys), 'Existing thumbnail identities missing: '+str(sorted(set(baseline)-RETIRED_584-set(keys)))
 assert 'multilayer.leaf_vein' not in reg and 'multilayer.lace' not in reg
 assert info['gate'] in (p/'BUILD_ON_NAS.sh').read_text()
 assert info['gate'] in (p/'.github/workflows/verify.yml').read_text()

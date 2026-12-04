@@ -4,24 +4,45 @@ import android.graphics.Bitmap;
 import android.graphics.Path;
 
 /**
- * Four connected, circle-bounded centerline toolpaths.
+ * Connected, circle-bounded centerline toolpaths (Spiral and its legacy variants).
  * A single Path/MOVE_TO does not constitute a closed vinyl-cut silhouette.
  * Run generation off the UI thread.
  */
 public final class ContinuousLineModes {
     private ContinuousLineModes() {}
+    /** Persisted by name in project JSON: never rename, reorder or delete a constant.
+     * ADAPTIVE_HILBERT, GOSPER, PEANO, WUNDERLICH, MOORE and COIL were retired in build 584;
+     * they remain only as tombstones so an old project can be recognized and recovered. */
     public enum LineStyle { SPIRAL, CONCENTRIC_RINGS, SINE_RASTER, CONTOUR_HATCH, ADAPTIVE_HILBERT, TONAL_SPIROGRAPH, GOSPER, PEANO, SIERPINSKI, WUNDERLICH, MOORE, COIL, MEURTHE }
 
-    /** All seven new curve families share the safe standalone geometry generator. */
+    /** Build 584: permanently retired Single Line styles. They never render, are never offered
+     * in a picker, and a saved project that uses one opens with its photo, crop, Snips, colors
+     * and settings intact and a notice to choose a supported style. */
+    public static boolean retired(LineStyle style){
+        if(style==null)return false;
+        switch(style){
+            case ADAPTIVE_HILBERT:case GOSPER:case PEANO:case WUNDERLICH:case MOORE:case COIL:return true;
+            default:return false;
+        }
+    }
+    /** The user-facing name a retired style had in the 583 picker. */
+    public static String retiredDisplayName(LineStyle style){
+        if(style==null)return "";
+        switch(style){
+            case ADAPTIVE_HILBERT:return "Hilbert";
+            case GOSPER:return "Gosper";
+            case PEANO:return "Peano";
+            case WUNDERLICH:return "Wunderlich";
+            case MOORE:return "Moore";
+            case COIL:return "Coil";
+            default:return style.name();
+        }
+    }
+    /** Curve families still rendered for existing projects (not offered in any picker). */
     public static int curveFamily(LineStyle style){
         if(style==null)return -1;
         switch(style){
-            case GOSPER:return SpaceFillingCurves.GOSPER;
-            case PEANO:return SpaceFillingCurves.PEANO;
             case SIERPINSKI:return SpaceFillingCurves.SIERPINSKI;
-            case WUNDERLICH:return SpaceFillingCurves.WUNDERLICH;
-            case MOORE:return SpaceFillingCurves.MOORE;
-            case COIL:return SpaceFillingCurves.COIL;
             case MEURTHE:return SpaceFillingCurves.MEURTHE;
             default:return -1;
         }
@@ -48,6 +69,8 @@ public final class ContinuousLineModes {
             throw new IllegalArgumentException("Portrait and style are required");
         if (detailDensity < 1 || detailDensity > 100)
             throw new IllegalArgumentException("detailDensity must be 1..100");
+        if (retired(style) || style == LineStyle.TONAL_SPIROGRAPH)
+            throw new IllegalArgumentException("Retired single-line style: " + style.name());
         int w = portrait.getWidth(), h = portrait.getHeight();
         if (w < 32 || h < 32 || w > 4096 || h > 4096 || (long) w * h > 8_000_000L)
             throw new IllegalArgumentException("Unsupported image size");
@@ -60,8 +83,6 @@ public final class ContinuousLineModes {
             tonal.pixels=px;tonal.width=w;tonal.height=h;tonal.influence=.85f;
             return curvePath(AdaptiveCurvePortrait.render(SpaceFillingCurves.generate(o),w,h,tonal));
         }
-        if(style==LineStyle.ADAPTIVE_HILBERT||style==LineStyle.TONAL_SPIROGRAPH)
-            return ProceduralPortraitLines.generate(portrait,style==LineStyle.ADAPTIVE_HILBERT,detailDensity,artworkWidthMm);
         final float cx = (w - 1) / 2f, cy = (h - 1) / 2f;
         final float radius = (Math.min(w, h) - 3) / 2f;
         final float pitch = Math.max(2.5f, radius / (10f + detailDensity * 0.46f));

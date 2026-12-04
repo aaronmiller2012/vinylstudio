@@ -33,7 +33,8 @@ public final class M4PhysicalSliderFloorTest {
 
         // Real engine: continuous-curve vinyl ribbon at 6 in, default cut minimum 0.8 mm.
         SpaceFillingCurves.Options co=new SpaceFillingCurves.Options();
-        co.family=SpaceFillingCurves.GOSPER;co.depth=3;co.width=400;co.height=400;co.photoInfluence=0;
+        // 584: Gosper retired; Sierpinski is a surviving curve family with the same ribbon path.
+        co.family=SpaceFillingCurves.SIERPINSKI;co.depth=4;co.width=400;co.height=400;co.photoInfluence=0;
         SpaceFillingCurves.Result line=SpaceFillingCurves.generate(co);
         float minimum=.8f,bridge=.5f;
         SpaceFillingRibbon.Result legacy=ribbon(line,.55f,.45f,1.15f);

@@ -596,81 +596,10 @@ public final class StudioStylePreview extends View {
         }p.setColor(C[0]);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.3f);
         c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
+    /** Only Spiral remains in Single Line (build 584 retired the recursive curves). */
     private void single(Canvas c,int type){
-        if(type==0){spiral(c);return;}
-        path.reset();
-        switch(type){
-            case 1: // Hilbert level 3: proper recursive traversal, U-turn lattice
-                float[] xs={6,18,18,6,6,6,18,18,30,30,30,42,42,42,30,30};
-                // Generated directly from the Hilbert d -> xy mapping, 8x8 resolution.
-                for(int i=0;i<64;i++){
-                    int x=0,y=0,t=i;
-                    for(int s=1;s<8;s*=2){int rx=(t/2)&1,ry=(t^rx)&1;
-                        if(ry==0){if(rx==1){x=s-1-x;y=s-1-y;}int z=x;x=y;y=z;}
-                        x+=s*rx;y+=s*ry;t/=4;}
-                    float px=12+x*10.7f,py=5+y*7.1f;
-                    if(i==0)path.moveTo(px,py);else path.lineTo(px,py);
-                }break;
-            case 2: // Gosper: 60-degree fractal generated from two rewriting systems
-                String word="A";
-                for(int k=0;k<2;k++){
-                    StringBuilder sb=new StringBuilder();for(int n=0;n<word.length();n++){
-                        char ch=word.charAt(n);
-                        if(ch=='A')sb.append("A-B--B+A++AA+B-");
-                        else if(ch=='B')sb.append("+A-BB--B-A++A+B");
-                        else sb.append(ch);
-                    }word=sb.toString();
-                }
-                float gx=13,gy=42,angle=-.24f;path.moveTo(gx,gy);
-                for(int i=0;i<word.length();i++){
-                    char ch=word.charAt(i);
-                    if(ch=='+'||ch=='-')angle+=(ch=='+'?1:-1)*(float)Math.PI/3;
-                    else{gx+=4.9f*Math.cos(angle);gy+=4.9f*Math.sin(angle);path.lineTo(gx,gy);}
-                }break;
-            case 3: // Peano: 3x3 boustrophedon route, three repeated bands
-                path.moveTo(5,5);
-                for(int row=0;row<9;row++){
-                    for(int col=0;col<9;col++){
-                        float x=5+(row%2==0?col:8-col)*11.25f,y=5+row*6.15f;
-                        path.lineTo(x,y);
-                    }
-                }break;
-            case 4: // Wunderlich: stair-step square loops
-                path.moveTo(5,5);for(int row=0;row<6;row++){
-                    float y=5+row*10;
-                    for(int col=0;col<9;col++){
-                        float x=5+col*11.1f;
-                        path.lineTo(x,y);path.lineTo(x,y+4);
-                        path.lineTo(x+5.5f,y+4);path.lineTo(x+5.5f,y+8);
-                    }
-                }break;
-            case 5: // closed Moore-like square filling route
-                path.moveTo(7,29);path.lineTo(7,7);path.lineTo(28,7);path.lineTo(28,21);
-                path.lineTo(20,21);path.lineTo(20,14);path.lineTo(39,14);path.lineTo(39,7);
-                path.lineTo(61,7);path.lineTo(61,21);path.lineTo(54,21);path.lineTo(54,14);
-                path.lineTo(80,14);path.lineTo(80,7);path.lineTo(93,7);path.lineTo(93,52);
-                path.lineTo(78,52);path.lineTo(78,39);path.lineTo(85,39);path.lineTo(85,47);
-                path.lineTo(56,47);path.lineTo(56,54);path.lineTo(39,54);path.lineTo(39,41);
-                path.lineTo(46,41);path.lineTo(46,49);path.lineTo(18,49);path.lineTo(18,39);
-                path.lineTo(7,39);path.close();break;
-            case 6: // side-to-side U-shaped coil, not a spiral
-                path.moveTo(7,8);for(int i=0;i<6;i++){
-                    float y=7+i*9.3f;
-                    if(i%2==0){path.lineTo(91,y);path.cubicTo(102,y,102,y+9,91,y+9);}
-                    else{path.lineTo(9,y);path.cubicTo(-2,y,-2,y+9,9,y+9);}
-                }break;
-            default:break;
-        }
-        RectF bounds=scratchBounds;path.computeBounds(bounds,true);
-        c.save();
-        if(bounds.width()>0.01f && bounds.height()>0.01f){
-            c.translate(5f,5f);
-            c.scale(90f/bounds.width(),50f/bounds.height());
-            c.translate(-bounds.left,-bounds.top);
-        }
-        p.setColor(C[type%5]);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(type==3?1.5f:2.3f);
-        p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);
-        c.restore();p.setStyle(Paint.Style.FILL);
+        if(type!=0)throw new IllegalArgumentException("Retired single-line preview "+type);
+        spiral(c);
     }
     private void art(Canvas c,int type){
         switch(type){

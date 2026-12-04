@@ -14,6 +14,20 @@ final class StyleDiscovery {
         }
         return new ArrayList<>(keys);
     }
+    /** Build 584: picker identities of the retired Single Line styles (Hilbert, Gosper, Peano,
+     * Wunderlich, Moore, Coil). Never offered again and never reused for another style. */
+    static final Set<String> RETIRED_KEYS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "single.hilbert","single.gosper","single.peano","single.wunderlich","single.moore","single.coil")));
+    /** 584: retired styles never reappear as favorites or recents, and never use up a slot. */
+    static List<String> withoutRetired(List<String> keys,int limit){
+        ArrayList<String> kept=new ArrayList<>();
+        for(String key:keys){
+            if(RETIRED_KEYS.contains(key))continue;
+            kept.add(key);
+            if(kept.size()>=limit)break;
+        }
+        return kept;
+    }
     static void touch(List<String> keys,String key,int limit){
         keys.remove(key); keys.add(0,key);
         while(keys.size()>limit)keys.remove(keys.size()-1);
@@ -35,7 +49,7 @@ final class StyleDiscovery {
             case "multilayer.tonal":return "portrait silhouette stacked stencil";
             case "multilayer.fish_scales":return "scallop fish scale";
             case "multilayer.stained_glass":return "lead window mosaic";
-            case "single.spiral":return "photo spiral swirl coil";
+            case "single.spiral":return "photo spiral swirl";
             case "multilayer.weighted_stipple":return "dots stippling portrait";
             case "art.torn_collage":return "paper collage portrait organic";
             case "art.banknote":return "money engraving currency hatching";

@@ -41,21 +41,26 @@ public final class StudioThumbnailRegistry {
         "line.spider_web"
     };
     public static final String[] SINGLE = {
-        "single.spiral", "single.hilbert", "single.gosper", "single.peano",
-        "single.wunderlich", "single.moore", "single.coil"
+        "single.spiral"
     };
+    /** Build 584: identities of the retired Single Line styles. They are never offered again;
+     * stored favorites/recents naming them are ignored. Never reuse these keys. */
+    public static final Set<String> RETIRED_SINGLE = StyleDiscovery.RETIRED_KEYS;
     public static final String[] ART = {
         "art.tsp", "art.linocut", "art.truchet", "art.banknote",
         "art.marquetry", "art.fingerprint", "art.reduction_woodcut",
         "art.woven_ribbon", "art.woodgrain", "art.torn_collage"
     };
     public static final String[] MAZE={"maze.portrait","maze.organic","maze.hidden","maze.geometric","maze.contour","maze.voronoi","maze.vortex","maze.multilayer"};
-    public static final int TOP_LEVEL_COUNT = 89, TESSELLATION_COUNT = 28;
+    public static final int TOP_LEVEL_COUNT = 83, TESSELLATION_COUNT = 28;
     private static final Set<String> KEYS;
     static {
         HashSet<String> keys = new HashSet<>();
         for (String[] family : new String[][]{MULTILAYER, SHAPES, LINES, SINGLE, ART, MAZE}) {
-            for (String key : family) if (!keys.add(key)) throw new IllegalStateException("Duplicate thumbnail key: " + key);
+            for (String key : family) {
+                if (RETIRED_SINGLE.contains(key)) throw new IllegalStateException("Retired thumbnail key: " + key);
+                if (!keys.add(key)) throw new IllegalStateException("Duplicate thumbnail key: " + key);
+            }
         }
         for (int i=0; i<TessellationMotifEngine.PATTERN_SLOT_COUNT; ++i) {
             if (!TessellationMotifEngine.selectablePattern(i))continue;
@@ -157,12 +162,6 @@ public final class StudioThumbnailRegistry {
     public static String single(ContinuousLineModes.LineStyle style) {
         switch (style) {
             case SPIRAL:return SINGLE[0];
-            case ADAPTIVE_HILBERT:return SINGLE[1];
-            case GOSPER:return SINGLE[2];
-            case PEANO:return SINGLE[3];
-            case WUNDERLICH:return SINGLE[4];
-            case MOORE:return SINGLE[5];
-            case COIL:return SINGLE[6];
             default:throw new IllegalArgumentException("Unknown single-line style "+style);
         }
     }

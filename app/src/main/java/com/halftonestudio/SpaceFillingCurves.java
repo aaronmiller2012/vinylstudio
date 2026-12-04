@@ -5,21 +5,26 @@ import java.util.Arrays;
 
 /**
  * Android-independent, bounded space-filling centerline generator.
- * Canonical L-systems: Gosper, Sierpinski arrowhead, Peano switchback,
- * Wunderlich meander, and Moore. Coil/Meurthe are distinctly-oriented,
- * recursively continuous ternary traversals (family-inspired variants).
+ * Build 584: only the Sierpinski arrowhead L-system and the Meurthe ternary traversal remain;
+ * they render existing projects. Gosper, Peano, Wunderlich, Moore and Coil were retired with
+ * their Single Line styles: their family numbers stay reserved and are rejected.
+ * (TspArtEngine keeps its own independent Hilbert ordering.)
  *
  * Geometry is emitted once as a connected polyline, never as unrelated paths.
  * No implicit closePath, no overlapping cut edges, no Android APIs.
  */
 public final class SpaceFillingCurves {
     private SpaceFillingCurves() {}
+    /** Stable family numbers; GOSPER, PEANO, WUNDERLICH, MOORE and COIL are retired tombstones. */
     public static final int GOSPER=0,PEANO=1,SIERPINSKI=2,WUNDERLICH=3,MOORE=4,COIL=5,MEURTHE=6;
+    public static boolean retiredFamily(int family){
+        return family==GOSPER||family==PEANO||family==WUNDERLICH||family==MOORE||family==COIL;
+    }
     public static final String[] NAMES={"Gosper / Flowsnake","Peano / Switchback","Sierpiński / Arrowhead",
         "Wunderlich / Meander","Moore / Closed Loop","Coil / Ternary","Meurthe / Ternary"};
     public static final int MAX_POINTS=110000;
     public static final class Options {
-        public int family=GOSPER,depth=3;
+        public int family=SIERPINSKI,depth=3;
         public float width=400,height=400,padding=.035f,photoInfluence=.55f;
         public int[] pixels=null;public int imageWidth,imageHeight;
         public float rotationDegrees=0f,cornerRounding=0f;
@@ -31,6 +36,7 @@ public final class SpaceFillingCurves {
             if(family<GOSPER||family>MEURTHE||depth<1||depth>7||!Float.isFinite(width)||!Float.isFinite(height)||width<10||height<10||
                 !Float.isFinite(padding)||padding<0||padding>.25f||!Float.isFinite(photoInfluence)||photoInfluence<0||photoInfluence>1||
                 !Float.isFinite(rotationDegrees)||Math.abs(rotationDegrees)>360||!Float.isFinite(cornerRounding)||cornerRounding<0||cornerRounding>1)throw new IllegalArgumentException("Invalid curve settings");
+            if(retiredFamily(family))throw new IllegalArgumentException("Retired curve family");
             if(pixels!=null&&(imageWidth<1||imageHeight<1||pixels.length!=(long)imageWidth*imageHeight))throw new IllegalArgumentException("Invalid photo sample");
         }
     }
@@ -65,14 +71,9 @@ public final class SpaceFillingCurves {
     }
     /** Generate a mathematical carrier and optionally apply adaptive photographic geometry. */
     public static Result generate(Options o){
-        o.validate();Points p=new Points();boolean closed=o.family==MOORE;
+        o.validate();Points p=new Points();final boolean closed=false;
         switch(o.family){
-            case GOSPER: lsystem(p,"A","A-B--B+A++AA+B-","+A-BB--B-A++A+B",o.depth,60,true,false);break;
-            case SIERPINSKI: lsystem(p,"A","B-A-B","A+B+A",o.depth,60,true,false);break;
-            case PEANO: lsystem(p,"R","LFRFL-F-RFLFR+F+LFRFL","RFLFR+F+LFRFL-F-RFLFR",o.depth,90,false,false);break;
-            case WUNDERLICH: lsystem(p,"L","LF+RFR+FL-F-LFLFL-FRFR+","RF-LFL-FR+F+RFRFR+FLFL-",o.depth,90,false,false);break;
-            case MOORE: lsystem(p,"LFL+F+LFL","-RF+LFL+FR-","+LF-RFR-FL+",o.depth,90,false,true);break;
-            case COIL: ternary(p,o.depth,0);break;
+            case SIERPINSKI: lsystem(p,"A","B-A-B","A+B+A",o.depth,60,true);break;
             case MEURTHE: ternary(p,o.depth,1);break;
             default:throw new IllegalStateException("Unknown curve");
         }
@@ -98,7 +99,7 @@ public final class SpaceFillingCurves {
         }
         return carrier;
     }
-    private static void lsystem(Points p,String axiom,String a,String b,int depth,int degrees,boolean movesAB,boolean moore){
+    private static void lsystem(Points p,String axiom,String a,String b,int depth,int degrees,boolean movesAB){
         int estimated=axiom.length();
         for(int i=0;i<depth;i++){
             estimated=(int)Math.min(350000,(long)estimated*(movesAB&&degrees==60?7:8));
@@ -127,17 +128,10 @@ public final class SpaceFillingCurves {
                 p.add(x,y);
             }
         }
-        // Moore's canonical approximants are almost closed: the short missing
-        // unit closure is part of the closed loop and must be represented.
-        if(moore&&p.size>2){
-            float dx=p.xy[0]-p.xy[(p.size-1)*2],dy=p.xy[1]-p.xy[(p.size-1)*2+1];
-            if(Math.hypot(dx,dy)>1.01)throw new IllegalStateException("Moore loop has discontinuous closure");
-            if(Math.hypot(dx,dy)>.00001)p.add(p.xy[0],p.xy[1]);
-        }
     }
     /** A ternary recursive Hamiltonian traversal. Each recursive block has exact
      * corner endpoints and every lattice vertex is visited exactly once.
-     * Coil favors repeated inward weaving; Meurthe alternates the local motif.
+     * Meurthe alternates the local motif (the variant-0 Coil ordering was retired in build 584).
      * These are named ternary-inspired constructions, not claimed to reproduce
      * a unique canonical higher-dimensional definition of Coil/Meurthe. */
     private static void ternary(Points p,int depth,int variant){
@@ -177,13 +171,13 @@ public final class SpaceFillingCurves {
         if(Thread.currentThread().isInterrupted())throw new IllegalStateException("Cancelled curve generation");
         if(depth==1){
             int[][] candidates=getPaths(startCorner,endCorner);
-            int choose=variant==0?(salt&1):((salt/3+salt*7)&1);
+            int choose=(salt/3+salt*7)&1;
             int[] route=candidates[Math.floorMod(choose,candidates.length)];
             for(int cell:route)p.add(offsetX+cell%3,offsetY+cell/3);
             return;
         }
         int[][] candidates=getPaths(startCorner,endCorner);
-        int first=variant==0?(salt&1):((salt/3+salt*7)&1);
+        int first=(salt/3+salt*7)&1;
         for(int candidate=0;candidate<candidates.length;candidate++){
             int[] route=candidates[(first+candidate)%candidates.length];
             int[] ent=new int[9],ex=new int[9];
@@ -210,7 +204,7 @@ public final class SpaceFillingCurves {
         else if(dy==1)pairs=new int[][]{{6,0},{8,2}};
         else if(dy==-1)pairs=new int[][]{{0,6},{2,8}};
         else throw new IllegalStateException("Broken macro adjacency");
-        int first=variant==0?((index+salt)&1):((index*3+salt/5)&1);
+        int first=(index*3+salt/5)&1;
         for(int k=0;k<2;k++){
             int[] pair=pairs[(first+k)&1];
             if(entry==pair[0])continue;

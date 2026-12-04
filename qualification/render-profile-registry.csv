@@ -141,9 +141,3 @@ cell:overprint-2,Cell overprint-2
 cell:overprint-3,Cell overprint-3
 cell:overprint-4,Cell overprint-4
 single:SPIRAL,SPIRAL
-single:ADAPTIVE_HILBERT,ADAPTIVE_HILBERT
-single:GOSPER,GOSPER
-single:PEANO,PEANO
-single:WUNDERLICH,WUNDERLICH
-single:MOORE,MOORE
-single:COIL,COIL
