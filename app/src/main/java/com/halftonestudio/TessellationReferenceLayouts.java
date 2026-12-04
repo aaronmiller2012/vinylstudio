@@ -31,7 +31,21 @@ final class TessellationReferenceLayouts {
         return out;
     }
     private static void add(List<float[]> list,float[] a){
+        if(TessellationTuning.dedupeVertices)a=withoutRepeatedVertices(a);
         if(a.length>=6 && Math.abs(signed(a))>1e-5)list.add(ccw(a));
+    }
+    /** 584: a band that starts at a vertex (a=0) repeats that vertex; the zero-length edge made
+     * the inset fail for every such tile. Drop consecutive duplicates (cyclic). */
+    static float[] withoutRepeatedVertices(float[] a){
+        int n=a.length/2;if(n<3)return a;
+        float[] out=new float[a.length];int m=0;
+        for(int i=0;i<n;i++){
+            float x=a[2*i],y=a[2*i+1];
+            if(m>0&&Math.abs(out[2*m-2]-x)<1e-5f&&Math.abs(out[2*m-1]-y)<1e-5f)continue;
+            out[2*m]=x;out[2*m+1]=y;m++;
+        }
+        while(m>1&&Math.abs(out[0]-out[2*m-2])<1e-5f&&Math.abs(out[1]-out[2*m-1])<1e-5f)m--;
+        return m==n?a:java.util.Arrays.copyOf(out,2*m);
     }
     private static float[] rect(double x0,double y0,double x1,double y1){
         return p(x0,y0,x1,y0,x1,y1,x0,y1);

@@ -268,30 +268,78 @@ public final class TessellationMotifEngine {
     private static float centroid(float[] p,boolean horizontal){double s=0;for(int i=horizontal?0:1;i<p.length;i+=2)s+=p[i];return (float)(s/(p.length/2));}
     private static int photoRgb(StyleKit.Source s,float[] polygon,float detailEmphasis){
         float[] box=bounds(polygon);
+        int n=TessellationTuning.grid;
+        if(TessellationTuning.adaptiveGrid){
+            // Bounded supersampling: about one sample per source pixel across the tile.
+            float span=Math.max(box[2]-box[0],box[3]-box[1])/s.mmPerPx;
+            n=Math.max(n,Math.min(TessellationTuning.maxGrid,(int)Math.ceil(span)));
+        }
+        int color=sampleTile(s,polygon,box,n,detailEmphasis);
+        if(color==0&&TessellationTuning.interiorFallback&&n<TessellationTuning.maxGrid*2)
+            // A tiny or concave tile can hide between the coarse samples: look again,
+            // still strictly inside the polygon and the Snip, before the vertex average.
+            color=sampleTile(s,polygon,box,TessellationTuning.maxGrid*2,detailEmphasis);
+        if(color!=0)return color;
+        float x=centroid(polygon,true),y=centroid(polygon,false);
+        return s.validAt(x,y)?s.colorAt(x,y):0;
+    }
+    /** Existing layouts retain their original uniform area mean. Reference motifs use a mild
+     * centre-weighted area sample to preserve eyes, mouth and other localized contrast without
+     * dithering or changing a user's chosen palette. Samples outside the Snip or the polygon
+     * never influence tone (including at the page perimeter). Returns 0 with no sample. */
+    private static int sampleTile(StyleKit.Source s,float[] polygon,float[] box,int n,float detailEmphasis){
+        final boolean cluster=TessellationTuning.clusterEdges;
+        float[] lum=cluster?new float[n*n]:null;int[] rgb=cluster?new int[n*n]:null;float[] wt=cluster?new float[n*n]:null;
+        int count=0;
         double r=0,g=0,b=0,weightTotal=0;
-        // Existing layouts retain their original uniform area mean. Reference
-        // motifs use a mild centre-weighted area sample to preserve eyes,
-        // mouth and other localized contrast without introducing dithering or
-        // changing a user's chosen palette. Samples outside the Snip or the
-        // polygon never influence tone (including at the page perimeter).
-        for(int y=0;y<7;y++)for(int x=0;x<7;x++){
+        final double mid=(n-1)/2.0,half=n/2.0;
+        for(int y=0;y<n;y++)for(int x=0;x<n;x++){
             if((x&63)==0)CancellationCheckpoint.check();
-            float px=box[0]+(x+.5f)/7f*(box[2]-box[0]);
-            float py=box[1]+(y+.5f)/7f*(box[3]-box[1]);
+            float px=box[0]+(x+.5f)/n*(box[2]-box[0]);
+            float py=box[1]+(y+.5f)/n*(box[3]-box[1]);
             if(px<0||py<0||px>=s.widthMm||py>=s.heightMm||
                 !s.validAt(px,py)||!MaskedFacetClipper.inside(polygon,px,py))continue;
             int color=s.colorAt(px,py);
-            double dx=(x-3.0)/3.5,dy=(y-3.0)/3.5;
+            double dx=(x-mid)/half,dy=(y-mid)/half;
             double weight=1.0+1.5*detailEmphasis*Math.max(0,1.0-(dx*dx+dy*dy));
             r+=((color>>>16)&255)*weight;
             g+=((color>>>8)&255)*weight;
             b+=(color&255)*weight;
             weightTotal+=weight;
+            if(cluster){rgb[count]=color;wt[count]=(float)weight;
+                lum[count]=(.2126f*((color>>>16)&255)+.7152f*((color>>>8)&255)+.0722f*(color&255))/255f;count++;}
         }
-        if(weightTotal==0){float x=centroid(polygon,true),y=centroid(polygon,false);
-            return s.validAt(x,y)?s.colorAt(x,y):0;}
+        if(weightTotal==0)return 0;
+        if(cluster&&count>=6){int c=dominantTone(rgb,lum,wt,count);if(c!=0)return c;}
         return 0xff000000|((int)(r/weightTotal)<<16)|
             ((int)(g/weightTotal)<<8)|(int)(b/weightTotal);
+    }
+    /** Two-tone split on luminance (deterministic 2-means). A tile straddling a strong photo
+     * edge takes the color of its larger side rather than the muddy average; ordinary tiles
+     * return 0 (keep the mean). */
+    private static int dominantTone(int[] rgb,float[] lum,float[] wt,int count){
+        float lo=Float.POSITIVE_INFINITY,hi=Float.NEGATIVE_INFINITY;
+        for(int i=0;i<count;i++){lo=Math.min(lo,lum[i]);hi=Math.max(hi,lum[i]);}
+        if(hi-lo<TessellationTuning.clusterSplit)return 0;
+        float c0=lo,c1=hi;
+        for(int it=0;it<6;it++){
+            double s0=0,w0=0,s1=0,w1=0;
+            for(int i=0;i<count;i++){if(Math.abs(lum[i]-c0)<=Math.abs(lum[i]-c1)){s0+=lum[i]*wt[i];w0+=wt[i];}else{s1+=lum[i]*wt[i];w1+=wt[i];}}
+            if(w0==0||w1==0)return 0;
+            c0=(float)(s0/w0);c1=(float)(s1/w1);
+        }
+        if(c1-c0<TessellationTuning.clusterSplit)return 0;
+        double r=0,g=0,b=0,w=0,wOther=0;
+        double w0=0,w1=0;
+        for(int i=0;i<count;i++){if(Math.abs(lum[i]-c0)<=Math.abs(lum[i]-c1))w0+=wt[i];else w1+=wt[i];}
+        boolean darkSide=w0>=w1;
+        for(int i=0;i<count;i++){
+            boolean dark=Math.abs(lum[i]-c0)<=Math.abs(lum[i]-c1);
+            if(dark!=darkSide){wOther+=wt[i];continue;}
+            int c=rgb[i];r+=((c>>>16)&255)*wt[i];g+=((c>>>8)&255)*wt[i];b+=(c&255)*wt[i];w+=wt[i];
+        }
+        if(w<=0)return 0;
+        return 0xff000000|((int)(r/w)<<16)|((int)(g/w)<<8)|(int)(b/w);
     }
     private static void addMaskClipped(StyleKit.Layer layer,float[] polygon,StyleKit.Source src){
         addMaskClipped(layer,polygon,src,0f);
@@ -343,8 +391,13 @@ public final class TessellationMotifEngine {
         final boolean reference=o.pattern>=INTERLOCKING_BASKET;
         final float fractionalDetail=o.detail/100f;
         final float densityBoost=reference?1f+.90f*fractionalDetail:1f;
-        float unit=Math.max(2.6f,
-            o.widthMm/((10f+21f*fractionalDetail)*densityBoost));
+        float across=(10f+21f*fractionalDetail)*densityBoost;
+        // 584: a larger sheet carries proportionally more physical tiles at the same Detail;
+        // never fewer than 583 (factor >= 1). The 2.6 mm floor and both budgets still apply.
+        if(TessellationTuning.sizeExponent>0f)
+            across*=(float)Math.max(1.0,Math.pow(o.widthMm/203.2,TessellationTuning.sizeExponent));
+        float unit=Math.max(2.6f,o.widthMm/across);
+        final boolean subjectBudget=reference||TessellationTuning.subjectBudget;
         List<float[]> cells=null;
         for(int tryNum=0;tryNum<9;tryNum++){
             StyleKit.checkCancelled();cells=tiles(o.pattern,src.widthMm,src.heightMm,unit);
@@ -355,7 +408,7 @@ public final class TessellationMotifEngine {
                    // A silhouette covering 30% of the canvas should not lose
                    // 70% of the available detail budget to empty background.
                    // Legacy layouts keep the exact old full-canvas budget.
-                   (!reference || photoRgb(src,candidate,fractionalDetail)!=0))visible++;
+                   (!subjectBudget || photoRgb(src,candidate,reference?fractionalDetail:0f)!=0))visible++;
             }
             if(visible<=MAX_CELLS-40)break;
             // Preserve all cells by reducing density globally. Never truncate

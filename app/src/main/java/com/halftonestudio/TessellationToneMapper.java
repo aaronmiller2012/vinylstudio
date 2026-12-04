@@ -96,8 +96,9 @@ final class TessellationToneMapper {
         if(normalize){
             double mapped=paletteLow+(paletteHigh-paletteLow)*
                 Math.max(0,Math.min(1,(sample[0]-sourceLow)/(sourceHigh-sourceLow)));
+            double clamp=TessellationTuning.toneClamp;
             sample[0]=Math.max(0,Math.min(1,sample[0]+
-                Math.max(-.085,Math.min(.085,(mapped-sample[0])*toneStrength))));
+                Math.max(-clamp,Math.min(clamp,(mapped-sample[0])*toneStrength*TessellationTuning.toneStrengthScale))));
         }
         int best=firstOverlay;
         double bestScore=Double.POSITIVE_INFINITY;
