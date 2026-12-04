@@ -5,14 +5,17 @@
   - Oversized sheets are refused with "Reduce the artwork width"; nothing is rescaled.
   - Reverting is one constant (`CricutMatPreflight.LIMIT_LONG_IN`) plus the non-Cricut check in `CutSheetZipWriter`.
 - **Tonal Stencil cut conditioning.** The nested Tonal sheets are conditioned to the cut floor (0.254 mm vinyl, export weed gap) before tracing, and smoothing is pinned where it would re-open a finding. Astronaut fixture at 4 in and 8 in: 0 classified findings (584: 93 / 185 narrow, 5 / 7 critical).
+  - At a Snip cut-out edge, waste pinched against the transparent area is cleared instead of bridged, so transparent pixels never receive vinyl and lower sheets never remove pixels of the sheet above. On a cut-out portrait at 4, 8 and 10.37 in: 0 findings (584: 168 / 175 / 191 narrow).
+  - Cost: Tonal renders take longer (tablet, 8 in astronaut, median: 2.2 s on 584, 8.5 s on 585), because the sheets are conditioned and smoothing is re-inspected.
 - **Weighted Stipple.** Same-sheet dot gaps are floored at the export gap (584: every sheet capped at 48 narrow findings; 585: none).
+  - The dot grid's cell key is now hashed across buckets (it collided on every XOR diagonal, and the wider gap made that most of the render time). The output is unchanged.
 - **Export review.** Specialty exports are reviewed after final-sheet inspection with real counts; an unqualified export is saved as `…-cut-layers-INSPECTION-ONLY.zip`; a report that reached the 48-finding cap stays UNVERIFIED but says the rest of the sheet was not inspected.
 - **Sheet frame.** Tonal circle-crop sheets use the same frame as the size advisor (10.5 in: 279.1 mm, was 282.7 mm and refused at export).
 - **Weed-gap floor** is 0.254 mm (was 0.25 mm).
 - **Project integrity.** Specialty edits mark the project edited; Auto fit keeps the Snip base; a style-family switch cancels the abandoned render; the full-resolution original is bound to the editor that opened it, so a process death during open/import can no longer save the wrong photo.
 - **Palettes and UI.** Overprint density restores exactly; a suite style's first palette no longer inherits Stipple edits; re-selecting Weighted Stipple keeps manual swatches ("Regenerate swatches from photo" replaces them); Colors numbers sheets like Layers when the Snip base is on; Stipple exports are named "Weighted Stipple".
 - **Unchanged:** artwork styles (none added or retired), palettes, layer counts, Poster Stencil 9 layers, mounting surface (preview only), the 0.254 mm minimum cut width, the 5,000-shape SVG limit, registration marks identical on every layer.
-- **Tests:** `run-v3-hardening-585-gate` (one regression per fix, each shown failing on 584). Historical expectations of the 12 × 24 allowance were updated and are marked "585 (B5)" in each test.
+- **Tests:** `run-v3-hardening-585-gate` (one regression per fix, each shown failing on 584). Historical expectations of the 12 × 24 allowance and the 0.25 mm floor were updated and are marked "585 (B5)" or "585 (B14)" in each test (dense-sheet, star cut-safe, Poster, release-hardening, milestone A1 and cut-tune fixtures).
 
 ## Build 584 (3.11.7) — Single Line retirement, tessellation and Grid Mosaic portrait detail, Digital Camo dots
 
