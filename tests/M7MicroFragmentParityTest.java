@@ -8,8 +8,8 @@ import org.locationtech.jts.geom.Polygon;
 
 /**
  * M7: property test of removeMicroFragmentsLocal (Prismatic conditioned path; P4 itself was reverted
- * because cut-inspection findings depend on ring order). Originally: finish() used removeMicroFragmentsLocal (no
- * (Chainmail, the six Confetti styles and Fishnet all reach it)
+ * because cut-inspection findings depend on ring order). Now used by finishLocal (Chainmail) and, since
+ * 583, by finishConfetti (the six Confetti styles); full-cleanup sheets (Fishnet) are compared too. Originally: finish() used removeMicroFragmentsLocal (no
  * full-sheet snap-rounded re-union). On every real Chainmail and Confetti sheet, the local
  * result must be valid and topologically equal to the full re-union: same polygons, same
  * holes (Snip and intentional), same area. Requires JTS on the classpath.
@@ -48,14 +48,19 @@ public final class M7MicroFragmentParityTest {
             public ArrayList<float[]> localizedCondition(Object s,Object c,List<float[]> r,List<float[]> w,float a,float b,float t){return jts.localizedCondition(s,c,r,w,a,b,t);}
             public double area(Object s){return jts.area(s);}
         });
-        // Confetti keeps the full re-union (its repair is ring-order sensitive); only the
-        // finish() path (Chainmail, Fishnet) uses the local cleanup.
-        int[] styles={VinylStyleSuite.CHAINMAIL,VinylStyleSuite.FISHNET};
+        // finishLocal (Chainmail) and, since 583, the adaptive Confetti path (finishConfetti, detail > 25)
+        // use the local cleanup; Fishnet and raw Confetti (detail <= 25) keep the full re-union.
+        // Confetti's repair now starts from the local result, so every Confetti sheet must reach it
+        // and be topologically equal to the full re-union (checked in compareLocal above).
+        int[] styles={VinylStyleSuite.CHAINMAIL,VinylStyleSuite.FISHNET,VinylStyleSuite.CONFETTI,
+            VinylStyleSuite.CONFETTI_ROUND,VinylStyleSuite.CONFETTI_SQUARE,VinylStyleSuite.CONFETTI_PAPER,
+            VinylStyleSuite.CONFETTI_STREAMER,VinylStyleSuite.CONFETTI_FALLEN};
         // Real CC0 photos at the app's fresh-install cut settings (0.254 mm minimum), as on the device.
         for(String name:new String[]{"astronaut.png","coffee.png"}){
             M4ArtBench.Photo p=M4ArtBench.load(new java.io.File("tests/m4/photos/"+name),1800);
             for(int style:styles)for(float size:new float[]{152.4f,203.2f}){
                 VinylStyleSuite.Config c=M4ArtBench.suiteConfig(style,p,size,.254f,.508f);
+                if(VinylStyleSuite.isConfetti(style))check(c.detail>25,"Confetti fixture must take the adaptive finishConfetti path: detail "+c.detail);
                 int before=compared;
                 StyleKit.Result r=VinylStyleSuite.generate(p.argb,p.w,p.h,c);
                 check(r.layers.size()>=2,"no layers for "+VinylStyleSuite.NAMES[style]);

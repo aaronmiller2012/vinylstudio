@@ -131,8 +131,8 @@ final class VectorBooleanEngine {
             // M8: P4 re-adopted for Chainmail only (finishLocal; Fishnet showed no device gain). The local cleanup is
             // topologically equal to the full snap-rounded re-union (M7MicroFragmentParityTest)
             // and, since the cut inspector became representation-invariant (I1), gives identical
-            // findings on real sheets. Confetti (raw and finishConfetti) and Prismatic keep the
-            // full re-union: Confetti's repair compares candidates against this raw sheet.
+            // findings on real sheets. Raw Confetti (detail <= 25) and Prismatic keep the full
+            // re-union here; 583 moved the adaptive finishConfetti path to the local cleanup.
             Object polished=localCleanup?b.removeMicroFragmentsLocal(merged.path,vinylArea,wasteArea):
                 b.removeMicroFragments(merged.path,vinylArea,wasteArea);
             // M10 (Chainmail): overlapping same-sheet rings leave lens and junction holes narrower than
@@ -155,7 +155,9 @@ final class VectorBooleanEngine {
             Node merged=batch.length>=PARALLEL_MIN_MOTIFS&&ParallelGeometry.enabled()&&forkDepth>0?
                 ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0)):
                 union(batch,0,batch.length);
-            Object original=b.intersect(b.removeMicroFragments(merged.path,minVinylArea,minWasteArea),clip);
+            // 583: the local cleanup (topologically equal to the full snap-rounded re-union; M7 parity
+            // test covers the six Confetti styles) skips one whole-sheet overlay per sheet.
+            Object original=b.intersect(b.removeMicroFragmentsLocal(merged.path,minVinylArea,minWasteArea),clip);
             ArrayList<float[]> raw=checkedContours(b.contours(original),width,height);
             if(raw.isEmpty())throw new IllegalStateException("Vector overlay has no cuttable geometry after Snip clipping; reduce layers or increase artwork size");
             if(!ConfettiVectorRepair.eligible(raw))return raw;
