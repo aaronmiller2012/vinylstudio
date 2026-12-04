@@ -186,7 +186,8 @@ public final class ArtworkBench584 {
             c.weightMm=init.weightMm;c.leadMm=init.leadMm;c.draft=false;c.widthMm=widthMm;c.minimumMm=min;
             c.paper=WHITE;c.gapMm=VinylStyleSuite.generationGapMm(bridge,min);
             c.flowStrength=VinylStyleSuite.isOrganicFlow(style)?init.weightMm:1f;
-            c.colorCount=Math.max(NewStyleColorSlots.minimumSelectable(style),Math.min(NewStyleColorSlots.maximumSelectable(style),layers));
+            // Same clamp as StudioActivity's new-style config (mazes select one colour but render two slots).
+            c.colorCount=Math.max(style==VinylStyleSuite.GLASS?3:2,Math.min(NewStyleColorSlots.maximumSelectable(style),layers));
             int[] nine=Arrays.copyOf(palette(paletteName,p,8),9);nine[8]=nine[7];
             int[] colors=CamouflagePalette.defaults(style,nine);
             boolean match=CamouflagePalette.useFamilyDefault(style,false,false,false)||!"default".equals(paletteName);
