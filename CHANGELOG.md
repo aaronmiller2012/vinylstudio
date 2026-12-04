@@ -1,3 +1,19 @@
+## Build 585 (3.11.8) — engineering hardening
+
+- **Maximum cut sheet 11 × 11 in (policy change).** "Maximum cut sheet: 11 × 11 inches, including registration marks" now applies on both Cricut mats and every other cutter profile, DXF included.
+  - The 582 allowance of an 11 × 23.5 in sheet on the 12 × 24 mat is withdrawn; the mat is never inferred from the sheet size.
+  - Oversized sheets are refused with "Reduce the artwork width"; nothing is rescaled.
+  - Reverting is one constant (`CricutMatPreflight.LIMIT_LONG_IN`) plus the non-Cricut check in `CutSheetZipWriter`.
+- **Tonal Stencil cut conditioning.** The nested Tonal sheets are conditioned to the cut floor (0.254 mm vinyl, export weed gap) before tracing, and smoothing is pinned where it would re-open a finding. Astronaut fixture at 4 in and 8 in: 0 classified findings (584: 93 / 185 narrow, 5 / 7 critical).
+- **Weighted Stipple.** Same-sheet dot gaps are floored at the export gap (584: every sheet capped at 48 narrow findings; 585: none).
+- **Export review.** Specialty exports are reviewed after final-sheet inspection with real counts; an unqualified export is saved as `…-cut-layers-INSPECTION-ONLY.zip`; a report that reached the 48-finding cap stays UNVERIFIED but says the rest of the sheet was not inspected.
+- **Sheet frame.** Tonal circle-crop sheets use the same frame as the size advisor (10.5 in: 279.1 mm, was 282.7 mm and refused at export).
+- **Weed-gap floor** is 0.254 mm (was 0.25 mm).
+- **Project integrity.** Specialty edits mark the project edited; Auto fit keeps the Snip base; a style-family switch cancels the abandoned render; the full-resolution original is bound to the editor that opened it, so a process death during open/import can no longer save the wrong photo.
+- **Palettes and UI.** Overprint density restores exactly; a suite style's first palette no longer inherits Stipple edits; re-selecting Weighted Stipple keeps manual swatches ("Regenerate swatches from photo" replaces them); Colors numbers sheets like Layers when the Snip base is on; Stipple exports are named "Weighted Stipple".
+- **Unchanged:** artwork styles (none added or retired), palettes, layer counts, Poster Stencil 9 layers, mounting surface (preview only), the 0.254 mm minimum cut width, the 5,000-shape SVG limit, registration marks identical on every layer.
+- **Tests:** `run-v3-hardening-585-gate` (one regression per fix, each shown failing on 584). Historical expectations of the 12 × 24 allowance were updated and are marked "585 (B5)" in each test.
+
 ## Build 584 (3.11.7) — Single Line retirement, tessellation and Grid Mosaic portrait detail, Digital Camo dots
 
 - **Single Line retirement.** Six Single Line styles are retired: Adaptive Hilbert, Gosper, Peano, Wunderlich, Moore and Coil.

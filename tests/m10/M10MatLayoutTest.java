@@ -52,7 +52,9 @@ public final class M10MatLayoutTest {
                 if(artIn>=11){
                     check(!fit12&&w>CricutMatPreflight.SHORT_MM,name+": 11 in artwork plus marks exceeds the 11 in sheet limit");
                     check(advice==-1,name+": no layout switch is claimed to fit an 11 in artwork on the 12 x 12 mat");
-                    check(fit24==(Math.min(w,h)<=CricutMatPreflight.SHORT_MM),name+": 12 x 24 decided by the short side only");
+                    // 585 (B5): the 11 x 11 in maximum cut sheet applies on the 12 x 24 mat too (582 decided
+                    // 12 x 24 by the short side only, accepting up to 11 x 23.5 in).
+                    check(fit24==fit12&&!fit24,name+": 12 x 24 accepts exactly what 12 x 12 accepts (11 x 11 in maximum)");
                 }else if(aspect>=1){
                     if(layout==RegistrationMarks.PLACEMENT_CORNERS){
                         check(!fit12&&w>CricutMatPreflight.SHORT_MM,name+": corner marks make the sheet wider than the 11 in sheet limit");

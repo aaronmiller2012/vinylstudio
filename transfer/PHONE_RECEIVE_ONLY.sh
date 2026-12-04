@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 BASE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$BASE/PHONE_COMMON.sh"
-APK='VinylHalftoneStudio-v3.11.7-Product584.apk'
+APK='VinylHalftoneStudio-v3.11.8-Product585.apk'
 vinyl_init 'receive-only'
 vinyl_connect
 vinyl_receive_apk "$APK"

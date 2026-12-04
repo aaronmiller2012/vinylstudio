@@ -1,10 +1,10 @@
 # VinylStudio
 
-**Current build:** versionName 3.11.7, versionCode 584, APK `VinylHalftoneStudio-v3.11.7-Product584.apk`.
+**Current build:** versionName 3.11.8, versionCode 585, APK `VinylHalftoneStudio-v3.11.8-Product585.apk`.
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 584 (3.11.7) retires six Single Line styles (old projects stay recoverable), improves tessellation and Grid Mosaic portrait detail and removes Digital Camo dots. Qualified on the SM-T510 tablet with the isolated perf build; Galaxy S22 Ultra and physical cutter checks remain separate.
+> **Status:** build 585 (3.11.8) is an engineering-hardening release: every cut sheet (registration marks included) is limited to 11 × 11 in on every mat and cutter, Tonal Stencil and Weighted Stipple sheets are conditioned to the 0.254 mm cut floor, and project open/save, style switching and export review were made safer. Qualified on the SM-T510 tablet with the isolated perf build; Galaxy S22 Ultra and physical cutter checks remain separate.
 
 ## Features
 
