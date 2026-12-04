@@ -163,7 +163,8 @@ public final class ExportQualificationMatrix {
                 catch(Throwable e){row(exp,style,name,c.id,dev,"FAIL","final-validation",0,"-","-",e);}
             }catch(Throwable e){
                 String m=String.valueOf(e.getMessage());
-                if(m.contains("Selected Cricut mat")||m.contains("Cricut mat limit"))row(exp,style,name,c.id,dev,"RESTRICTED","mat-preflight",0,"-",CricutMatPreflight.MAT_12X12,e);
+                // 585 (B5): every cutter refuses a sheet over the 11 x 11 in maximum ("Maximum cut sheet").
+                if(m.contains("Selected Cricut mat")||m.contains("Cricut mat limit")||m.startsWith("Maximum cut sheet"))row(exp,style,name,c.id,dev,"RESTRICTED","mat-preflight",0,"-",CricutMatPreflight.MAT_12X12,e);
                 else if(m.contains("5000-contour")||m.contains("Too many paths in layer"))row(exp,style,name,c.id,dev,"RESTRICTED","complexity",0,"-","-",e);
                 else row(exp,style,name,c.id,dev,"FAIL",stageOf(e),0,"-","-",e);
             }
@@ -326,7 +327,7 @@ public final class ExportQualificationMatrix {
                         try{qualifyBundle(fam,-1,fam,caseId,dev,ready,null,e.artW,true);}finally{ready.close();}
                     }catch(Throwable t){
                         b.close();String m=String.valueOf(t.getMessage());
-                        if(m.contains("Selected Cricut mat")||m.contains("mat limit"))row(fam,-1,fam,caseId,dev,"RESTRICTED","mat-preflight",0,"-","12x12",t);
+                        if(m.contains("Selected Cricut mat")||m.contains("mat limit")||m.startsWith("Maximum cut sheet"))row(fam,-1,fam,caseId,dev,"RESTRICTED","mat-preflight",0,"-","12x12",t);
                         else row(fam,-1,fam,caseId,dev,"FAIL",stageOf(t),0,"-","-",t);
                     }
                 }
@@ -361,7 +362,8 @@ public final class ExportQualificationMatrix {
                 String m=String.valueOf(t.getMessage());
                 boolean expected=layout==0&&(m.contains("Selected Cricut mat is 12 × 12")||m.contains("Cricut mat limit"));
                 row("mat-contract",-1,"10.5in square",id,OutputDeviceProfile.CRICUT,expected?"RESTRICTED":"FAIL","mat-preflight",0,"-","12x12",t);
-                if(expected&&!ExportFailureText.headline(ExportFailureText.Stage.VALIDATE,t).toLowerCase(Locale.ROOT).contains("mat"))
+                // 585 (B5): the headline names the 11 x 11 in maximum cut sheet (it said "larger mat").
+                if(expected&&!ExportFailureText.headline(ExportFailureText.Stage.VALIDATE,t).contains("11 × 11 in maximum cut sheet"))
                     failures.add("mat refusal headline is not specific");
             }
         }

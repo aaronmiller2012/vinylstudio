@@ -16,6 +16,9 @@ final class ProjectEncodedOriginal {
     private static final String PNG="editing-archive-original.png";
     private static final String JPG="editing-archive-original.jpg";
     private static final String ACTIVE="editing-archive-original.active";
+    /** Build 585 (A4): which opened project the cache belongs to (an opaque token the editor
+     *  stores beside its own settings). Written inside the same journalled transaction. */
+    private static final String OWNER="editing-archive-original.owner";
     private ProjectEncodedOriginal(){}
     static final class Stage {
         final File pending;final String suffix;
@@ -65,7 +68,7 @@ final class ProjectEncodedOriginal {
     // or recover() after process death, restores the previous cache exactly.
     private static final String JOURNAL="editing-archive-original.txn";
     private static final String BACKUP=".rollback";
-    private static final String[] NAMES={ACTIVE,PNG,JPG}; // marker first: fail closed
+    private static final String[] NAMES={ACTIVE,PNG,JPG,OWNER}; // marker first: fail closed
     /** Test hook: throws at a named phase to prove every partial state recovers. */
     interface FaultInjector { void at(String phase) throws IOException; }
     static volatile FaultInjector faults=null;
@@ -92,8 +95,11 @@ final class ProjectEncodedOriginal {
         }
     }
 
-    static Commit begin(File appDir,Stage staged) throws IOException {
+    static Commit begin(File appDir,Stage staged) throws IOException {return begin(appDir,staged,null);}
+    /** As {@link #begin(File,Stage)}, recording {@code owner} (585 A4) with the new original. */
+    static Commit begin(File appDir,Stage staged,String owner) throws IOException {
         if(staged==null||!staged.pending.isFile())throw new IOException("Original source staging missing");
+        if(owner!=null&&!validOwner(owner))throw new IOException("Invalid original cache owner");
         recover(appDir); // never stack on an interrupted transaction
         StringBuilder existed=new StringBuilder();
         for(String name:NAMES)if(new File(appDir,name).exists())existed.append(name).append('\n');
@@ -109,6 +115,7 @@ final class ProjectEncodedOriginal {
             File target=new File(appDir,"png".equals(staged.suffix)?PNG:JPG);
             move(staged.pending,target);
             fault("image");
+            if(owner!=null){writeDurably(new File(appDir,OWNER),owner);fault("owner");}
             // The committed format is an explicit revision decision. An older PNG
             // must never win over a newer JPEG if the process dies before cleanup.
             writeDurably(new File(appDir,ACTIVE),staged.suffix);
@@ -186,13 +193,77 @@ final class ProjectEncodedOriginal {
      */
     static File requireSelected(File dir,boolean expected) throws IOException {
         if(!expected)return null;
+        return requireSelected(dir,true,null);
+    }
+    /**
+     * Build 585 (A4): as above, and the cache must belong to the editor's project. {@code owner}
+     * is the token the editor stored with its own settings when it opened the project; null means
+     * a legacy editor (saved before 585) and skips the check. A project open commits the new
+     * original before its editor is persisted, so after a process death in that window the
+     * restored editor of the PREVIOUS project would otherwise save the newly opened project's photo
+     * as its own full-resolution original.
+     */
+    static File requireSelected(File dir,boolean expected,String owner) throws IOException {
+        if(!expected)return null;
         Provenance state=provenance(dir);
         if(state!=Provenance.SELECTED)throw new IOException(
             "Full-resolution project original is "+state.name().toLowerCase(java.util.Locale.US)+
             "; reopen the original project ZIP before saving to avoid image quality loss");
+        if(owner!=null&&!owner.equals(owner(dir)))throw new IOException(
+            "Full-resolution project original belongs to a different project (an interrupted open); "+
+            "reopen the original project ZIP before saving to avoid saving the wrong photo");
         File chosen=active(dir);
         if(chosen==null||!chosen.isFile())throw new IOException("Original image source cannot be recovered");
         return chosen;
+    }
+    /** Never written to a cache: a legacy editor restored over another project's cache. */
+    static final String UNOWNED_LEGACY_EDITOR="legacy-editor-without-owner";
+    /** Startup decision for the restored editor (585 A4). */
+    static final class Restored {
+        /** Whether saving requires the encoded original. */
+        final boolean expected;
+        /** Owner the save must find in the cache; null skips the check (legacy, see adopt). */
+        final String owner;
+        /** Legacy editor and legacy cache: the caller adopts the cache with a new owner. */
+        final boolean adopt;
+        Restored(boolean expected,String owner,boolean adopt){this.expected=expected;this.owner=owner;this.adopt=adopt;}
+    }
+    /**
+     * @param flag the separately committed "encodedProjectOriginal" preference
+     * @param hasOwnerPref whether the editor was persisted by 585 or later (owner stored with it)
+     * @param ownerPref that owner ("" when the editor has no encoded original)
+     * @param cacheOwner {@link #owner(File)} of the committed cache
+     */
+    static Restored restore(boolean flag,boolean hasOwnerPref,String ownerPref,String cacheOwner){
+        // The owner stored WITH the editor JSON is authoritative: open and import commit the flag
+        // before the editor that owns it is persisted.
+        if(hasOwnerPref){
+            String owner=ownerPref==null?"":ownerPref;
+            return new Restored(!owner.isEmpty(),owner,false);
+        }
+        if(!flag)return new Restored(false,"",false);
+        if(cacheOwner==null||cacheOwner.isEmpty())return new Restored(true,null,true);
+        // A 585 open committed this cache after the legacy editor was saved and the process died
+        // before the new editor was persisted: the cache is another project's. Fail closed.
+        return new Restored(true,UNOWNED_LEGACY_EDITOR,false);
+    }
+    static boolean validOwner(String owner){return owner!=null&&owner.matches("[A-Za-z0-9-]{8,80}");}
+    /** The owner token of the committed cache; "" when none was recorded (legacy or none). */
+    static String owner(File dir){
+        File file=new File(dir,OWNER);
+        if(!file.isFile()||file.length()>128)return "";
+        try{
+            String token=new String(Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.US_ASCII).trim();
+            return validOwner(token)?token:"";
+        }catch(IOException unreadable){return "";}
+    }
+    /** Legacy migration (585 A4): a cache committed before owners existed adopts {@code owner}.
+     *  Never replaces a recorded owner. Returns the cache's owner afterwards. */
+    static String adoptOwner(File dir,String owner) throws IOException {
+        String current=owner(dir);
+        if(!current.isEmpty()||!validOwner(owner)||provenance(dir)!=Provenance.SELECTED||new File(dir,JOURNAL).exists())return current;
+        writeDurably(new File(dir,OWNER),owner);
+        return owner(dir);
     }
     static File active(File dir){
         File png=new File(dir,PNG),jpg=new File(dir,JPG),marker=new File(dir,ACTIVE);
@@ -207,7 +278,7 @@ final class ProjectEncodedOriginal {
         return png.isFile()?png:jpg.isFile()?jpg:null;
     }
     static void clear(File dir){
-        new File(dir,ACTIVE).delete();new File(dir,PNG).delete();new File(dir,JPG).delete();
+        new File(dir,ACTIVE).delete();new File(dir,PNG).delete();new File(dir,JPG).delete();new File(dir,OWNER).delete();
         new File(dir,JOURNAL).delete();for(String name:NAMES)new File(dir,name+BACKUP).delete();
     }
     static String zipName(File file){return file!=null&&file.getName().endsWith(".jpg")?"original.jpg":"original.png";}

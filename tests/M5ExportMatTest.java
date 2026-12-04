@@ -142,8 +142,10 @@ public final class M5ExportMatTest {
             VinylEngine.Settings sl=std(ART,null);
             Zip legacy=export(OutputDeviceProfile.CRICUT,"12x12",standard(sl,w,h));
             check(legacy.rejected!=null&&legacy.rejected.getMessage().contains("Selected Cricut mat is 12 × 12"),"legacy corners ART in still refused on 12x12");
+            // 585 (B5): 584 accepted the corners layout (art + 16 mm, wider than 11 in) on a 12x24 mat;
+            // the maximum cut sheet is now 11 x 11 in on either mat, so it is refused there too.
             Zip legacy24=export(OutputDeviceProfile.CRICUT,"12x24",standard(sl,w,h));
-            check(legacy24.rejected==null&&Math.abs(legacy24.w-(wmm+16))<.05,"legacy corners art + 16 mm accepted on 12x24: "+legacy24.w);
+            check(legacy24.rejected!=null&&legacy24.rejected.getMessage().contains("11 × 11 in"),"legacy corners art + 16 mm refused on 12x24 (585): "+legacy24.rejected);
             StyleKit.Result sr=suiteResult(ART,w,h,Math.max(3,colors));
             float[][] sm=RegistrationMarks.aboveBelowPositions(sr.widthMm,sr.heightMm,d,clr);
             Zip sz=export(OutputDeviceProfile.CRICUT,"12x12",suite(sr,sm,d));
@@ -191,14 +193,18 @@ public final class M5ExportMatTest {
 
     static void matEnforcementPaths()throws IOException{
         int w=84,h=60;
-        // An 11 in artwork plus marks exceeds the 11 in 12x12 limit and fits the 12x24 limit.
+        // An 11 in artwork plus marks exceeds the 11 x 11 in maximum cut sheet. 584 accepted it on a
+        // 12x24 mat (and, with no mat recorded, labelled it "12 x 24 REQUIRED"); 585 (B5) refuses it on
+        // every mat and every cutter profile.
         VinylEngine.Settings sl=std(11f,null);
         StyleKit.Result sr=suiteResult(11f,w,h,3);
         check(export(OutputDeviceProfile.CRICUT,"12x12",standard(sl,w,h)).rejected!=null,"standard refused on 12x12");
         check(export(OutputDeviceProfile.CRICUT,"12x12",suite(sr,null,2.5f)).rejected!=null,"suite refused on 12x12");
-        check(export(OutputDeviceProfile.CRICUT,"12x24",suite(sr,null,2.5f)).rejected==null,"suite accepted on 12x24");
+        check(export(OutputDeviceProfile.CRICUT,"12x24",suite(sr,null,2.5f)).rejected!=null,"suite refused on 12x24 (585)");
         Zip legacy=export(OutputDeviceProfile.CRICUT,null,suite(sr,null,2.5f));
-        check(legacy.rejected==null&&legacy.files.get(CricutMatPreflight.NOTE_FILE).startsWith("Mat: 12 × 24 in REQUIRED"),"no selection: 12x24 limit + note");
+        check(legacy.rejected!=null&&legacy.rejected.getMessage().contains("11 × 11 in"),"no selection: 11 x 11 in maximum (585): "+legacy.rejected);
+        StyleKit.Result fits=suiteResult(10f,w,h,3);
+        check(export(OutputDeviceProfile.CRICUT,"12x24",suite(fits,null,2.5f)).rejected==null,"a sheet within 11 x 11 in is accepted on 12x24");
         StyleKit.Result huge=suiteResult(24f,w,h,3);
         check(export(OutputDeviceProfile.CRICUT,"12x24",suite(huge,null,2.5f)).rejected!=null,"24 in refused on every Cricut mat");
         Sheets mixed=cuts->{
@@ -208,8 +214,11 @@ public final class M5ExportMatTest {
         check(export(OutputDeviceProfile.CRICUT,"12x24",mixed).rejected!=null,"layers with different artboards refused");
         for(int dev:new int[]{OutputDeviceProfile.SILHOUETTE_DESIGNER,OutputDeviceProfile.GENERIC_SVG,OutputDeviceProfile.GRAPHTEC_STUDIO,
                 OutputDeviceProfile.SISER_LEONARDO,OutputDeviceProfile.BROTHER_CANVAS,OutputDeviceProfile.SILHOUETTE_BASIC}){
-            Zip z=export(dev,"12x12",suite(sr,null,2.5f));
-            check(z.rejected==null,"device "+dev+": Cricut mat not applied (documented policy): "+(z.rejected==null?"":z.rejected.getMessage()));
+            // 585 (B5): 584 applied no size limit to other cutters; the 11 x 11 in maximum applies to all.
+            Zip over=export(dev,"12x12",suite(sr,null,2.5f));
+            check(over.rejected!=null&&over.rejected.getMessage().contains("Maximum cut sheet"),"device "+dev+": 11 x 11 in maximum applied: "+over.rejected);
+            Zip z=export(dev,"12x12",suite(fits,null,2.5f));
+            check(z.rejected==null,"device "+dev+": sheet within 11 x 11 in accepted: "+(z.rejected==null?"":z.rejected.getMessage()));
             check(!z.files.containsKey(CricutMatPreflight.NOTE_FILE),"device "+dev+": no CRICUT-MAT.txt");
         }
     }

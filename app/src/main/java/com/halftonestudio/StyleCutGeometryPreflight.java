@@ -275,12 +275,14 @@ public final class StyleCutGeometryPreflight {
         return inspect(result,minimumMm,gapMm,limit,true);
     }
     /** Respect the user's explicit minimum weed gap independently of the
-     * vinyl-width minimum. The 0.25 mm floor is the export lower bound, not
-     * an upper bound. Larger requested clearances must never be silently
-     * lowered to the minimum kept-vinyl width. */
+     * vinyl-width minimum. The floor is the export lower bound, not an upper
+     * bound. Larger requested clearances must never be silently lowered to the
+     * minimum kept-vinyl width.
+     * 585 (B14): the floor is the 0.010 in / 0.254 mm physical minimum
+     * ({@link VinylEngine#MINIMUM_CUT_WIDTH_MM}); it was a separate 0.25 mm literal. */
     public static float exportGapMm(float bridgeMm,float minimumMm){
         float gap=Float.isFinite(bridgeMm)?bridgeMm:minimumMm;
-        return Math.max(.25f,gap);
+        return Math.max(VinylEngine.MINIMUM_CUT_WIDTH_MM,gap);
     }
     private static List<Warning> inspect(StyleKit.Result result,float minimumMm,float gapMm,int limit,boolean classified){
         if(result==null||limit<=0)return Collections.emptyList();

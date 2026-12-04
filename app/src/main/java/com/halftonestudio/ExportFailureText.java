@@ -37,10 +37,10 @@ final class ExportFailureText {
         String which=layer>0?"Layer "+layer:"A layer";
         if(m.contains("5000-contour")||m.contains("5,000 vector")||m.contains("too many paths in layer")||m.contains("contours. lower level"))
             return which+" exceeds the supported SVG complexity limit.";
-        if(m.contains("selected cricut mat is 12 × 12"))
-            return "Registration marks and artwork require a larger mat.";
-        if(m.contains("selected cricut mat is 12 × 24")||m.contains("cricut mat limit")||m.contains("cricut maker mat limit"))
-            return "The registered sheet is larger than the Cricut cut-sheet limit for this mat.";
+        // 585 (B5): the 11 x 11 in maximum applies on either mat and to every cutter; no larger mat.
+        if(m.contains("selected cricut mat is 12 × 12")||m.contains("selected cricut mat is 12 × 24")||
+           m.contains("cricut mat limit")||m.contains("cricut maker mat limit")||m.startsWith("maximum cut sheet"))
+            return "Registration marks and artwork are larger than the 11 × 11 in maximum cut sheet. Reduce the artwork width.";
         if(m.contains("self-intersecting")||m.contains("intersecting or invalid contours"))
             return which+" has a self-intersecting cut contour, so nothing was exported. Change the crop, detail or style and try again.";
         if(m.contains("registration")&&(m.contains("overlap")||m.contains("mark")))

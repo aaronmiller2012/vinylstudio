@@ -12,7 +12,8 @@ public final class V3Fix8AuditRepairTest {
     }
     public static void main(String[] args){
         require(StyleCutGeometryPreflight.exportGapMm(1.25f,.8f)==1.25f,"requested 1.25 mm gap was silently capped");
-        require(StyleCutGeometryPreflight.exportGapMm(0f,.8f)==.25f,"minimum conservative gap changed");
+        // 585 (B14): the conservative floor is the 0.010 in / 0.254 mm physical minimum (was 0.25 mm).
+        require(StyleCutGeometryPreflight.exportGapMm(0f,.8f)==VinylEngine.MINIMUM_CUT_WIDTH_MM,"minimum conservative gap changed");
         float[] a=rect(10,10,15,15),b=rect(16.0f,10,21f,15);
         require(!StyleCutGeometryPreflight.inspect(result(a,b),.8f,1.25f,20).isEmpty(),"a 1.0mm gap must fail 1.25mm user setting");
         require(StyleCutGeometryPreflight.inspect(result(a,b),.8f,.5f,20).isEmpty(),"a 1.0mm gap should pass .5mm user setting");

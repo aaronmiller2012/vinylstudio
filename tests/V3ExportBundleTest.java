@@ -309,7 +309,7 @@ public final class V3ExportBundleTest {
 
         // ---------- failure text and diagnostics ----------
         check(ExportFailureText.headline(ExportFailureText.Stage.PREPARE,new IOException("Too many paths in layer 3; reduce Detail")).equals("Layer 3 exceeds the supported SVG complexity limit."),"layer complexity headline");
-        check(ExportFailureText.headline(ExportFailureText.Stage.VALIDATE,new IOException("Selected Cricut mat is 12 × 12 in: L01 is 11.80 x 11.60 inches including registration marks, larger than the 11.5 x 11.5 inch cutting area.")).contains("larger mat"),"mat headline");
+        check(ExportFailureText.headline(ExportFailureText.Stage.VALIDATE,new IOException("Selected Cricut mat is 12 × 12 in: L01 is 11.80 x 11.60 inches including registration marks, larger than the 11.5 x 11.5 inch cutting area.")).contains("11 × 11 in maximum cut sheet"),"mat headline (585: no larger mat)");
         check(ExportFailureText.headline(ExportFailureText.Stage.SAVE,new MultiFilePublisher.InsufficientSpace()).equals("Insufficient space to save cutting files."),"space headline");
         check(ExportFailureText.headline(ExportFailureText.Stage.SAVE,new SecurityException("Permission Denial")).equals("Selected storage location is unavailable."),"permission headline");
         check(ExportFailureText.headline(ExportFailureText.Stage.PREPARE,new java.util.concurrent.CancellationException("Superseded export")).contains("Artwork changed"),"changed-artwork headline");

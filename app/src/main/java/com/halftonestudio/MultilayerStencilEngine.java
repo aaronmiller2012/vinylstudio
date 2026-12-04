@@ -373,8 +373,12 @@ public final class MultilayerStencilEngine {
         public String svg(int layerIndex) {
             if(layerIndex<0||layerIndex>=layers.size())throw new IllegalArgumentException("Layer index");
             Layer layer=layers.get(layerIndex);
+            // 585 (B8): the same frame as generate()'s marks and every other engine (SheetFrame /
+            // artworkLayout). 584 re-laid the already-resolved marks as "selected" positions, which
+            // dropped the circle-crop padding budget: a 10.5 in circle crop became a 282.7 mm sheet
+            // that the size advisor had accepted as 279.1 mm and the writer then refused.
             RegistrationMarks.Layout reg=options.registration?
-                RegistrationMarks.layout(widthMm,heightMm,options.markDiameterMm,options.registrationClearanceMm,registrationPoints,options.outerSpacingMm):null;
+                RegistrationMarks.artworkLayout(widthMm,heightMm,options.markDiameterMm,options.registrationClearanceMm,options.marks,options.outerSpacingMm,options.circleCrop):null;
             if(reg!=null){String unsafe=registrationReport().firstIssue();
                 if(unsafe!=null)throw new IllegalArgumentException(unsafe);}
             float pad=(reg==null?options.outerSpacingMm:reg.paddingMm)*.5f;

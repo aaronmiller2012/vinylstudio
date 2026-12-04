@@ -96,9 +96,11 @@ final class CutSheetZipWriter {
             throw new IOException("Cut SVG is not valid physical vector geometry; layer not exported: "+name);
         // Enforce the actual mat WIDTH including registration, not merely
         // the 11-inch photo. This also covers specialty exporters and DXF
-        // adapters that share this writer (only Cricut is constrained here).
+        // adapters that share this writer. 585 (B5): every other cutter profile has the same
+        // 11 x 11 in maximum cut sheet; Cricut additionally checks the selected mat.
         if(outputDeviceId==OutputDeviceProfile.CRICUT)
             CricutMatPreflight.requireFits(report.widthMm,report.heightMm,name,selectedMat);
+        else CricutMatPreflight.requireMaximumSheet(report.widthMm,report.heightMm,name);
         if(sheets!=0&&(Math.abs(report.widthMm-widthMm)>.05||Math.abs(report.heightMm-heightMm)>.05))
             throw new IOException("Physical artboard mismatch across layers; registration alignment is unsafe: "+name);
         // Matching width/height is insufficient: a different viewBox offset,

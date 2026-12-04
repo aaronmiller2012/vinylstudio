@@ -13,19 +13,25 @@ import java.io.IOException;
  *  - the manufacturer cutting area (Explore Air 2 / Maker on-mat cutting): 11.5 x 11.5 in on
  *    a 12 x 12 mat, 11.5 x 23.5 in on a 12 x 24 mat; and
  *  - the stricter limit the user requested for their cutter: 11 in, registration marks and
- *    padding included, in both dimensions of the 12 x 12 mat. The same 11 in applies to the
- *    short axis of the 12 x 24 mat; its long axis keeps the manufacturer 23.5 in because no
- *    long-axis limit was requested (an assumption, reported in the 582 evidence).
- * Only the stricter limit is enforced. Other cutter profiles are not limited here.
+ *    padding included, in both dimensions.
+ * Only the stricter limit is enforced.
+ *
+ * Build 585 (audit B5): the product requirement is "Maximum cut sheet: 11 x 11 inches, including
+ * registration marks". Build 582 assumed the 12 x 24 mat could keep the manufacturer 23.5 in long
+ * axis because no long-axis limit had been stated, and a legacy project without a recorded mat was
+ * silently moved to 12 x 24 when its sheet only fitted there. Both are withdrawn: the enforced
+ * limit is 11 x 11 in on either mat (the 12 x 24 mat stays selectable; it simply allows no larger
+ * sheet), no mat is ever inferred, and {@link #requireMaximumSheet} applies the same 11 x 11 in
+ * maximum to every other cutter profile in the final writer.
  */
 final class CricutMatPreflight {
     /** Manufacturer on-mat cutting area, for messages only. */
     static final double HARDWARE_SHORT_IN=11.5,HARDWARE_LONG_IN=23.5;
     /** Enforced cut-sheet limit (user policy). */
-    static final double LIMIT_SHORT_IN=11.0,LIMIT_LONG_IN=23.5;
+    static final double LIMIT_SHORT_IN=11.0,LIMIT_LONG_IN=11.0;
     static final double SHORT_MM=LIMIT_SHORT_IN*25.4;
     static final double LONG_MM=LIMIT_LONG_IN*25.4;
-    /** "11 × 11 in" or "11 × 23.5 in": the enforced sheet limit on that mat. */
+    /** The enforced sheet limit on that mat ("11 × 11 in" on both since 585). */
     static String limitLabel(String mat){
         return MAT_12X24.equals(mat)?inches(LIMIT_SHORT_IN)+" × "+inches(LIMIT_LONG_IN)+" in":inches(LIMIT_SHORT_IN)+" × "+inches(LIMIT_SHORT_IN)+" in";
     }
@@ -75,13 +81,16 @@ final class CricutMatPreflight {
     }
     /** Fail-closed check against the mat the user selected. Never rescales. */
     static void requireFits(double widthMm,double heightMm,String file,String selectedMat) throws IOException {
-        requireFits(widthMm,heightMm,file);
         String mat=normalizeMat(selectedMat);
-        if(mat==null||fitsMat(widthMm,heightMm,mat))return;
+        if(mat==null){requireFits(widthMm,heightMm,file);return;}
+        if(!(Double.isFinite(widthMm)&&Double.isFinite(heightMm)&&widthMm>0&&heightMm>0))
+            throw new IOException("Invalid Cricut physical sheet dimensions: "+file);
+        if(fitsMat(widthMm,heightMm,mat))return;
+        // 585 (B5): the limit is the same on both mats, so a larger mat is never the remedy.
         throw new IOException(String.format(java.util.Locale.US,
             "Selected Cricut mat is %s: %s is %.2f x %.2f inches including registration marks, "+
-            "larger than the %s cut-sheet limit for this mat (stricter than Cricut's %s cutting area). "+
-            "Choose the 12 x 24 mat in Size, or reduce the artwork width. VinylStudio will never silently rescale a cut sheet.",
+            "larger than the %s cut-sheet limit (the maximum cut sheet on either mat; stricter than Cricut's %s cutting area). "+
+            "Reduce the artwork width in Size or move the registration marks. VinylStudio will never silently rescale a cut sheet.",
             matLabel(mat),file,widthMm/25.4,heightMm/25.4,limitLabel(mat),hardwareLabel(mat)));
     }
     /** ZIP note for an export whose sheets passed the selected-mat check. */
@@ -105,13 +114,25 @@ final class CricutMatPreflight {
         return "VinylStudio keeps each cut sheet within "+limitLabel(mat)+", registration marks and padding included "+
             "(your requested limit; Cricut's stated cutting area on this mat is "+hardwareLabel(mat)+").\n";
     }
+    /** Build 585 (B5): the device-independent maximum cut sheet, for every non-Cricut profile
+     *  (the Cricut route applies {@link #requireFits} with the selected mat). Never rescales. */
+    static void requireMaximumSheet(double widthMm,double heightMm,String file) throws IOException {
+        if(!(Double.isFinite(widthMm)&&Double.isFinite(heightMm)&&widthMm>0&&heightMm>0))
+            throw new IOException("Invalid physical sheet dimensions: "+file);
+        if(within(widthMm,SHORT_MM)&&within(heightMm,SHORT_MM))return;
+        throw new IOException(String.format(java.util.Locale.US,
+            "Maximum cut sheet: %s is %.2f x %.2f inches including registration marks, larger than the "+
+            "%s maximum cut sheet. Reduce the artwork width in Size or move the registration marks; "+
+            "VinylStudio will never silently rescale a cut sheet.",
+            file,widthMm/25.4,heightMm/25.4,limitLabel(MAT_12X12)));
+    }
     static void requireFits(double widthMm,double heightMm,String file) throws IOException {
         if(!(Double.isFinite(widthMm)&&Double.isFinite(heightMm)&&widthMm>0&&heightMm>0))
             throw new IOException("Invalid Cricut physical sheet dimensions: "+file);
         if(requiredMat(widthMm,heightMm)==null)
             throw new IOException(String.format(java.util.Locale.US,
                 "Cricut mat limit: %s is %.2f x %.2f inches, exceeding the %s cut-sheet limit " +
-                "(12 x 24 mat). Move registration marks into safe blank space or reduce " +
+                "(maximum cut sheet on either mat). Move registration marks into safe blank space or reduce " +
                 "artwork size; VinylStudio will never silently rescale a cut sheet.",
                 file,widthMm/25.4,heightMm/25.4,limitLabel(MAT_12X24)));
     }

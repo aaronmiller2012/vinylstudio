@@ -9,8 +9,13 @@ public final class CutSafetyReviewPolicy {
     private CutSafetyReviewPolicy() {}
     public static final class Decision {
         public final int critical, narrow, unverified;
-        Decision(int critical,int narrow,int unverified){
-            this.critical=critical;this.narrow=narrow;this.unverified=unverified;
+        /** 585 (B9): the bounded collector stopped at its cap. Counted in {@link #unverified}
+         *  (the rest of the geometry was not inspected), but reported as what it is rather than
+         *  as an exhausted verification budget. */
+        public final boolean capped;
+        Decision(int critical,int narrow,int unverified){this(critical,narrow,unverified,false);}
+        Decision(int critical,int narrow,int unverified,boolean capped){
+            this.critical=critical;this.narrow=narrow;this.unverified=unverified;this.capped=capped;
         }
         public int total(){return critical+narrow+unverified;}
         public boolean requiresConfirmation(){return total()>0;}
@@ -19,7 +24,9 @@ public final class CutSafetyReviewPolicy {
         public String message(){
             StringBuilder sb=new StringBuilder();
             if(critical>0)sb.append(critical).append(" touching, crossing or overlapping cut-contour findings.\n");
-            if(unverified>0)sb.append(unverified).append(" scan(s) exceeded the verification budget. Cut safety is unverified.\n");
+            int budget=unverified-(capped?1:0);
+            if(budget>0)sb.append(budget).append(" scan(s) exceeded the verification budget. Cut safety is unverified.\n");
+            if(capped)sb.append("The scan stopped after its finding limit; the rest of the geometry was not inspected, so cut safety beyond the listed findings is unverified.\n");
             if(narrow>0)sb.append(narrow).append(" narrow contour or spacing findings.\n");
             sb.append("The ZIP will include cut-safety-review.csv. Review and test-cut before applying vinyl. ");
             if(dangerous())sb.append("Continuing may produce defective or unweedable cuts.");
@@ -31,7 +38,7 @@ public final class CutSafetyReviewPolicy {
     public static Decision assess(List<StyleCutGeometryPreflight.Warning> warnings,int maxWarnings){
         Decision observed=assess(warnings);
         return maxWarnings>0&&warnings.size()>=maxWarnings?
-            new Decision(observed.critical,observed.narrow,observed.unverified+1):observed;
+            new Decision(observed.critical,observed.narrow,observed.unverified+1,true):observed;
     }
     public static Decision assess(List<StyleCutGeometryPreflight.Warning> warnings){
         int hard=0,narrow=0,unknown=0;

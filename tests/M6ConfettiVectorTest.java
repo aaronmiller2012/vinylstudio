@@ -18,7 +18,9 @@ public final class M6ConfettiVectorTest {
         }
         int[] colors={0xffb08769,0xff241d19,0xff70523b,0xffdbb38d,0xfff5e5cd,0xff9f694d};
         int cases=0,sheets=0,reviews=0;
-        for(int id:IDS)for(float width:new float[]{101.6f,279.4f}){
+        // 585 (B5): the full-size case is 10.5 in (the largest round size whose sheet with compact
+        // marks stays within the 11 x 11 in maximum on either mat); 584 used 11 in on a 12x24 mat.
+        for(int id:IDS)for(float width:new float[]{101.6f,266.7f}){
             VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=id;c.widthMm=width;c.detail=82;c.colorCount=colors.length;c.palette=colors.clone();c.minimumMm=width<150?.8f:.254f;c.gapMm=.5f;c.allowed=allowed;
             StyleKit.Result r=VinylStyleSuite.generate(p,w,h,c);
             check(r.layers.size()==colors.length,"missing physical slot "+id+" @ "+width);
@@ -32,9 +34,8 @@ public final class M6ConfettiVectorTest {
             int review=0,loops=0;
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();
             try(ZipOutputStream zip=new ZipOutputStream(bytes)){
-                // 582 P0#3: an 11 in artwork plus above-and-below marks (about 11.5 x 9.3 in) exceeds the
-                // 11 x 11 in cut-sheet limit of the 12 x 12 mat, so the full-size case uses the 12 x 24 mat.
-                String mat=width<150?"12x12":"12x24";
+                // 585 (B5): every sheet must fit 11 x 11 in (marks included) on the 12 x 12 mat.
+                String mat="12x12";
                 CutSheetZipWriter cuts=new CutSheetZipWriter(zip,OutputDeviceProfile.CRICUT,c.minimumMm,c.gapMm,true).selectMat(mat);
                 for(int i=0;i<r.layers.size();i++){
                     StyleKit.Layer l=r.layers.get(i);check(l.vectorGeometryLocked&&!l.loops.isEmpty()&&l.color==colors[i],"invalid slot "+i);
@@ -44,13 +45,7 @@ public final class M6ConfettiVectorTest {
                     check(g.openPaths==0&&d.openPaths==0&&g.circles.size()==4,"open paths or missing registration marks");
                     check(Math.abs(g.widthMm-d.widthMm)<.05&&Math.abs(g.heightMm-d.heightMm)<.05,"DXF frame mismatch");
                     check(g.closedLoops.size()+g.circles.size()<=5000,"mat import contour limit");
-                    if(mat.equals("12x24")){
-                        boolean refused=false;
-                        try(ZipOutputStream probe=new ZipOutputStream(new ByteArrayOutputStream())){
-                            new CutSheetZipWriter(probe,OutputDeviceProfile.CRICUT,c.minimumMm,c.gapMm,true).selectMat("12x12").put("layer-"+i+".svg",svg);
-                        }catch(IOException limit){refused=limit.getMessage().contains("11 × 11 in cut-sheet limit");}
-                        check(refused,"12 x 12 mat must refuse the full-size sheet, never rescale it");
-                    }
+                    check(Math.max(g.widthMm,g.heightMm)<=CricutMatPreflight.SHORT_MM+.001,"sheet within the 11 x 11 in maximum");
                     cuts.put("layer-"+i+".svg",svg);loops+=g.closedLoops.size();sheets++;
                 }
                 cuts.finish();review=cuts.reviewSheetCount();

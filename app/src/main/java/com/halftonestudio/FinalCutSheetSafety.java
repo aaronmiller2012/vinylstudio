@@ -123,6 +123,8 @@ final class FinalCutSheetSafety {
                     StyleCutGeometryPreflight.inspect(doc,minimumMm,MAX_WARNINGS);
                 CutSafetyReviewPolicy.Decision decision=CutSafetyReviewPolicy.assess(warnings,MAX_WARNINGS);
                 hard+=decision.critical;narrow+=decision.narrow;unknown+=decision.unverified;
+                // 585 (B9): say why the sheet is UNVERIFIED when the report reached its cap.
+                if(decision.capped)details.append("Finding report stopped at "+MAX_WARNINGS+"; the rest of this sheet was not inspected | ");
                 for(StyleCutGeometryPreflight.Warning w:warnings)
                     if(details.length()<320)details.append(w.reason).append(" | ");
             }catch(IllegalArgumentException suspicious){

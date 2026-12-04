@@ -70,7 +70,7 @@ After every FINAL render, a background stage on the cut-preparation executor pro
    - `NewStyleExport` (suite): `SheetFrame.open`, 8 mm margin (`SheetFrame.SPECIALTY_PADDING_MM`) when marked; unmarked sheets have artboard = artwork.
    - Stencil, cell and tessellation writers: margin baked into the coordinates, frame from `SheetFrame.of`.
    - Composite PDF/PNG (presentation only): 10 mm margin, mark positions from the suite frame.
-5. `CutSheetZipWriter.put`: `FinalCutSheetSafety` (or `DenseCutSheetSafety`), artboard/frame parity across sheets (0.05 mm), `CutSvgCompatibility` (Cricut 5000 elements), `CricutMatPreflight` (reject above 11.5×23.5 in). `finish()` writes `CRICUT-MAT.txt` stating whether a 12×12 or 12×24 mat is required.
+5. `CutSheetZipWriter.put`: `FinalCutSheetSafety` (or `DenseCutSheetSafety`), artboard/frame parity across sheets (0.05 mm), `CutSvgCompatibility` (Cricut 5000 elements), `CricutMatPreflight` (585: reject any sheet above the 11 × 11 in maximum cut sheet, registration marks included, on either Cricut mat and for every other cutter profile). `finish()` writes `CRICUT-MAT.txt` stating whether a 12×12 or 12×24 mat is required.
 6. `CombinedLayerSvg`: concatenates the sheets in `put()` order into `00-ALL-LAYERS-one-upload.svg` (skipped above the element cap).
 7. `finish()`: blocks, or writes `NOT-CUT-QUALIFIED.txt` after explicit review. Then `StagedCutZip` (staged, CRC read-back, byte-verify after SAF copy).
 

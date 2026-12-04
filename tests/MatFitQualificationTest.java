@@ -18,8 +18,9 @@ import java.util.zip.ZipOutputStream;
  *  - Standard engine (VinylEngine) and a suite style (Prismatic Chevron) at 4, 6, 8 and 11 in,
  *    portrait, landscape and square.
  *  - The selected mat is authoritative: a 12x12 selection rejects any sheet larger than
- *    11 x 11 in; a 12x24 selection accepts up to 11 x 23.5 in (582 P0#3: the user's 11 in limit,
- *    stricter than Cricut's 11.5 in cutting area). Nothing is rescaled:
+ *    11 x 11 in; 585 (B5): so does a 12x24 selection (584 accepted up to 11 x 23.5 in there; the
+ *    maximum cut sheet is 11 x 11 in, registration marks included, stricter than Cricut's 11.5 in
+ *    cutting area). Nothing is rescaled:
  *    accepted sheets keep exactly the requested artwork width.
  *  - The Size dialog estimate never under-reports an exporter's sheet, and the early
  *    (pre-render) refusal bound never over-reports it, so it cannot refuse a sheet that fits.
@@ -88,7 +89,8 @@ public final class MatFitQualificationTest {
                 check(short12.note.startsWith("Selected mat: 12 × 12 in"),label+": 12x12 note "+short12.note);
                 check(Math.abs(short12.w-w)<1e-6&&Math.abs(short12.h-h)<1e-6,label+": mat choice never changes the sheet");
             }
-            check(long24.note.startsWith("Selected mat: 12 × 24 in")&&long24.note.contains(fits12?"would also fit":"will not fit"),
+            check(fits12,label+": 585 12x24 selection accepts only sheets within 11 x 11 in");
+            check(long24.note.startsWith("Selected mat: 12 × 24 in")&&long24.note.contains("would also fit"),
                 label+": 12x24 note "+long24.note);
             byte[] combined=long24.files.get(CombinedLayerSvg.FILENAME);
             if(combined!=null){
@@ -101,7 +103,9 @@ public final class MatFitQualificationTest {
             System.out.printf(Locale.US,"  %-34s sheet %6.1f x %6.1f mm  12x12:%-8s 12x24:accepted%n",label,w,h,
                 fits12?"accepted":"REFUSED");
         }else{
-            check(long24.rejected.getMessage().contains("mat limit"),label+": over-limit message "+long24.rejected.getMessage());
+            // 585 (B5): a selected-mat refusal names the 11 x 11 in "cut-sheet limit" (it said "mat limit").
+            check(long24.rejected.getMessage().contains("cut-sheet limit")&&long24.rejected.getMessage().contains("never silently rescale"),
+                label+": over-limit message "+long24.rejected.getMessage());
             check(short12.rejected!=null,label+": nothing larger than 12x24 is accepted on 12x12");
             check(!(high.fits12x24),label+": estimate agrees the sheet fits no Cricut mat");
             System.out.printf(Locale.US,"  %-34s REFUSED on both mats (%s)%n",label,long24.rejected.getMessage().split(":")[0]);
@@ -138,8 +142,11 @@ public final class MatFitQualificationTest {
             "unknown mats are not selections");
         check(CricutMatPreflight.fitsMat(USABLE,USABLE,"12x12")&&!CricutMatPreflight.fitsMat(USABLE+.1,USABLE,"12x12"),"12x12 edge");
         check(CricutMatPreflight.fitsMat(USABLE,LONG,"12x24")&&CricutMatPreflight.fitsMat(LONG,USABLE,"12x24"),"12x24 both orientations");
+        check(Math.abs(LONG-USABLE)<1e-9&&!CricutMatPreflight.fitsMat(USABLE,596.9,"12x24"),"585: 12x24 long axis is the 11 in maximum, not 23.5 in");
         check(!CricutMatPreflight.fitsMat(USABLE+.1,USABLE+.1,"12x24"),"over the 11 in limit on both sides fits no mat");
-        CricutMatPreflight.requireFits(279,500,"legacy.svg",null); // no selection: legacy 12x24 limit
+        boolean legacyRefused=false; // no selection: 584 applied a legacy 12x24 limit; 585 the 11 x 11 in maximum
+        try{CricutMatPreflight.requireFits(279,500,"legacy.svg",null);}catch(IOException e){legacyRefused=e.getMessage().contains("11 × 11 in");}
+        check(legacyRefused,"585: no selection still refuses a sheet taller than 11 in");
         boolean refused=false;
         try{CricutMatPreflight.requireFits(279,500,"x.svg","12x12");}catch(IOException e){refused=true;}
         check(refused,"12x12 selection refuses a 12x24 sheet");

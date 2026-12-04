@@ -18,7 +18,8 @@ accept = s[start:end]
 order = [
     'projectSession.revision()!=openedAtEditRevision',
     'decoded=decodeProject(projectJson)',
-    'cacheCommit=ProjectEncodedOriginal.begin(getFilesDir(),encodedStage)',
+    # 585 (A4): the commit records the opening project's owner token.
+    'cacheCommit=ProjectEncodedOriginal.begin(getFilesDir(),encodedStage,openedOwner)',
     'ownership.transferToUi()',
     'cacheCommit.finish()',
     'acceptedSettings=applyDecodedProject(decoded)',

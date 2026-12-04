@@ -265,7 +265,7 @@ public final class PrismaticRibbonStylesTest {
                 SheetFrame frame=SheetFrame.of(r.widthMm,r.heightMm,true,3f,2f,null,0f,false);
                 System.out.printf(Locale.US,"  Silk %dx%d %.0fin %dms board %.1fx%.1f mm%s%n",d[0],d[1],inches,ms,
                     frame.boardWidthMm(),frame.boardHeightMm(),
-                    Math.max(frame.boardWidthMm(),frame.boardHeightMm())>(float)CricutMatPreflight.SHORT_MM?"  (larger than the 11 in 12x12 limit: refused unless the 12x24 mat is selected; see MatFitQualificationTest)":"");
+                    Math.max(frame.boardWidthMm(),frame.boardHeightMm())>(float)CricutMatPreflight.SHORT_MM?"  (larger than the 11 x 11 in maximum cut sheet: export refused; see MatFitQualificationTest)":"");
             }
         }
     }

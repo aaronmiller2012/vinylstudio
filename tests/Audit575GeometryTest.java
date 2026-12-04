@@ -49,17 +49,18 @@ public final class Audit575GeometryTest {
         check(CutSvgCompatibility.verify(svgPaths(5001, true)) == 1, "compound subpaths counted as elements");
     }
     private static void matBoundaries() throws IOException {
-        // 582 P0#3: the enforced envelope is the user's 11 in limit (11 x 11 / 11 x 23.5 in).
+        // 582 P0#3: the enforced envelope is the user's 11 in limit. 585 (B5): 11 x 11 in on either mat
+        // (584 also accepted 11 x 23.5 in as "12x24").
         check("12x12".equals(CricutMatPreflight.requiredMat(279.4, 279.4)), "short mat boundary");
-        check("12x24".equals(CricutMatPreflight.requiredMat(279.4, 596.9)), "long mat boundary");
-        check("12x24".equals(CricutMatPreflight.requiredMat(596.9, 279.4)), "rotated long mat boundary");
+        check(CricutMatPreflight.requiredMat(279.4, 596.9) == null, "585: long sheet exceeds the 11 x 11 in maximum");
+        check(CricutMatPreflight.requiredMat(596.9, 279.4) == null, "585: rotated long sheet exceeds the 11 x 11 in maximum");
         check(CricutMatPreflight.requiredMat(279.41, 279.41) == null, "oversized square accepted");
         check(CricutMatPreflight.requiredMat(279.4, 596.91) == null, "oversized long sheet accepted");
         check(CricutMatPreflight.requiredMat(292.1, 292.1) == null, "manufacturer 11.5 in sheet accepted over the 11 in limit");
         check(CricutMatPreflight.requiredMat(Double.NaN, 100) == null, "NaN accepted");
         check(CricutMatPreflight.requiredMat(100, Double.POSITIVE_INFINITY) == null, "infinite dimension accepted");
         check(CricutMatPreflight.requiredMat(0, 100) == null, "zero dimension accepted");
-        check("12x24".equals(CricutMatPreflight.requiredMat(279.4 + 16, 200 + 16)), "registration margin excluded");
+        check(CricutMatPreflight.requiredMat(279.4 + 16, 200 + 16) == null, "registration margin counted (585: no larger mat)");
         try {
             CricutMatPreflight.requireFits(279.4 + 16, 200 + 16, "marked.svg", "12x12");
             throw new AssertionError("marked oversized sheet accepted");

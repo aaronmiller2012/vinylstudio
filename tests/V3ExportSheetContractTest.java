@@ -34,9 +34,12 @@ import java.util.zip.ZipOutputStream;
  */
 public final class V3ExportSheetContractTest {
     static final float MARK_MM=7.3f, CLEAR_MM=1f, MIN_CUT=.254f;
-    // 3 in and 10 in: a large portrait width whose marked sheet (10.85 in wide with these marks) fits
-    // the 11 in Cricut cut-sheet limit (582 P0#3; it was 10.5 in against Cricut's 11.5 in).
-    static final float[] SIZES={76.2f,254f};
+    // 3 in and 8 in: a large portrait width whose marked sheet fits the 11 x 11 in maximum cut sheet.
+    // 585 (B5): was 10 in (254 mm), whose 10.85 x 12.85 in portrait sheet only fitted the withdrawn
+    // 582 12 x 24 mat allowance; the brief's 11 x 11 in maximum (registration marks included) now
+    // refuses it, which CricutSheetLimit582Test and M5ExportMatTest assert. 8 in portrait -> about
+    // 8.85 x 10.45 in, the largest whole-inch portrait width this fixture fits inside 11 x 11 in.
+    static final float[] SIZES={76.2f,203.2f};
     static final List<String> failures=new ArrayList<>();
     static int checks;
 
@@ -295,6 +298,6 @@ public final class V3ExportSheetContractTest {
             throw new AssertionError(failures.size()+" export sheet contract failures");
         }
         System.out.println("PASS export sheet contract: "+checks+" checks over standard, suite, tessellation, cell and stencil exports"+
-            " (with/without Snip base, standard/circle crop, 3 in/10 in)");
+            " (with/without Snip base, standard/circle crop, 3 in/8 in)");
     }
 }

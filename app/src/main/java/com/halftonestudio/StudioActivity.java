@@ -258,6 +258,7 @@ public class StudioActivity extends Activity {
         // Any style selection (including a restored one) supersedes a retired-style fallback;
         // restoreArtworkModes re-establishes it after its own selection when the project needs it.
         retiredLineStyleName=null;
+        final boolean wasAlternate=alternateActive();
         if(!s.equals(styleSelection()))setAlternateStatus(getString(R.string.quality_rendering));
         continuousStyle=s.is(StyleSelection.Kind.CONTINUOUS_LINE)?ContinuousLineModes.LineStyle.valueOf(s.lineStyle):null;
         tonalStencilMode=s.is(StyleSelection.Kind.TONAL_STENCIL);
@@ -267,6 +268,31 @@ public class StudioActivity extends Activity {
         offsetCellMode=s.offsetCell();bottleCapMode=s.bottleCap();fishScaleMode=s.fishScale();
         overprintCellKind=s.overprintKind;
         newStyleId=s.suiteId;
+        if(wasAlternate!=alternateActive())cancelOtherFamily(wasAlternate);
+    }
+    /**
+     * Build 585 (A3): a switch between the standard and the specialty style family (style picker,
+     * project open or new project) abandons the other family's in-flight render. Each family only
+     * cancels its own lane on a new request, so the abandoned render kept running, held the shared
+     * render budget the new style waits for, then published into hidden fields, cleared the busy
+     * indicator and started cut preparation for a style no longer shown. Its generation is bumped
+     * only when work is actually in flight, so a completed result stays reusable on the way back.
+     */
+    private void cancelOtherFamily(boolean specialtyAbandoned){
+        if(specialtyAbandoned){
+            handler.removeCallbacks(alternateDraftDebounce);
+            if(renderController.hasPending(StudioRenderController.Lane.SPECIALTY)){
+                renderController.cancel(StudioRenderController.Lane.SPECIALTY);
+                alternateGeneration++;alternateReadyGeneration=-1;
+            }
+            discardCutReadyStages();
+        }else{
+            handler.removeCallbacks(renderDebounce);
+            if(renderController.hasPending(StudioRenderController.Lane.STANDARD)){
+                renderController.cancel(StudioRenderController.Lane.STANDARD);
+                serial++;
+            }
+        }
     }
     /** The current selection, read back from the derived fields. */
     private StyleSelection styleSelection(){
@@ -357,6 +383,8 @@ public class StudioActivity extends Activity {
     private void startNewStyleCutPreparation(int token,StyleKit.Result shown,StyleKit.Result prepareFrom,int style,int variant,int colorCount){
         final StyleKit.Result generated=shown;
         cancelNewStyleCutPreparation();
+        // 585 (A3): never prepare cut geometry for a suite style that is no longer selected.
+        if(!newStyleActive()||token!=alternateGeneration)return;
         final float min=cutMinimumMm(),bridge=settings.bridgeMm;
         try{
             newStyleCutJob=renderController.cutPreparation().submit(()->{
@@ -430,7 +458,9 @@ public class StudioActivity extends Activity {
         else System.arraycopy(seq,position,seq,position+1,a-position);
         seq[position]=value;setToolInternal(3);requestAlternate();
     }
-    private int[] tessColors={0xff24252c,0xff71485e,0xffb36e89,0xffe3aa9e,0xfff1d6ba,0xff7695b1,0xff694b9d,0xffd87b45};
+    /** Initial tessellation/cell bank; also the first-activation seed of a suite style (585 C3). */
+    private static final int[] DEFAULT_TESS_COLORS={0xff24252c,0xff71485e,0xffb36e89,0xffe3aa9e,0xfff1d6ba,0xff7695b1,0xff694b9d,0xffd87b45};
+    private int[] tessColors=DEFAULT_TESS_COLORS.clone();
     /** Kept separate so a full hue scrub never destroys original swatch values. */
     private int[] tessHueBaseColors=tessColors.clone();
     private int[] tessPaletteRanks=SmartPaletteReduction.identity(8);
@@ -3088,7 +3118,10 @@ public class StudioActivity extends Activity {
                 Math.min(NewStyleColorSlots.maximumSelectable(id),newStyleCountMemory[id]));
             newStyleMatchVinyl=useCamoDefaults||newStyleManualMemory[id];
         }else{
-            newStyleColors=CamouflagePalette.defaults(id,expandNewStyleSwatches(tessColors));
+            // 585 (C3): a suite style with no memory starts from the fixed initial bank, not from the
+            // live tessellation/Stipple bank (584 leaked edited Stipple swatches and their hue into
+            // Tessellation Portrait). Identical to 584 when that bank was never edited.
+            newStyleColors=CamouflagePalette.defaults(id,expandNewStyleSwatches(DEFAULT_TESS_COLORS.clone()));
             int preferred=id==VinylStyleSuite.POP_PANELS?4:
                 (id==VinylStyleSuite.POSTER_STENCIL||VinylStyleSuite.isCraft(id))?9:
                 id==VinylStyleSuite.TESSELLATION_MOTIF?8:6;
@@ -3512,7 +3545,7 @@ public class StudioActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(9),dp(7),dp(9),dp(7));
         row.setBackground(outlined(SURFACE,selected?ACCENT:0xff536075,12));
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(7);parent.addView(row,rp);
-        TextView swatch=text("L"+(slot+1),13,contrastText(color),true);
+        TextView swatch=text(colorSheetLabel(slot),13,contrastText(color),true);
         swatch.setGravity(Gravity.CENTER);swatch.setBackground(outlined(color,0xff78889d,10));
         row.addView(swatch,new LinearLayout.LayoutParams(dp(66),dp(48)));
         LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);
@@ -4620,7 +4653,9 @@ public class StudioActivity extends Activity {
             // project still preserves its previous chosen overlap mode.
             stippleSettings.overlap=MultiColorStippleEngine.OVERPRINT;
             stippleSettings.assignment=MultiColorStippleEngine.NEAREST;
-            tessPalette="Photo-derived";
+            // 585 (C5): re-selecting Weighted Stipple keeps manually edited swatches ("Custom");
+            // "Regenerate swatches from photo" in the Colors panel replaces them on request.
+            if(!"Custom".equals(tessPalette))tessPalette="Photo-derived";
             stippleOrderNormalize();}
         else if(isLayeredSpecialtyId(idx)){tessSelectedLayer=-1;}
         else if(idx==8||idx==9){tessellationStyle=idx==8?TessellationEngine.VORONOI:TessellationEngine.GRID_MOTIF;tessSelectedLayer=-1;}
@@ -4665,7 +4700,7 @@ public class StudioActivity extends Activity {
             else ensurePreparedPhotoPalette();
         }
         alternateGeneration++;setToolInternal(1);expandToolSheet();requestAlternate();
-        if(idx==18)suggestStipplePhotoColors();
+        if(idx==18&&!"Custom".equals(tessPalette))suggestStipplePhotoColors();
     }
     /** Variations share the same carrier family; they are controls, not extra drawer styles. */
     private void singleLineVariations(LinearLayout host){
@@ -4856,7 +4891,7 @@ public class StudioActivity extends Activity {
             LinearLayout swatches=horizontal(host);
             for(int i=first;i<Math.min(tessLayerCount,first+4);i++){
                 final int index=i,color=tessColors[i];
-                TextView chip=text("L"+(i+1),12,contrastText(color),true);
+                TextView chip=text(colorSheetLabel(i),12,contrastText(color),true);
                 chip.setGravity(Gravity.CENTER);
                 chip.setBackground(outlined(color,0xff78889d,9));
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);
@@ -5422,12 +5457,12 @@ public class StudioActivity extends Activity {
     private void requestAlternate(){requestAlternate(false);}
     private void requestAlternate(boolean registrationOnly){
         scheduleEditorAutosave();
+        projectReviewProgress.invalidate();
         // Build 585 (A1): every specialty/suite edit (style switch, buttons, keyboard and
         // accessibility slider steps) belongs to the saved document, exactly like
         // requestRender(). The revision bump also invalidates the lifecycle snapshot and the
         // last verified export. Project open calls requestRender() then setDirty(false).
         if(photo!=null)projectSession.markEdited();
-        projectReviewProgress.invalidate();
         if(!registrationOnly)registrationRenderPending=false;
         stencilNeedsRender=true;
         // The current slider's TextViews remain valid during a drag. Rebuild only
@@ -6217,7 +6252,7 @@ public class StudioActivity extends Activity {
                 setExportState(ExportState.READY,"choose where to save the ZIP");
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");
-                i.putExtra(Intent.EXTRA_TITLE,ExportFileNames.cutZip(projectLabel,currentStyleName()));
+                i.putExtra(Intent.EXTRA_TITLE,ExportFileNames.cutZip(projectLabel,currentStyleName(),ready.qualified()));
                 try{startActivityForResult(i,EXPORT);}
                 catch(RuntimeException pickerFailure){
                     pendingZipExport=null;ready.releaseZip();
@@ -8355,6 +8390,16 @@ public class StudioActivity extends Activity {
         }
         group.addView(text(getString(R.string.ui_tap_a_saved_palette_to_apply),12,MUTED,false));
     }
+    /** 585 (C8): Colors numbers a swatch with its physical sheet, exactly as Layers does: with the
+     *  automatic solid Snip base, detail color i is cut as sheet L(i+2), not L(i+1). */
+    private String colorSheetLabel(int detailIndex){
+        return "L"+PhysicalLayerLayout.physicalNumber(detailIndex,underlayRequested());
+    }
+    private void addSnipBaseSheetNote(LinearLayout host,int detailColors){
+        if(!underlayRequested())return;
+        int sheets=detailColors+1;
+        host.addView(text("+ L1 solid Snip base = "+sheets+" sheets. Detail colors are cut as L2–L"+sheets+".",12,MUTED,false));
+    }
     /** Display the same physical colors that feed Layers and SVG export.
      * The main style owns the renderer, this panel owns no duplicate palette. */
     private void activeVinylSwatchesPanel(){
@@ -8362,9 +8407,10 @@ public class StudioActivity extends Activity {
             if(stippleActive())return; // Stipple has its own actual eight-chip editor below.
             LinearLayout host=group();
             section(host,"Active vinyl · "+tessLayerCount+" colors");
+            addSnipBaseSheetNote(host,tessLayerCount);
             int[] colors=java.util.Arrays.copyOf(tessColors,tessLayerCount);
             String[] labels=new String[tessLayerCount];
-            for(int i=0;i<labels.length;i++)labels[i]="L"+(i+1);
+            for(int i=0;i<labels.length;i++)labels[i]=colorSheetLabel(i);
             colorSwatchGrid(host,colors,labels,null,-1,this::editTessColor);
             if(layeredCellMode&&overprintCellKind>0){
                 host.addView(text("Opaque vinyl: L1 is the solid foundation; L2–L"+
@@ -8398,12 +8444,13 @@ public class StudioActivity extends Activity {
         }
         if(settings.layers.isEmpty())return;
         LinearLayout host=group();section(host,"Active vinyl sheets · "+settings.layers.size());
+        addSnipBaseSheetNote(host,settings.layers.size());
         int n=settings.layers.size();int[] colors=new int[n];String[] labels=new String[n];
         for(int i=0;i<n;i++){
             VinylEngine.Layer layer=settings.layers.get(i);
             colors[i]=layer.color;
             String channel=layer.cmykChannel>=0?" · "+layer.name:"";
-            labels[i]="L"+(i+1)+channel;
+            labels[i]=colorSheetLabel(i)+channel;
         }
         colorSwatchGrid(host,colors,labels,null,chosen,this::editColor);
         host.addView(text("Tap a chip to edit the exported vinyl color. Layer order is controlled only in Layers; " +
@@ -8442,8 +8489,9 @@ public class StudioActivity extends Activity {
                 // v2.50.9: RC9 accidentally returned before showing editable swatches.
                 // Always display the actual, serialized tessColors used by the engine.
                 LinearLayout derived=group();section(derived,"Vinyl swatches · "+tessLayerCount+" active / 8 available");
+                addSnipBaseSheetNote(derived,tessLayerCount);
                 derived.addView(text("Source: "+tessPalette+". Tap a swatch to edit its actual vinyl color. " +
-                    "Manual edits are kept until you choose Regenerate.",12,MUTED,false));
+                    "Manual edits are kept until you choose Regenerate swatches from photo.",12,MUTED,false));
                 for(int first=0;first<8;first+=4){
                     LinearLayout row=horizontal(derived);
                     for(int i=first;i<Math.min(first+4,8);i++){
@@ -8454,7 +8502,7 @@ public class StudioActivity extends Activity {
                         tile.setBackground(outlined(SURFACE,active?ACCENT:0xff536075,10));
                         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(73),1);
                         lp.rightMargin=dp(3);lp.bottomMargin=dp(4);row.addView(tile,lp);
-                        TextView face=text("L"+(i+1),13,contrastText(swatch),true);
+                        TextView face=text(colorSheetLabel(i),13,contrastText(swatch),true);
                         face.setGravity(Gravity.CENTER);
                         face.setBackground(outlined(swatch,0xff78889d,10));
                         tile.addView(face,new LinearLayout.LayoutParams(-1,dp(49)));
@@ -8472,6 +8520,10 @@ public class StudioActivity extends Activity {
                         });
                     }
                 }
+                // 585 (C5): the action the swatch text promises (584 had no Regenerate control).
+                if(photo!=null)action(derived,"Regenerate swatches from photo",()->{
+                    suggestStipplePhotoColors();invalidateToolPanels();setToolInternal(2);
+                });
                 action(derived,"Use all 8 colors",()->{
                     if(tessLayerCount==8)return;
                     checkpoint();invalidateStipplePhotoPaletteRequest();
@@ -8822,18 +8874,12 @@ public class StudioActivity extends Activity {
         double heightIn=widthIn*imageH/(double)imageW;
         return String.format(Locale.US,"Width %.3f in  ×  Height %.3f in",widthIn,heightIn);
     }
-    /** The selected Cricut mat. A legacy project (saved before the mat was recorded) adopts the
-     *  smallest mat its CURRENT marked sheet fits, so exports that worked keep working; the
-     *  choice is then stored in the project. Never changes the artwork size. */
+    /** The selected Cricut mat. A legacy project (saved before the mat was recorded) uses the
+     *  12 x 12 mat. 585 (B5): a mat is never inferred from the sheet size (584 silently moved such
+     *  a project to 12 x 24); the 11 x 11 in maximum cut sheet applies on either mat. Never
+     *  changes the artwork size. */
     private String selectedCricutMat(){
-        if(settings.cricutMat==null){
-            String inferred=CricutMatPreflight.MAT_12X12;
-            if(imageW>0&&imageH>0)try{
-                CricutSizeAdvisor.Estimate e=sizeEstimate(VinylEngine.toInches(settings.widthMm),true);
-                if(!e.fits12x12&&e.fits12x24)inferred=CricutMatPreflight.MAT_12X24;
-            }catch(IllegalArgumentException ignored){}
-            settings.cricutMat=inferred;
-        }
+        if(settings.cricutMat==null)settings.cricutMat=CricutMatPreflight.MAT_12X12;
         return settings.cricutMat;
     }
     private void selectCricutMat(String mat){
@@ -8848,8 +8894,10 @@ public class StudioActivity extends Activity {
      *  exporters' margins, so it only refuses sheets that cannot fit the selected mat on any
      *  export path. The writer's check on the actual marked sheet stays authoritative. */
     private boolean matPreflightRefused(){
-        if(outputDeviceId!=OutputDeviceProfile.CRICUT||imageW<=0||imageH<=0)return false;
-        final String mat=selectedCricutMat();
+        if(imageW<=0||imageH<=0)return false;
+        // 585 (B5): every cutter profile has the 11 x 11 in maximum cut sheet; only Cricut has a mat.
+        final boolean cricut=outputDeviceId==OutputDeviceProfile.CRICUT;
+        final String mat=cricut?selectedCricutMat():CricutMatPreflight.MAT_12X12;
         final CricutSizeAdvisor.Estimate low;
         final double widthIn=VinylEngine.toInches(settings.widthMm);
         try{low=CricutSizeAdvisor.minimumEstimate(widthIn,imageW,imageH,settings.registration,
@@ -8857,12 +8905,16 @@ public class StudioActivity extends Activity {
             settings.circleCrop,sizeAdvisorMarks(widthIn,true));}
         catch(IllegalArgumentException invalid){return false;} // the exporter reports the layout error
         if(CricutMatPreflight.fitsMat(low.sheetWidthMm,low.sheetHeightMm,mat))return false;
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(getString(R.string.ui_cricut_mat_size_warning))
-            .setMessage(String.format(Locale.US,"Each cut sheet is at least %.2f × %.2f in%s. "+
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(getString(cricut?R.string.ui_cricut_mat_size_warning:R.string.ui_cut_sheet_size_warning))
+            .setMessage(cricut?String.format(Locale.US,"Each cut sheet is at least %.2f × %.2f in%s. "+
                 "That does not fit the selected %s mat (cut-sheet limit %s; Cricut's stated area is %s). "+
                 "Nothing was exported and the artwork was not resized.",
                 low.sheetWidthMm/25.4,low.sheetHeightMm/25.4,settings.registration?" including registration marks":"",
-                CricutMatPreflight.matLabel(mat),CricutMatPreflight.limitLabel(mat),CricutMatPreflight.hardwareLabel(mat)))
+                CricutMatPreflight.matLabel(mat),CricutMatPreflight.limitLabel(mat),CricutMatPreflight.hardwareLabel(mat)):
+                String.format(Locale.US,"Each cut sheet is at least %.2f × %.2f in%s, larger than the %s maximum cut sheet. "+
+                "Nothing was exported and the artwork was not resized.",
+                low.sheetWidthMm/25.4,low.sheetHeightMm/25.4,settings.registration?" including registration marks":"",
+                CricutMatPreflight.limitLabel(mat)))
             .setNegativeButton("Cancel",null)
             .setNeutralButton(getString(R.string.ui_change_size),(d,w)->showFinishedSizeDialog());
         // M10: prefer keeping the 12 x 12 mat by switching the mark layout when that alone makes it fit.
@@ -8873,9 +8925,9 @@ public class StudioActivity extends Activity {
             b.setPositiveButton(better==RegistrationMarks.PLACEMENT_ABOVE_BELOW?"Use above-and-below marks":"Use corner marks",(d,w)->{
                 checkpoint();settings.markLayout=better;settings.marks=null;settings.marksAutoCompact=false;markIndex=0;
                 requestRegistrationRender();refreshShelfPanel();
-                toast("Registration marks moved so the sheet fits the "+CricutMatPreflight.matLabel(mat)+" mat. Export again.");});
-        else if(CricutMatPreflight.MAT_12X12.equals(mat)&&low.fits12x24)
-            b.setPositiveButton("Use 12 × 24 mat",(d,w)->{selectCricutMat(CricutMatPreflight.MAT_12X24);toast("Mat set to 12 × 24 in. Export again.");});
+                toast(cricut?"Registration marks moved so the sheet fits the "+CricutMatPreflight.matLabel(mat)+" mat. Export again.":
+                    "Registration marks moved so the sheet fits the "+CricutMatPreflight.limitLabel(mat)+" maximum. Export again.");});
+        // 585 (B5): no "Use 12 x 24 mat" offer; the 11 x 11 in maximum applies on either mat.
         b.show();
         return true;
     }
@@ -8982,15 +9034,19 @@ public class StudioActivity extends Activity {
                 }
                 dialog.dismiss();rebuildNavigation();
             };
-            // Do not silently accept an impossible standard-mat layout. Large
-            // Silhouette/other-cutter artwork is still permitted by explicit choice.
+            // Do not silently accept an impossible layout. 585 (B5): every cutter profile has the
+            // 11 x 11 in maximum cut sheet; a larger size is kept only by explicit choice and its
+            // export is refused until the size changes.
             try{
                 CricutSizeAdvisor.Estimate sheet=sizeEstimate(w,Math.abs(VinylEngine.toMm((float)w)-settings.widthMm)<=.005f);
-                if(cricut&&!CricutMatPreflight.fitsMat(sheet.sheetWidthMm,sheet.sheetHeightMm,mat[0])){
-                    new AlertDialog.Builder(this).setTitle(getString(R.string.ui_cricut_mat_size_warning))
-                        .setMessage(sheet.label()+". It does not fit the selected "+CricutMatPreflight.matLabel(mat[0])+
-                            " mat, so Cricut export will be refused until you choose a larger mat or a smaller width. "+
-                            "VinylStudio never silently shrinks the artwork.")
+                if(!CricutMatPreflight.fitsMat(sheet.sheetWidthMm,sheet.sheetHeightMm,cricut?mat[0]:CricutMatPreflight.MAT_12X12)){
+                    new AlertDialog.Builder(this).setTitle(getString(cricut?R.string.ui_cricut_mat_size_warning:R.string.ui_cut_sheet_size_warning))
+                        .setMessage(cricut?sheet.label()+". It does not fit the selected "+CricutMatPreflight.matLabel(mat[0])+
+                            " mat, so Cricut export will be refused until you choose a smaller width. "+
+                            "VinylStudio never silently shrinks the artwork.":
+                            String.format(Locale.US,"Cut sheet with marks %.3f × %.3f in, larger than the %s maximum cut sheet, "+
+                            "so export will be refused until you choose a smaller width. VinylStudio never silently shrinks the artwork.",
+                            sheet.sheetWidthMm/25.4,sheet.sheetHeightMm/25.4,CricutMatPreflight.limitLabel(CricutMatPreflight.MAT_12X12)))
                         .setNegativeButton(getString(R.string.ui_change_size),null)
                         .setPositiveButton(getString(R.string.ui_keep_this_size),(d,which)->accept.run()).show();
                     return;
@@ -9975,7 +10031,7 @@ public class StudioActivity extends Activity {
         if(projectSession.isSaving()){toast(getString(R.string.ui_finish_saving_before_closing_the_project));return;}
         projectSession.closeProject();
         discardCutReadyStages();
-        encodedProjectOriginal=false;
+        encodedProjectOriginal=false;encodedOriginalOwner="";
         // Synchronous on purpose: must be durable before the encoded original is deleted.
         //noinspection ApplySharedPref
         getPreferences(MODE_PRIVATE).edit().putBoolean("encodedProjectOriginal",false).commit();
@@ -10163,6 +10219,7 @@ public class StudioActivity extends Activity {
         if(nativeSourceTooLargeForPortableZip(nativeSourceFile,originalSourceSnap))
             toast(getString(R.string.ui_camera_native_source_exceeds_20_mb));
         final boolean requireArchiveOriginal=encodedProjectOriginal;
+        final String requireArchiveOwner=encodedOriginalOwner; // 585 (A4)
         final ProjectSaveSupport.Thumbnail capturedThumbnail=captureLibraryThumbnail();
         final String json,style=projectStyleName();
         try{json=toJson(settings).toString();}
@@ -10185,7 +10242,7 @@ public class StudioActivity extends Activity {
                 // Source fidelity gate: never fall back to a preview if the
                 // verified encoded original disappeared or is ambiguous.
                 final File verifiedOriginal=ProjectEncodedOriginal.requireSelected(
-                    getFilesDir(),requireArchiveOriginal);
+                    getFilesDir(),requireArchiveOriginal,requireArchiveOwner);
                 try(ProjectSourceSnapshot sources=ProjectSourceSnapshot.capture(
                     getCacheDir(),verifiedOriginal,
                     nativeSourceFile!=null&&nativeSourceFile.isFile()&&
@@ -11228,6 +11285,7 @@ public class StudioActivity extends Activity {
         if(nativeSourceTooLargeForPortableZip(nativeSourceFile,originalSourceSnap))
             toast(getString(R.string.ui_camera_native_source_exceeds_20_mb));
         final boolean requireArchiveOriginal=encodedProjectOriginal;
+        final String requireArchiveOwner=encodedOriginalOwner; // 585 (A4)
         final String snap;
         try{snap=toJson(settings).toString();}
         catch(RuntimeException|OutOfMemoryError error){reportProjectCaptureFailure(error);return;}
@@ -11242,7 +11300,7 @@ public class StudioActivity extends Activity {
                 // Source fidelity gate: never fall back to a preview if the
                 // verified encoded original disappeared or is ambiguous.
                 final File verifiedOriginal=ProjectEncodedOriginal.requireSelected(
-                    getFilesDir(),requireArchiveOriginal);
+                    getFilesDir(),requireArchiveOriginal,requireArchiveOwner);
                 stage=File.createTempFile("vinyl-project-",".zip",getCacheDir());
                 try(ProjectSourceSnapshot sources=ProjectSourceSnapshot.capture(
                         getCacheDir(),verifiedOriginal,
@@ -11447,7 +11505,7 @@ public class StudioActivity extends Activity {
     private void commitImportedPhoto(Bitmap original,PhotoCropEditor.CropResult selection){
         includeSourcePhotoInCutZip=false;currentLibraryId=null;projectLabel="Photo project";
         restoredOriginalSource=null;originalPhoto=original;settings.marks=null;settings.marksAutoCompact=false;undo.clear();redo.clear();pendingGesture.clear();
-        encodedProjectOriginal=false;projectSession.markEdited();
+        encodedProjectOriginal=false;encodedOriginalOwner="";projectSession.markEdited();
         // Synchronous on purpose: must be durable before the encoded original is deleted.
         //noinspection ApplySharedPref
         getPreferences(MODE_PRIVATE).edit().putBoolean("encodedProjectOriginal",false).commit();
@@ -11603,7 +11661,8 @@ public class StudioActivity extends Activity {
                 toast(getString(R.string.ui_project_settings_could_not_be_restored));return;
             }
             final ProjectEncodedOriginal.Commit cacheCommit;
-            try{cacheCommit=ProjectEncodedOriginal.begin(getFilesDir(),encodedStage);}
+            final String openedOwner=java.util.UUID.randomUUID().toString(); // 585 (A4)
+            try{cacheCommit=ProjectEncodedOriginal.begin(getFilesDir(),encodedStage,openedOwner);}
             catch(IOException cacheError){
                 // begin() restored the previous project's original before throwing.
                 android.util.Log.e("VinylProject","Original cache commit failed",cacheError);
@@ -11628,7 +11687,7 @@ public class StudioActivity extends Activity {
             final VinylEngine.Settings acceptedSettings=applyDecodedProject(decoded);
             pendingProjectLoads.remove(ownership);
             includeSourcePhotoInCutZip=false; // never import sharing consent from project files
-            encodedProjectOriginal=true;
+            encodedProjectOriginal=true;encodedOriginalOwner=openedOwner;
             // Synchronous on purpose: must be durable before save gates read it.
             //noinspection ApplySharedPref
             getPreferences(MODE_PRIVATE).edit().putBoolean("encodedProjectOriginal",true).commit();
@@ -12444,6 +12503,11 @@ public class StudioActivity extends Activity {
     }
     /** Whether the current editable project has a verified encoded original cache. */
     private boolean encodedProjectOriginal=false;
+    /** Build 585 (A4): owner token of the encoded-original cache this editor opened; "" when the
+     *  editor has no encoded original; null for a legacy (pre-585) editor until it is adopted.
+     *  Persisted in the same SharedPreferences edit as the editor JSON. */
+    private String encodedOriginalOwner="";
+    static final String ENCODED_ORIGINAL_OWNER_PREF="encodedOriginalOwner";
     private final ProjectPhotoStore projectPhotoStore=new ProjectPhotoStore();
     private boolean schedulePhotoJob(Runnable work){
         try {PhotoPersistenceQueue.execute(work);return true;}
@@ -12519,6 +12583,20 @@ public class StudioActivity extends Activity {
         // Retain provenance intent even if the cache is corrupt/ambiguous.
         // Otherwise subsequent save silently substitutes a sampled bitmap.
         encodedProjectOriginal=prefs.getBoolean("encodedProjectOriginal",false);
+        // 585 (A4): the owner stored WITH the editor JSON is authoritative. The flag above is
+        // committed early by open/import, before the editor that owns it is persisted; after a
+        // process death in that window it describes the other project.
+        ProjectEncodedOriginal.Restored restoredOriginal=ProjectEncodedOriginal.restore(encodedProjectOriginal,
+            prefs.contains(ENCODED_ORIGINAL_OWNER_PREF),prefs.getString(ENCODED_ORIGINAL_OWNER_PREF,""),
+            ProjectEncodedOriginal.owner(directory));
+        encodedProjectOriginal=restoredOriginal.expected;encodedOriginalOwner=restoredOriginal.owner;
+        if(restoredOriginal.adopt){
+            // Legacy editor with the legacy cache it was saved with: adopt it.
+            try{
+                String adopted=ProjectEncodedOriginal.adoptOwner(directory,java.util.UUID.randomUUID().toString());
+                encodedOriginalOwner=adopted.isEmpty()?null:adopted; // missing/corrupt: save fails closed anyway
+            }catch(IOException adoptError){encodedOriginalOwner=null;}
+        }
         final long expectedRevision=photoRevision;
         final int ticket=++startupRestoreSerial;
         startupSavedDraft=prefs.getString("draftSnipV22",null);
@@ -12642,10 +12720,14 @@ public class StudioActivity extends Activity {
         final String signature=currentLibraryId+"\u0000"+projectLabel+"\u0000"+projectSession.isDirty()+"\u0000"+
             chosenProfile+"\u0000"+(startupRestoring?startupSavedStep:workflowStep)+"\u0000"+designType+"\u0000"+
             lastStepInPhase[0]+","+lastStepInPhase[1]+","+lastStepInPhase[2]+"\u0000"+token+"\u0000"+
-            savedWorkspaceForPersistence()+","+(startupRestoring?startupSavedSubtool:activeSubtoolPosition);
+            savedWorkspaceForPersistence()+","+(startupRestoring?startupSavedSubtool:activeSubtoolPosition)+"\u0000"+encodedOriginalOwner;
         if(saved==lastPersistedEditor&&signature.equals(lastPersistedSignature))return;
         lastPersistedEditor=saved;lastPersistedSignature=signature;
-        getPreferences(MODE_PRIVATE).edit().putString("editor",saved.editor)
+        android.content.SharedPreferences.Editor editorPrefs=getPreferences(MODE_PRIVATE).edit();
+        // 585 (A4): the encoded-original owner is written in the SAME edit as the editor JSON.
+        if(encodedOriginalOwner!=null)editorPrefs.putString(ENCODED_ORIGINAL_OWNER_PREF,encodedProjectOriginal?encodedOriginalOwner:"");
+        else editorPrefs.remove(ENCODED_ORIGINAL_OWNER_PREF);
+        editorPrefs.putString("editor",saved.editor)
             .putString("currentLibraryId",currentLibraryId)
             .putString("currentLibraryName",projectLabel)
             .putBoolean("editorDirty",projectSession.isDirty())
@@ -13058,7 +13140,7 @@ public class StudioActivity extends Activity {
         projectSession.invalidateLoads();cancelStartupRestore();
         Bitmap sample=VinylTutorialSample.create();
         NativeOriginalPhoto.clear(getFilesDir());restoredOriginalSource=null;originalPhoto=sample;projectLabel="Sample flower";
-        encodedProjectOriginal=false;
+        encodedProjectOriginal=false;encodedOriginalOwner="";
         // Synchronous on purpose: must be durable before the encoded original is deleted.
         //noinspection ApplySharedPref
         getPreferences(MODE_PRIVATE).edit().putBoolean("encodedProjectOriginal",false).commit();
@@ -13184,11 +13266,16 @@ public class StudioActivity extends Activity {
         updateEditorSubtitle();
     }
     /** Display name of the selected style, for export file names (B5). */
+    /** Picker name of a tessellation-family style (the names in the Multilayer style grid). */
+    static String tessellationStyleName(int style){
+        return style==TessellationEngine.VORONOI?"Voronoi Mosaic":style==TessellationEngine.STIPPLE?"Weighted Stipple":"Grid Mosaic";
+    }
     String currentStyleName(){
         if(newStyleActive())return VinylStyleSuite.NAMES[newStyleId];
         if(tonalStencilMode)return "Tonal Stencil";
         if(layeredCellMode)return overprintCellKind>0?LayeredCellPortraitEngine.overprintName(overprintCellKind):fishScaleMode?"Fish Scales":bottleCapMode?"Bottle Caps":offsetCellMode?"Offset Cells":"Layered Cells";
-        if(tessellationMode)return tessellationStyle==TessellationEngine.VORONOI?"Voronoi Mosaic":"Grid Mosaic";
+        // 585 (C10): Weighted Stipple was named "Grid Mosaic" in its ZIP title, run folder and diagnostics.
+        if(tessellationMode)return tessellationStyleName(tessellationStyle);
         if(mazePortraitMode)return "Maze";
         if(continuousStyle!=null)return continuousStyle.toString().replace('_',' ');
         return settings.pattern>=0&&settings.pattern<VinylEngine.PATTERNS.length?VinylEngine.PATTERNS[settings.pattern]:"cut";

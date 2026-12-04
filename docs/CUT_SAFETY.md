@@ -4,7 +4,7 @@
 
 - **Cutter:** Cricut Explore Air 2. The usable area of a 12×12 mat is about **11.5×11.5 in (292.1 mm)**.
   - 12×24 mats are supported deliberately: the 11 × 14 and 12 × 16 presets need them, and the Size dialog makes the user explicitly keep a size that won't fit 12×12.
-  - Sheets above 11.5×23.5 in are rejected.
+  - Sheets above 11 × 11 in (registration marks included) are rejected on either mat, and for every other cutter profile (585; earlier builds allowed 11 × 23.5 in on a 12 × 24 mat and no limit for other cutters).
   - Every Cricut cut ZIP states the required mat in `CRICUT-MAT.txt` (`CricutMatPreflight.requiredMat`).
   - An 11 in-wide marked sheet (8 mm margins, 295.4 mm) is wider than every Cricut mat's 11.5 in short side and is rejected. Circle-crop compaction can avoid this.
 - **Material minimums** come from `CutMaterialProfile.java:12-15`: minimum feature 0.65–1.10 mm depending on the profile. `Settings.minimumMm` defaults to 0.8 mm, and `bridgeMm` to 0.5 mm.

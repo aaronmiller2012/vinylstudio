@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """582 audit P0#3: one Cricut cut-sheet envelope, the user's 11 in limit.
 
-CricutMatPreflight owns the enforced limit (11 x 11 in on 12x12; 11 x 23.5 in on 12x24) and
+CricutMatPreflight owns the enforced limit (11 x 11 in on 12x12; 585 B5: also 11 x 11 in on 12x24,
+the 582 assumption of 11 x 23.5 in is withdrawn, and every other cutter profile gets the same
+maximum through requireMaximumSheet) and
 keeps the manufacturer area (11.5 in) for messages only. Every consumer reads it from there:
 the size advisor, circular-mark padding, the early refusal, and the writer's fail-closed
 check of every actual sheet and of the combined single-upload SVG. CricutSheetLimit582Test
@@ -11,7 +13,7 @@ from pathlib import Path
 import re
 src = Path('app/src/main/java/com/halftonestudio')
 pre = (src / 'CricutMatPreflight.java').read_text()
-assert 'static final double LIMIT_SHORT_IN=11.0,LIMIT_LONG_IN=23.5;' in pre
+assert 'static final double LIMIT_SHORT_IN=11.0,LIMIT_LONG_IN=11.0;' in pre
 assert 'static final double HARDWARE_SHORT_IN=11.5,HARDWARE_LONG_IN=23.5;' in pre
 assert 'static final double SHORT_MM=LIMIT_SHORT_IN*25.4;' in pre and 'static final double LONG_MM=LIMIT_LONG_IN*25.4;' in pre
 # The manufacturer area never decides a fit.
@@ -32,7 +34,7 @@ assert 'final float makerShortMm=(float)CricutMatPreflight.SHORT_MM;' in (src / 
 
 # The writer checks every actual sheet and the combined upload against the selected mat.
 w = (src / 'CutSheetZipWriter.java').read_text()
-assert 'if(outputDeviceId==OutputDeviceProfile.CRICUT)\n            CricutMatPreflight.requireFits(report.widthMm,report.heightMm,name,selectedMat);' in w
+assert 'if(outputDeviceId==OutputDeviceProfile.CRICUT)\n            CricutMatPreflight.requireFits(report.widthMm,report.heightMm,name,selectedMat);\n        else CricutMatPreflight.requireMaximumSheet(report.widthMm,report.heightMm,name);' in w
 assert 'CricutMatPreflight.requireFits(whole.widthMm,whole.heightMm,CombinedLayerSvg.FILENAME,selectedMat);' in w
 # Every cut writer selects the mat.
 for f in ('StudioActivity.java', 'SuiteExportWriter.java'):

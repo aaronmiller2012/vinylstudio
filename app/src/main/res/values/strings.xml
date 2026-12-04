@@ -327,6 +327,7 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="ui_finished_artwork_size">Finished artwork size</string>
     <string name="ui_apply_size">Apply size</string>
     <string name="ui_cricut_mat_size_warning">Cricut mat size warning</string>
+    <string name="ui_cut_sheet_size_warning">Cut sheet size warning</string>
     <string name="ui_change_size">Change size</string>
     <string name="ui_keep_this_size">Keep this size</string>
     <string name="ui_place_at_least_3_points_to">Place at least 3 points to close</string>

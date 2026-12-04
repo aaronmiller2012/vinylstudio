@@ -19,7 +19,12 @@ public final class V3Beta25SnipMatTest {
         try{CricutMatPreflight.requireFits(315.544,315.544,"oversized.svg");}
         catch(IOException bad){rejected=bad.getMessage().contains("mat limit");}
         ok(rejected,"Cricut oversized 11-inch legacy sheet not rejected");
-        CricutMatPreflight.requireFits(279,596.0,"long-mat.svg");
+        // 585 (B5): 584 accepted a 279 x 596 mm sheet as a 12x24 sheet; the 11 x 11 in maximum refuses it.
+        rejected=false;
+        try{CricutMatPreflight.requireFits(279,596.0,"long-mat.svg");}
+        catch(IOException expected){rejected=expected.getMessage().contains("11 × 11 in");}
+        ok(rejected,"585: 11 x 23.5 in sheet refused by the 11 x 11 in maximum");
+        CricutMatPreflight.requireFits(279,279,"max-sheet.svg");
         rejected=false;
         try{CricutMatPreflight.requireFits(300,600,"too-long.svg");}
         catch(IOException expected){rejected=true;}
