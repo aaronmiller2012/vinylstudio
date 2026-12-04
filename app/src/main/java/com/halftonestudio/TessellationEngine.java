@@ -73,7 +73,7 @@ public final class TessellationEngine {
                 .append("-layer-").append(layer+1).append("\" fill=\"")
                 .append(String.format(Locale.US,"#%06X",options.colors[layer]&0xffffff)).append("\" stroke=\"none\">\n");
             for(Tile t:tiles){CancellationCheckpoint.check();if(t.layer!=layer)continue;
-                if(stipple==null){
+                if(stipple==null&&t.holes.length==0){
                     s.append("<path d=\"M");for(int i=0;i<t.xy.length;i+=2){if(((i)&63)==0)CancellationCheckpoint.check();if(i>0)s.append(" L");
                         s.append(f(marksPadding+t.xy[i]*scale)).append(' ').append(f(marksPadding+t.xy[i+1]*scale));}
                     s.append(" Z\"/>\n");
@@ -192,73 +192,9 @@ public final class TessellationEngine {
         }
         return true;
     }
-    private static float[] gridMotif(float x,float y,float w,float h,float tone,float pad,int seed){
-        float cx=x+w/2,cy=y+h/2;
-        float available=Math.min(w,h)-2*pad;
-        if(available<1.4f)return new float[0];
-        // Larger shapes for darker photo tone: one CLOSED silhouette per tile.
-        float ink=.38f+.53f*(1-tone/255f);
-        float rx=Math.max(.5f,(w*.5f-pad)*ink),ry=Math.max(.5f,(h*.5f-pad)*ink);
-        if(rx<.7f||ry<.7f)return new float[0];
-        int family=(seed%4);
-        if(family==0){ // ellipse
-            float[] p=new float[24];for(int i=0;i<12;i++){if(((i)&63)==0)CancellationCheckpoint.check();double a=2*Math.PI*i/12;p[2*i]=cx+rx*(float)Math.cos(a);p[2*i+1]=cy+ry*(float)Math.sin(a);}return p;
-        }
-        if(family==1){ // cut-safe capsule rectangle
-            float k=.42f;return new float[]{cx-rx*k,cy-ry,cx+rx*k,cy-ry,cx+rx,cy-ry*.55f,cx+rx,cy+ry*.55f,
-                cx+rx*k,cy+ry,cx-rx*k,cy+ry,cx-rx,cy+ry*.55f,cx-rx,cy-ry*.55f};
-        }
-        if(family==2){return new float[]{cx,cy-ry,cx+rx,cy,cx,cy+ry,cx-rx,cy};} // diamond
-        return new float[]{cx-rx,cy-ry*.45f,cx-rx*.45f,cy-ry,cx+rx*.45f,cy-ry,
-            cx+rx,cy-ry*.45f,cx+rx,cy+ry*.45f,cx+rx*.45f,cy+ry,cx-rx*.45f,cy+ry,cx-rx,cy+ry*.45f};
-    }
     private static boolean validPoint(int[] pixels,boolean[] mask,int w,int h,float x,float y){
         int xx=Math.min(w-1,Math.max(0,(int)x)),yy=Math.min(h-1,Math.max(0,(int)y));int i=yy*w+xx;
         return (pixels[i]>>>24)>=128&&(mask==null||mask[i]);
-    }
-    private static final class Cell {
-        final float x,y,w,h;final int depth;
-        Cell(float x,float y,float w,float h,int depth){this.x=x;this.y=y;this.w=w;this.h=h;this.depth=depth;}
-    }
-    /** Quadtree motifs: disjoint cells, precise local detail allocation and
-     * minimum physical dimensions. Four children share the parent's envelope. */
-    private static void generateAdaptiveGrid(int[] pixels,int w,int h,Options o,
-            PhotoCellImportance importance,ArrayList<Tile> output,int budget){
-        int base=Math.max(4,(int)Math.sqrt(budget*.60));
-        float cw=w/(float)base,ch=h/(float)base;
-        float minSpan=Math.max(2.7f, .70f*w/o.widthMm); // physical-size guard
-        ArrayDeque<Cell> pending=new ArrayDeque<>();
-        for(int row=0;row<base;row++)for(int col=0;col<base;col++)
-            pending.addLast(new Cell(col*cw,row*ch,cw,ch,0));
-        MultiColorStippleEngine.PhotoColorMatcher matcher=
-            new MultiColorStippleEngine.PhotoColorMatcher(o.colors,o.layerCount,null);
-        int examined=0;
-        while(!pending.isEmpty()){
-            if((examined++&255)==0&&Thread.currentThread().isInterrupted())
-                throw new java.util.concurrent.CancellationException("Grid render replaced");
-            Cell cell=pending.removeFirst();
-            float feature=importance.maxIn(cell.x,cell.y,cell.x+cell.w,cell.y+cell.h);
-            boolean split=cell.depth<2&&feature>(cell.depth==0?.21f:.42f)&&
-                cell.w>2*minSpan&&cell.h>2*minSpan&&
-                output.size()+pending.size()+4<Math.min(MAX_TILES,budget+(budget/4));
-            if(split){
-                float hw=cell.w*.5f,hh=cell.h*.5f;
-                pending.addLast(new Cell(cell.x,cell.y,hw,hh,cell.depth+1));
-                pending.addLast(new Cell(cell.x+hw,cell.y,cell.w-hw,hh,cell.depth+1));
-                pending.addLast(new Cell(cell.x,cell.y+hh,hw,cell.h-hh,cell.depth+1));
-                pending.addLast(new Cell(cell.x+hw,cell.y+hh,cell.w-hw,cell.h-hh,cell.depth+1));
-                continue;
-            }
-            float x=cell.x+cell.w*.5f,y=cell.y+cell.h*.5f;
-            if(!validPoint(pixels,o.allowedPixels,w,h,x,y))continue;
-            float pad=o.gapMm*w/o.widthMm*.65f;
-            float tone=brightness(pixels,w,h,x,y);
-            float[] poly=gridMotif(cell.x,cell.y,cell.w,cell.h,tone,pad,
-                    ((int)(cell.x*13+cell.y*29)+cell.depth)&0x7fffffff);
-            if(poly.length<6||Math.abs(area(poly))<2f||!allowed(poly,o.allowedPixels,w,h))continue;
-            int sourceColor=footprintColor(pixels,w,h,x,y,Math.min(cell.w,cell.h)*.25f);
-            output.add(new Tile(poly,matcher.choose(sourceColor),tone));
-        }
     }
     public static Result generate(int[] pixels,int width,int height,Options opts){
         if(pixels==null||width<12||height<12||pixels.length!=width*height)throw new IllegalArgumentException("Invalid image");
@@ -279,6 +215,14 @@ public final class TessellationEngine {
             }
             return new Result(width,height,o,contours,points);
         }
+        if(o.style==GRID_MOTIF){
+            // 584: aligned rectangular photo tiles with same-color union (GridMosaicEngine).
+            List<Tile> gridTiles=GridMosaicEngine.generate(pixels,width,height,o,null);
+            if(gridTiles.isEmpty())throw new IllegalArgumentException("No cuttable tiles; lower gap or raise detail");
+            Result gridResult=new Result(width,height,o,gridTiles);
+            if(gridResult.maxPaths()>MAX_PATHS_PER_LAYER)throw new IllegalArgumentException("Too many SVG paths");
+            return gridResult;
+        }
         final PhotoCellImportance importance=PhotoCellImportance.create(pixels,width,height,o.allowedPixels);
         final ArrayList<Seed> seeds=new ArrayList<>();
         final int goal=Math.min(MAX_TILES,Math.max(130,Math.round(130+o.detail*(o.style==VORONOI?15.0f:12.4f))));
@@ -286,14 +230,7 @@ public final class TessellationEngine {
         final int cols=Math.max(3,(int)Math.ceil(width/step)),rows=Math.max(3,(int)Math.ceil(height/step));
         final float cw=width/(float)cols,ch=height/(float)rows;
         final Random rng=new Random(0x7E5517A9L+width*61L+height*137L+o.detail*391L+o.style);
-        if(o.style==GRID_MOTIF){
-            ArrayList<Tile> gridTiles=new ArrayList<>();
-            generateAdaptiveGrid(pixels,width,height,o,importance,gridTiles,goal);
-            if(gridTiles.isEmpty())throw new IllegalArgumentException("No cuttable tiles; lower gap or raise detail");
-            Result gridResult=new Result(width,height,o,gridTiles);
-            if(gridResult.maxPaths()>MAX_PATHS_PER_LAYER)throw new IllegalArgumentException("Too many SVG paths");
-            return gridResult;
-        }else{
+        {
             // Give every spatial cell a base site; move high-evidence sites
             // toward real edges, not a guessed face position. Add extra sites
             // only to the strongest local regions within the global budget.
@@ -351,9 +288,7 @@ public final class TessellationEngine {
         for(int idx=0;idx<n;idx++){if(((idx)&63)==0)CancellationCheckpoint.check();
             if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("Tessellation replaced");
             Seed a=seeds.get(idx);float[] poly;
-            if(o.style==GRID_MOTIF){int row=Math.min(rows-1,(int)(a.y/ch)),col=Math.min(cols-1,(int)(a.x/cw));
-                poly=gridMotif(col*cw,row*ch,cw,ch,a.tone,pad*1.3f,idx);
-            }else{
+            {
                 poly=new float[]{0,0,width,0,width,height,0,height};
                 for(int k=0;k<n;k++){if(((k)&63)==0)CancellationCheckpoint.check();
                     if(k==idx)continue;Seed b=seeds.get(k);

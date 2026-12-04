@@ -51,6 +51,11 @@ public final class ArtworkBench584 {
 
     /** -Dtess.field=value sets a TessellationTuning experiment field (584 tree only). */
     static void applyTuning()throws Exception{
+        if(System.getProperty("grid.block")!=null){
+            try{java.lang.reflect.Field f=Class.forName("com.halftonestudio.GridMosaicEngine").getDeclaredField("block");
+                f.setAccessible(true);f.setInt(null,Integer.parseInt(System.getProperty("grid.block")));
+                System.err.println("grid block="+System.getProperty("grid.block"));}catch(ReflectiveOperationException old){}
+        }
         Class<?> t;try{t=Class.forName("com.halftonestudio.TessellationTuning");}catch(ClassNotFoundException old){return;}
         for(String k:System.getProperties().stringPropertyNames()){
             if(!k.startsWith("tess."))continue;

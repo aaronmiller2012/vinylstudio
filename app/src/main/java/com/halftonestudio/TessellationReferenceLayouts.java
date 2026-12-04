@@ -31,7 +31,7 @@ final class TessellationReferenceLayouts {
         return out;
     }
     private static void add(List<float[]> list,float[] a){
-        if(TessellationTuning.dedupeVertices)a=withoutRepeatedVertices(a);
+        if(TessellationTuning.DEDUPE_VERTICES)a=withoutRepeatedVertices(a);
         if(a.length>=6 && Math.abs(signed(a))>1e-5)list.add(ccw(a));
     }
     /** 584: a band that starts at a vertex (a=0) repeats that vertex; the zero-length edge made

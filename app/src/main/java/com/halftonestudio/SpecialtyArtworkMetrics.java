@@ -56,7 +56,7 @@ final class SpecialtyArtworkMetrics {
                 seen[id]=true;slots[id]=offset+pos;in.sheet("Color "+(id+1));
             }
             float scale=tiles.options.widthMm/tiles.width;
-            for(TessellationEngine.Tile t:tiles.tiles){guard.run();in.piece(slots[t.layer],t.xy,tiles.stipple==null?Collections.emptyList():Arrays.asList(t.holes),scale);}
+            for(TessellationEngine.Tile t:tiles.tiles){guard.run();in.piece(slots[t.layer],t.xy,Arrays.asList(t.holes),scale);}
         }else if(cells!=null){
             for(int i=0;i<cells.options.layerCount;i++)in.sheet("Color "+(i+1));float scale=cells.options.widthMm/cells.width;
             for(LayeredCellPortraitEngine.Piece p:cells.pieces){guard.run();in.piece(offset+p.layer,p.outer,p.holes,scale);}

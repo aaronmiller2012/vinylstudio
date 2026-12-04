@@ -228,6 +228,7 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="ui_stack_colors_closest_vinyl_color_each">Stack colors · closest vinyl color. Each color is cut separately. Different colors can overlap when you assemble them.</string>
     <string name="ui_this_saved_project_has_a_legacy">This saved project has a legacy overlap/assignment choice.</string>
     <string name="ui_customize_physical_layer_density_minimum_dot">Customize physical layer density, minimum dot size and stacking in Layers. Change source-derived colors in Colors.</string>
+    <string name="ui_grid_mosaic_regions_svg">Same-color tiles inside each mosaic block are cut as one piece. SVG counts come from finished vector regions, not image pixels.</string>
     <string name="ui_one_closed_shape_per_tile_svg">One closed shape per tile. SVG counts come from finished vector cells, not image pixels.</string>
     <string name="ui_rounded_bottom_scales_with_pointed_upper">Rounded-bottom scales with pointed upper joins in staggered rows. Each scale exports as its own closed vinyl polygon.</string>
     <string name="ui_photo_sampled_circular_caps_each_color">Photo-sampled circular caps. Each color is a separate non-overlapping vinyl cut sheet.</string>

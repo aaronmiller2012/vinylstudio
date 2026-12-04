@@ -1,33 +1,30 @@
 package com.halftonestudio;
 
 /**
- * Build 584 tessellation portrait-detail settings. Each technique was evaluated in isolation
- * on the private portrait fixture (A sampling, B feature preservation, C pitch/budget,
- * D tone mapping, E geometry loss) against the 583 baseline; see
- * docs/TESSELLATION_PORTRAIT_DETAIL_584.md. Package-private and deterministic: the values are
- * the shipped choices; the host experiment harness may vary them, the app never does.
+ * Build 584 tessellation portrait-detail policy. Each technique was evaluated in isolation on
+ * the private portrait fixture against the byte-identical 583 baseline (15 priority patterns x
+ * 4/8/11 in x app/max Detail); see docs/TESSELLATION_PORTRAIT_DETAIL_584.md. Promoted:
+ *  E  repeated-vertex removal (Triangular Ribbon Weave apex bands were degenerate and were all
+ *     inset-rejected, exposing the base: 566 rejects -> 0 at 8 in);
+ *  C  subject-only cell budget for every layout, a density boost for the classic layouts
+ *     (583 had ~31 tiles across at max Detail), size-aware pitch, and a smallest-tile floor so
+ *     that no tile family of a tessellation is inset away;
+ *  B  two-tone sampling: a tile straddling a strong photo edge takes its larger side's color.
+ * Rejected (no measurable benefit or worse): adaptive supersampling, the fine interior
+ * fallback grid, and stronger tone normalization (more same-swatch clumping, lower SSIM).
+ * Constants only: the application has no runtime switches for these.
  */
 final class TessellationTuning {
     private TessellationTuning(){}
-    // E: remove consecutive duplicate vertices (Triangular Ribbon Weave apex bands were
-    // degenerate, so every apex tile failed the inset and exposed the base).
-    static boolean dedupeVertices=false;
-    // C: count only subject cells against the cell budget for every layout (reference
-    // layouts already did); scale the tiles-across target with physical size.
-    static boolean subjectBudget=false;
-    static float sizeExponent=0f;
-    // A: photo sampling. grid = samples per axis (583: 7); adaptiveGrid raises it with tile
-    // size in source pixels up to maxGrid; interiorFallback re-samples tiny/concave tiles on a
-    // finer grid before falling back to the vertex average.
-    static int grid=7;
-    static boolean adaptiveGrid=false;
-    static int maxGrid=15;
-    static boolean interiorFallback=false;
-    // B: feature-preserving tile color: for tiles whose samples split into two clearly
-    // different tones, use the larger tone cluster instead of the blurred mean.
-    static boolean clusterEdges=false;
-    static float clusterSplit=.18f;
-    // D: tone mapping (583: strength per family, clamp 0.085 in CIELAB L 0..1).
-    static float toneStrengthScale=1f;
-    static float toneClamp=.085f;
+    static final boolean DEDUPE_VERTICES=true;
+    static final boolean SUBJECT_BUDGET=true;
+    /** Tiles-across multiplier exponent of (width / 8 in), never below 1 (never coarser). */
+    static final float SIZE_EXPONENT=.5f;
+    /** Fraction of the reference-layout density boost (1 + .9 Detail) given to classic layouts. */
+    static final float LEGACY_DENSITY=1f;
+    /** Half-width (mm) the smallest tile of a pattern must keep after the weed-gap inset. */
+    static final float FEATURE_HALF_WIDTH_MM=.45f;
+    /** Luminance spread (0..1) above which a tile's samples are split into two tones. */
+    static final boolean CLUSTER_EDGES=true;
+    static final float CLUSTER_SPLIT=.18f;
 }

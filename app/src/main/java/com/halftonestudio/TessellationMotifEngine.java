@@ -268,17 +268,7 @@ public final class TessellationMotifEngine {
     private static float centroid(float[] p,boolean horizontal){double s=0;for(int i=horizontal?0:1;i<p.length;i+=2)s+=p[i];return (float)(s/(p.length/2));}
     private static int photoRgb(StyleKit.Source s,float[] polygon,float detailEmphasis){
         float[] box=bounds(polygon);
-        int n=TessellationTuning.grid;
-        if(TessellationTuning.adaptiveGrid){
-            // Bounded supersampling: about one sample per source pixel across the tile.
-            float span=Math.max(box[2]-box[0],box[3]-box[1])/s.mmPerPx;
-            n=Math.max(n,Math.min(TessellationTuning.maxGrid,(int)Math.ceil(span)));
-        }
-        int color=sampleTile(s,polygon,box,n,detailEmphasis);
-        if(color==0&&TessellationTuning.interiorFallback&&n<TessellationTuning.maxGrid*2)
-            // A tiny or concave tile can hide between the coarse samples: look again,
-            // still strictly inside the polygon and the Snip, before the vertex average.
-            color=sampleTile(s,polygon,box,TessellationTuning.maxGrid*2,detailEmphasis);
+        int color=sampleTile(s,polygon,box,7,detailEmphasis);
         if(color!=0)return color;
         float x=centroid(polygon,true),y=centroid(polygon,false);
         return s.validAt(x,y)?s.colorAt(x,y):0;
@@ -288,7 +278,7 @@ public final class TessellationMotifEngine {
      * dithering or changing a user's chosen palette. Samples outside the Snip or the polygon
      * never influence tone (including at the page perimeter). Returns 0 with no sample. */
     private static int sampleTile(StyleKit.Source s,float[] polygon,float[] box,int n,float detailEmphasis){
-        final boolean cluster=TessellationTuning.clusterEdges;
+        final boolean cluster=TessellationTuning.CLUSTER_EDGES;
         float[] lum=cluster?new float[n*n]:null;int[] rgb=cluster?new int[n*n]:null;float[] wt=cluster?new float[n*n]:null;
         int count=0;
         double r=0,g=0,b=0,weightTotal=0;
@@ -320,7 +310,7 @@ public final class TessellationMotifEngine {
     private static int dominantTone(int[] rgb,float[] lum,float[] wt,int count){
         float lo=Float.POSITIVE_INFINITY,hi=Float.NEGATIVE_INFINITY;
         for(int i=0;i<count;i++){lo=Math.min(lo,lum[i]);hi=Math.max(hi,lum[i]);}
-        if(hi-lo<TessellationTuning.clusterSplit)return 0;
+        if(hi-lo<TessellationTuning.CLUSTER_SPLIT)return 0;
         float c0=lo,c1=hi;
         for(int it=0;it<6;it++){
             double s0=0,w0=0,s1=0,w1=0;
@@ -328,7 +318,7 @@ public final class TessellationMotifEngine {
             if(w0==0||w1==0)return 0;
             c0=(float)(s0/w0);c1=(float)(s1/w1);
         }
-        if(c1-c0<TessellationTuning.clusterSplit)return 0;
+        if(c1-c0<TessellationTuning.CLUSTER_SPLIT)return 0;
         double r=0,g=0,b=0,w=0,wOther=0;
         double w0=0,w1=0;
         for(int i=0;i<count;i++){if(Math.abs(lum[i]-c0)<=Math.abs(lum[i]-c1))w0+=wt[i];else w1+=wt[i];}
@@ -390,14 +380,21 @@ public final class TessellationMotifEngine {
         // and the existing 2300-cell/4800-path hard safety budgets.
         final boolean reference=o.pattern>=INTERLOCKING_BASKET;
         final float fractionalDetail=o.detail/100f;
-        final float densityBoost=reference?1f+.90f*fractionalDetail:1f;
+        final float densityBoost=reference?1f+.90f*fractionalDetail:
+            1f+.90f*fractionalDetail*TessellationTuning.LEGACY_DENSITY;
         float across=(10f+21f*fractionalDetail)*densityBoost;
         // 584: a larger sheet carries proportionally more physical tiles at the same Detail;
         // never fewer than 583 (factor >= 1). The 2.6 mm floor and both budgets still apply.
-        if(TessellationTuning.sizeExponent>0f)
-            across*=(float)Math.max(1.0,Math.pow(o.widthMm/203.2,TessellationTuning.sizeExponent));
+        across*=(float)Math.max(1.0,Math.pow(o.widthMm/203.2,TessellationTuning.SIZE_EXPONENT));
         float unit=Math.max(2.6f,o.widthMm/across);
-        final boolean subjectBudget=reference||TessellationTuning.subjectBudget;
+        if(!reference){
+            // Never coarser than 583; finer only while every tile family survives the inset.
+            float unit583=Math.max(2.6f,o.widthMm/(10f+21f*fractionalDetail));
+            float worstMargin=o.gapMm*.5f+.34f*o.gapMm*.24f+src.mmPerPx*.75f;
+            float floor=(worstMargin+TessellationTuning.FEATURE_HALF_WIDTH_MM)/smallestInradiusPerUnit(o.pattern);
+            unit=Math.max(unit,Math.min(unit583,floor));
+        }
+        final boolean subjectBudget=reference||TessellationTuning.SUBJECT_BUDGET;
         List<float[]> cells=null;
         for(int tryNum=0;tryNum<9;tryNum++){
             StyleKit.checkCancelled();cells=tiles(o.pattern,src.widthMm,src.heightMm,unit);
@@ -479,6 +476,21 @@ public final class TessellationMotifEngine {
         res.summary="Tessellation Portrait: "+PATTERNS[o.pattern]+", "+used+
             " photo-colored tiles, "+o.layerCount+" sheets";
         return res;
+    }
+    private static final float[] INRADIUS_PER_UNIT=new float[PATTERN_SLOT_COUNT];
+    /** Largest inset distance (per unit length) that the pattern's smallest convex tile survives,
+     * measured once on a sample patch with the production inset. Deterministic and cached. */
+    static synchronized float smallestInradiusPerUnit(int pattern){
+        if(INRADIUS_PER_UNIT[pattern]>0f)return INRADIUS_PER_UNIT[pattern];
+        final float unit=10f,size=200f;float best=Float.POSITIVE_INFINITY;
+        for(float[] t:buildTiles(pattern,size,size,unit)){
+            float[] b=bounds(t);if(b[0]<20||b[1]<20||b[2]>size-20||b[3]>size-20)continue;
+            float lo=0f,hi=unit*2f;
+            for(int i=0;i<22;i++){float mid=(lo+hi)*.5f;if(inset(t,mid).length>=6)lo=mid;else hi=mid;}
+            if(lo>1e-4f)best=Math.min(best,lo);
+        }
+        float ratio=Float.isFinite(best)?best/unit:.05f;
+        INRADIUS_PER_UNIT[pattern]=ratio;return ratio;
     }
     /** Rotation- and direction-invariant key of a cell polygon at 0.001 mm resolution. */
     static String cellKey(float[] p){

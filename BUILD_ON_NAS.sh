@@ -114,6 +114,7 @@ bash tests/run-v3-release-hardening-gate.sh
 bash tests/run-v3-audit575-gate.sh
 bash tests/run-v3-single-line-retirement-584-gate.sh
 bash tests/run-v3-digital-camo-dots-584-gate.sh
+bash tests/run-v3-artwork-detail-584-gate.sh
 bash tests/run-v3-s573-stabilization-gate.sh
 bash tests/run-v3-export-572-gate.sh
 bash tests/run-v3-m10-gate.sh

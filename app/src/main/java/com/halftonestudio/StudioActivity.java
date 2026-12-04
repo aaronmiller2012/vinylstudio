@@ -4942,7 +4942,8 @@ public class StudioActivity extends Activity {
         slider(host,"Tile detail",tessDetail,10,100,5,v->{tessDetail=Math.round(v);});
         if(tessellationStyle==TessellationEngine.VORONOI)
             slider(host,"Edge-aware detail",tessEdge*100,0,100,10,v->{tessEdge=v/100f;});
-        host.addView(text(getString(R.string.ui_one_closed_shape_per_tile_svg),12,MUTED,false));
+        host.addView(text(getString(tessellationStyle==TessellationEngine.GRID_MOTIF?
+            R.string.ui_grid_mosaic_regions_svg:R.string.ui_one_closed_shape_per_tile_svg),12,MUTED,false));
     }
     /** Artist-facing controls; keep the 2–8 swatches in the existing color workspace. */
     private void layeredControls(LinearLayout host){
