@@ -61,9 +61,22 @@ public final class V3PopPosterStylesTest {
             ok(sheet.color==colors[slot],"color-to-layer mapping L"+(slot+1));
         }
         ok(fingerprint(output)==fingerprint(VinylStyleSuite.generate(pixels,w,h,cfg)),"nondeterministic rendering");
-        // Every physical swatch must reach the real shared SVG and R13 DXF writer.
+        // 585 (B5): the 10 in Poster with registration marks is a 10.00 x 11.33 in sheet, beyond the
+        // 11 x 11 in maximum cut sheet on every cutter: refused, never rescaled.
+        boolean refused=false;
+        try(ZipOutputStream zip=new ZipOutputStream(new ByteArrayOutputStream())){
+            CutSheetZipWriter writer=new CutSheetZipWriter(zip,OutputDeviceProfile.GENERIC_SVG,cfg.minimumMm,true);
+            writer.put("poster-L1.svg",NewStyleExport.layerSvg(output,0,false,0,3f,2f,null,cfg.minimumMm));writer.finish();
+        }catch(java.io.IOException ex){refused=ex.getMessage().startsWith("Maximum cut sheet")&&ex.getMessage().contains("never silently rescale");}
+        ok(refused,"10 in Poster sheet beyond the 11 x 11 in maximum was not refused");
+        // Every physical swatch must reach the real shared SVG and R13 DXF writer (9 in: inside the maximum).
+        float savedWidth=cfg.widthMm;PopPosterEngine.Options savedPoster=cfg.popPoster;
+        cfg.widthMm=228.6f;cfg.popPoster=PopPosterEngine.preset(PopPosterEngine.POSTER,0,228.6f);
+        StyleKit.Result fits=VinylStyleSuite.generate(pixels,w,h,cfg);
+        cfg.widthMm=savedWidth;cfg.popPoster=savedPoster;
+        ok(fits.layers.size()==9,"9 in Poster lost sheets: "+fits.layers.size());
         for(int index=0;index<9;index++){
-            String svg=NewStyleExport.layerSvg(output,index,false,0,3f,2f,null,cfg.minimumMm);
+            String svg=NewStyleExport.layerSvg(fits,index,false,0,3f,2f,null,cfg.minimumMm);
             for(int device:new int[]{OutputDeviceProfile.GENERIC_SVG,OutputDeviceProfile.SILHOUETTE_BASIC}){
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();
                 try(ZipOutputStream zip=new ZipOutputStream(bytes)){

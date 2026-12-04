@@ -86,8 +86,10 @@ public final class V3ReleaseHardeningTest {
         System.out.println("PASS A staged export verified-before-copy; mixed SVG/DXF prohibited");
     }
     private static String manyCircles(int n){
-        StringBuilder s=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='2000mm' height='2000mm' viewBox='0 0 2000 2000'>");
-        for(int i=0;i<n;i++)s.append("<circle cx='").append(3+(i%90)*10).append("' cy='").append(3+(i/90)*10).append("' r='1'/>");
+        // 585 (B5): packed inside the 11 x 11 in maximum cut sheet (was a 2000 mm sheet); the test is
+        // about the circle-inspection budget, not the sheet size.
+        StringBuilder s=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='270mm' height='270mm' viewBox='0 0 270 270'>");
+        for(int i=0;i<n;i++)s.append("<circle cx='").append(3+(i%130)*2).append("' cy='").append(3+(i/130)*2).append("' r='0.5'/>");
         return s.append("</svg>").toString();
     }
     private static void safetyChecks()throws Exception{

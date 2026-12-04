@@ -13,7 +13,8 @@ import java.util.Locale;
 public final class V3DenseCutSheetTest {
     private static void ok(boolean yes,String what){if(!yes)throw new AssertionError(what);}
     private static String manyRectangles(boolean collide){
-        StringBuilder svg=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='280mm' height='280mm' viewBox='0 0 280 280'>");
+        // 585 (B5): 279 mm, inside the 11 x 11 in maximum cut sheet (was 280 mm = 11.02 in).
+        StringBuilder svg=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='279mm' height='279mm' viewBox='0 0 279 279'>");
         for(int row=0;row<62;row++)for(int col=0;col<62;col++){
             double x=3+col*4,y=3+row*4;
             svg.append("<rect x='").append(x).append("' y='").append(y).append("' width='1' height='1'/>");
@@ -22,7 +23,7 @@ public final class V3DenseCutSheetTest {
         return svg.append("</svg>").toString();
     }
     private static String manyStars(){
-        StringBuilder svg=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='280mm' height='280mm' viewBox='0 0 280 280'>");
+        StringBuilder svg=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='279mm' height='279mm' viewBox='0 0 279 279'>");
         for(int row=0;row<62;row++)for(int col=0;col<62;col++){
             double x=3+col*4,y=3+row*4;
             svg.append("<path d='");
@@ -63,9 +64,10 @@ public final class V3DenseCutSheetTest {
         archive(crossing,true);
         // An incomplete scan requires explicit acknowledgement and must put
         // a prominent NON-PRODUCTION warning in the reviewed ZIP itself.
-        StringBuilder many=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='2000mm' height='2000mm' viewBox='0 0 2000 2000'>");
-        for(int i=0;i<12001;i++)many.append("<circle cx='").append(5+(i%100)*10)
-            .append("' cy='").append(5+(i/100)*10).append("' r='1'/>");
+        // 585 (B5): 12,001 circles packed inside the 11 x 11 in maximum cut sheet (was a 2000 mm sheet).
+        StringBuilder many=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='270mm' height='270mm' viewBox='0 0 270 270'>");
+        for(int i=0;i<12001;i++)many.append("<circle cx='").append(3+(i%130)*2)
+            .append("' cy='").append(3+(i/130)*2).append("' r='0.5'/>");
         many.append("</svg>");
         boolean requiresReview=false;
         try(ZipOutputStream zip=new ZipOutputStream(new ByteArrayOutputStream())){

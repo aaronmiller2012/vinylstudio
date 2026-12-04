@@ -34,9 +34,11 @@ public final class V3MilestoneA1GeometryTest {
     static void shouldRejectMismatchedArtboards(int device)throws Exception{
         boolean rejected=false;
         try{
+            // 585 (B5): both sheets inside the 11 x 11 in maximum, so the mismatch itself is what is
+            // refused (279.8 mm now exceeds the maximum on every cutter and is refused earlier).
             zip(device,false,
-                svg(279.4,203.2,"<rect x='10' y='10' width='5' height='5'/>"),
-                svg(279.8,203.2,"<rect x='10' y='10' width='5' height='5'/>"));
+                svg(254.0,203.2,"<rect x='10' y='10' width='5' height='5'/>"),
+                svg(254.4,203.2,"<rect x='10' y='10' width='5' height='5'/>"));
         }catch(IOException expected){rejected=expected.getMessage().contains("artboard");}
         ok(rejected,"Different physical sheet dimensions were allowed: device="+device);
     }

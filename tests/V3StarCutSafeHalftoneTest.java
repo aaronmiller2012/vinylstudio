@@ -68,6 +68,20 @@ public final class V3StarCutSafeHalftoneTest {
                     FinalCutSheetSafety.Report report=FinalCutSheetSafety.inspect("star.svg",firstSvg,.254f);
                     ok(!report.outsideArtboard&&report.critical==0&&report.narrow==0&&report.unverified==0,
                         "Unsafe Star export: "+report.status()+" narrow="+report.narrow+" unknown="+report.unverified);
+                    // 585 (B5): an 11 in Star artwork with registration marks is 11.63 x 12.81 in, beyond
+                    // the 11 x 11 in maximum cut sheet on every cutter: refused, never rescaled.
+                    boolean refused=false;
+                    try(ZipOutputStream zip=new ZipOutputStream(new ByteArrayOutputStream())){
+                        CutSheetZipWriter out=new CutSheetZipWriter(zip,OutputDeviceProfile.GENERIC_SVG,.254f,false);
+                        out.put("star.svg",firstSvg);out.finish();
+                    }catch(java.io.IOException ex){refused=ex.getMessage().startsWith("Maximum cut sheet")&&ex.getMessage().contains("never silently rescale");}
+                    ok(refused,"11 in Star sheet beyond the maximum cut sheet was not refused");
+                }
+                if(inches==6){
+                    // The verified sheet reaches the shared writer at a size inside the maximum.
+                    FinalCutSheetSafety.Report report=FinalCutSheetSafety.inspect("star.svg",firstSvg,.254f);
+                    ok(!report.outsideArtboard&&report.critical==0&&report.narrow==0&&report.unverified==0,
+                        "Unsafe Star export: "+report.status()+" narrow="+report.narrow+" unknown="+report.unverified);
                     ByteArrayOutputStream buffer=new ByteArrayOutputStream();
                     try(ZipOutputStream zip=new ZipOutputStream(buffer)){
                         CutSheetZipWriter out=new CutSheetZipWriter(zip,OutputDeviceProfile.GENERIC_SVG,.254f,false);
@@ -88,6 +102,6 @@ public final class V3StarCutSafeHalftoneTest {
     }
     public static void main(String[] args){
         deterministicAreaDither();validateActualShapes();
-        System.out.println("PASS Star cut-safe size floor, compensated tone, 6/11/15in, 11in dense ZIP, impossible settings");
+        System.out.println("PASS Star cut-safe size floor, compensated tone, 6/11/15in, 6in ZIP, 11in sheet refused (11 x 11 in maximum), impossible settings");
     }
 }

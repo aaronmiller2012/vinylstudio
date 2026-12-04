@@ -45,7 +45,8 @@ public final class V3Fix8CutTuneTest {
         if(!inspect(.8f,.5f,tri).isEmpty())throw new AssertionError("equilateral triangle tips are not vinyl necks");
         // The selected weed gap is independent of minimum kept-vinyl width.
         if(StyleCutGeometryPreflight.exportGapMm(.5f,.254f)!=.5f)throw new AssertionError("requested gap must not be lowered to minimum width");
-        if(StyleCutGeometryPreflight.exportGapMm(0f,.8f)!=.25f)throw new AssertionError("gap floor must be 0.25 mm");
+        // 585 (B14): the export weed-gap floor is the 0.254 mm physical minimum (was 0.25 mm).
+        if(StyleCutGeometryPreflight.exportGapMm(0f,.8f)!=VinylEngine.MINIMUM_CUT_WIDTH_MM)throw new AssertionError("gap floor must be 0.254 mm");
         // 2. Conditioner removes a sub-minimum neck, specks and a pinhole, and
         //    its result passes the classified inspection.
         ArrayList<float[]> loops=new ArrayList<>();
