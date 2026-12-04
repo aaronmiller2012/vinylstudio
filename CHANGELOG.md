@@ -1,3 +1,38 @@
+## Build 584 (3.11.7) — Single Line retirement, tessellation and Grid Mosaic portrait detail, Digital Camo dots
+
+- **Single Line retirement.** Six Single Line styles are retired: Adaptive Hilbert, Gosper, Peano, Wunderlich, Moore and Coil.
+  - The picker, thumbnails, previews, search, favorites and recents no longer offer them (83 top-level styles, from 89).
+  - A project saved with one of them still opens with its photo, crop, Snips, colours and settings.
+  - It shows a notice and keeps the stored style name through save, reopen and undo until the user picks a replacement.
+  - Its library label reads "<Name> (retired) · choose another style".
+  - Sierpinski, Meurthe and TSP are byte-identical to 583.
+- **Tessellation portrait detail** (`docs/TESSELLATION_PORTRAIT_DETAIL_584.md`).
+  - Triangular Ribbon Weave apex bands no longer repeat a vertex, so they are no longer all rejected.
+  - The cell budget counts only subject cells.
+  - Tiles straddling a strong photo edge take two-tone colour.
+  - Pitch is size-aware.
+  - Classic layouts get a density boost where it measurably helps. Hexagon, Trihexagonal, Octagon + square, Pentagonal weave, Rhombitrihexagonal and Snub trihexagonal keep 583's density.
+  - Layouts are never finer than 583 unless every tile family stays weedable. Pieces under 1 mm² are left to the solid base.
+  - Private portrait matrix, 214 cases: SSIM 0.373 → 0.382, eyes ROI 0.311 → 0.329, beard ROI 0.463 → 0.475, sub-1 mm² pieces 18.7 → 1.4 per case.
+  - Rejected and reverted: adaptive supersampling, the fine interior fallback and stronger tone normalisation.
+- **Grid Mosaic redesign** (`GridMosaicEngine`, `docs/GRID_MOSAIC_584.md`).
+  - One centred square grid with a physical pitch: 6 mm down to 1.6 mm, finer on larger artwork.
+  - Area colour with a two-tone edge split, on the same swatch ownership as 583.
+  - Isolated cells are merged unless the photo supports them.
+  - Same-colour cells are unioned exactly inside ~10 mm mosaic blocks.
+  - Edges are straight and grid-aligned, with mitred gap insets. Hole-bearing regions export as even-odd paths.
+  - Portrait matrix, 31 cases: SSIM 0.26 → 0.41, ΔE 0.33 → 0.15, subject coverage 38% → 90%, contours 898 → 421, micro-cells 227 → 0.
+- **Digital Camo dots** (`DigitalCamoCleanup`).
+  - Base pinholes, slivers and sub-unit fragments are dissolved on the visible stack before mask conditioning.
+  - After conditioning, only cut-safe edits are made (enclosed hole fill, free island removal).
+  - Portrait matrix, 18 cases: SSIM 0.713 → 0.743, all 18 improved.
+- **Unchanged:** palettes, hue, swatches, layer counts, Poster 9 layers, CMYK accents, the 0.254 mm software cut-width floor, the 11 in sheet limit including marks, the 5,000-shape SVG limit, save/undo, and the engine budgets.
+- **Tests:**
+  - three new mandatory gates: single-line-retirement-584, digital-camo-dots-584 and artwork-detail-584, all on synthetic fixtures (99 gates in all);
+  - the new device case `m584_retired_single_line_project_recovers`;
+  - two registry-count assertions updated for the retirement (117 → 111 thumbnails).
+- **Not public:** the portrait fixture and its renders. Qualification results are recorded in the release package (QUALIFICATION-REPORT.md, DEVICE-QUALIFICATION-LOG.md).
+
 ## Build 583 (3.11.6) — device-qualified 582 integration
 
 - Integrates the 582 development line (36 commits after build 581's base) and preserves the unchanged build 581 release history by merge. The release-only 581 fixture patch is identical to handoff commit 698f33e.

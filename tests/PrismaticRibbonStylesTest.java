@@ -58,7 +58,8 @@ public final class PrismaticRibbonStylesTest {
             check(!Arrays.equals(StudioThumbnailPalette.colors(key),StudioThumbnailPalette.colors(StudioThumbnailRegistry.newStyle(26))),"own thumbnail palette "+key);
         }
         check(!VinylStyleSuite.isPrismaticRibbon(VinylStyleSuite.PRISMATIC_DIAGONAL),"Diagonal keeps its own dispatch");
-        check(StudioThumbnailRegistry.allKeys().size()==89+28,"89 top-level + 28 tessellation thumbnails");
+        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities).
+        check(StudioThumbnailRegistry.allKeys().size()==83+28,"83 top-level + 28 tessellation thumbnails");
         boolean rejected=false;
         try{VinylStyleSuite.ribbonMode(VinylStyleSuite.PRISMATIC_DIAGONAL);}catch(IllegalArgumentException e){rejected=true;}
         check(rejected,"ribbonMode rejects non-ribbon IDs");
