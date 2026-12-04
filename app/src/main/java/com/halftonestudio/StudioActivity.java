@@ -6867,6 +6867,7 @@ public class StudioActivity extends Activity {
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleCutPreparationJob(()->{
             VerifiedExportBundle.Builder stage=null;
+            final int[] found=new int[3]; // Build 585 (B6): final-sheet critical/narrow/unverified for the sealed bundle
             try{
                 // Physical cut preparation runs here, off the render loop, on
                 // a copy: only sheets the export inspector would flag change.
@@ -6890,10 +6891,10 @@ public class StudioActivity extends Activity {
                     StyleCutGeometryPreflight.inspect(cut,Math.max(.2f,minCut),minGap,500);
                 CutSafetyReviewPolicy.Decision geometryDecision=
                     CutSafetyReviewPolicy.assess(geometryWarnings,500);
-                final boolean baseUnverified=capturedBase!=null;
-                final CutSafetyReviewPolicy.Decision cutReview=baseUnverified?
-                    new CutSafetyReviewPolicy.Decision(geometryDecision.critical,
-                        geometryDecision.narrow,geometryDecision.unverified+1):geometryDecision;
+                // Build 585 (B4): a Snip base is no longer forced "unverified" here. Its sheet is
+                // inspected by the final-sheet inspector like every other sheet (SuiteExportWriter
+                // -> CutSheetZipWriter.put), which decides whether the bundle qualifies.
+                final CutSafetyReviewPolicy.Decision cutReview=geometryDecision;
                 if(cutReview.requiresConfirmation()&&!acknowledgedCutSafety){
                     postUi(()->{
                         preparingSpecialtyCutZip=false;
@@ -6924,11 +6925,12 @@ public class StudioActivity extends Activity {
                     if(includeSource&&sourceBitmap!=null)params.sourcePhoto=out->sourceBitmap.compress(Bitmap.CompressFormat.JPEG,92,out);
                     params.cancelled=()->token!=alternateGeneration||exportCancelRequested;
                     SuiteExportWriter.write(zip,params);
+                    found[0]=params.foundCritical;found[1]=params.foundNarrow;found[2]=params.foundUnverified;
                     }
                     if(token!=alternateGeneration)throw new java.util.concurrent.CancellationException("Superseded export");
                     // Main-thread offerPreparedSpecialtyBundle validates result/base/device again.
                 }
-                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());stage=null;
+                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir(),found[0],found[1],found[2]);stage=null;
                 postUi(()->offerPreparedSpecialtyBundle(verified,token,targetForThisExport,capturedBase));
             }catch(FinalCutReviewRequired unverified){
                 if(stage!=null)stage.close();
@@ -7093,25 +7095,17 @@ public class StudioActivity extends Activity {
         if(reviewed&&reviewedGeneration!=renderToken){
             toast(getString(R.string.ui_artwork_changed_review_cut_geometry_again));return;
         }
-        // Alternate vector formats do not yet share a proven general-purpose
-        // final-contour oracle. Do not present them as certified cut-safe.
-        boolean penOnly=maze!=null||(style!=null&&!curveOutput&&
-            style!=ContinuousLineModes.LineStyle.SPIRAL);
-        if(!reviewed&&!penOnly){
-            new AlertDialog.Builder(this).setTitle("Cut safety not fully verified")
-                .setMessage("This export uses final vector geometry, but a complete " +
-                    "same-sheet contact/neck analysis is not yet available for this style. " +
-                    "Inspect each physical cut layer and test-cut before applying vinyl. " +
-                    "Do not assume the preview proves safe blade geometry.")
-                .setNegativeButton(getString(R.string.ui_cancel_export),(d,w)->{})
-                .setPositiveButton(getString(R.string.ui_export_with_review),(d,w)->exportAlternate(uri,true,renderToken))
-                .show();return;
-        }
+        // Build 585 (B1/C6): a known mat-size refusal comes first, and review is never
+        // approved before inspection. The first pass exports unapproved: every final sheet
+        // is inspected by CutSheetZipWriter (FinalCutSheetSafety), a clean bundle qualifies,
+        // and findings raise FinalCutReviewRequired with the real counts, which offers the
+        // INSPECTION-ONLY ZIP below. The old generic pre-approval dialog hid those counts.
         if(matPreflightRefused())return;
         preparingSpecialtyCutZip=true;
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleCutPreparationJob(()->{
             VerifiedExportBundle.Builder stage=null;
+            final int[] found=new int[3]; // Build 585 (B6): final-sheet critical/narrow/unverified for the sealed bundle
             try{
                 stage=VerifiedExportBundle.builder(getCacheDir());
                 {
@@ -7298,12 +7292,12 @@ public class StudioActivity extends Activity {
                         putZip(zip,"cut-checks.csv",cutChecks.toString());
                         putZip(zip,"README.txt",layers.status()+"\nCut and apply the base first; add overlays in file-number order. Cut support regions may overlap across DIFFERENT vinyl colors, but there are no intentionally overlapping contours within a single color. All registration marks share physical coordinates. Preview represents the actual stacked masks. Inspect thin features and test cut before production.\n");
                     } else throw new IOException("Artwork has not generated");
-                    cuts.finish();writeOutputHandoff(zip,targetForThisExport);
+                    cuts.finish();writeOutputHandoff(zip,targetForThisExport);found[0]=cuts.criticalFindingCount();found[1]=cuts.narrowFindingCount();found[2]=cuts.unknownFindingCount();
                 }
                 if(renderToken!=alternateGeneration)throw new java.util.concurrent.CancellationException("Superseded export");
                 // Final underlay/readiness check runs on the UI thread when the stage is offered.
                 }
-                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());stage=null;
+                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir(),found[0],found[1],found[2]);stage=null;
                 postUi(()->offerPreparedSpecialtyBundle(verified,renderToken,targetForThisExport,capturedBase));
             }catch(FinalCutReviewRequired unverified){
                 if(stage!=null)stage.close();
@@ -10972,16 +10966,12 @@ public class StudioActivity extends Activity {
         if((alternateActive()?!specialtyFinalReady():!standardFinalReady())||base!=currentUnderlay()){
             toast(getString(R.string.ui_complete_the_final_render_before_exporting));return;
         }
-        if(!acknowledged){
-            new AlertDialog.Builder(this).setTitle(getString(R.string.ui_solid_base_cut_safety_review))
-                .setMessage("The solid Snip contour and its interior holes are not fully " +
-                    "qualified by the general cut-width analyzer. Inspect the cut path " +
-                    "and test a small sample before cutting this sheet.")
-                .setNegativeButton(getString(R.string.ui_cancel_export),(d,w)->{})
-                .setPositiveButton(getString(R.string.ui_export_with_review),(d,w)->exportSilhouetteOnly(uri,base,true))
-                .show();return;
-        }
+        // Build 585 (C6): refuse an oversize mat before asking the user to review cut safety,
+        // so a refused export never shows a review dialog first.
         if(matPreflightRefused())return;
+        // Build 585 (B4): the base sheet is inspected like every other final sheet
+        // (CutSheetZipWriter/FinalCutSheetSafety). The first pass is unapproved; findings raise
+        // FinalCutReviewRequired with the real counts and offer the INSPECTION-ONLY ZIP below.
         status.setText(getString(R.string.export_writing_status));
         preparingSpecialtyCutZip=true;
         final float minimumCutMm=cutMinimumMm(),minimumGapMm=settings.bridgeMm;
@@ -10989,6 +10979,7 @@ public class StudioActivity extends Activity {
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleDiskJob(()->{
             VerifiedExportBundle.Builder stage=null;
+            final int[] found=new int[3]; // Build 585 (B6): final-sheet critical/narrow/unverified for the sealed bundle
             try{
                 stage=VerifiedExportBundle.builder(getCacheDir());
                 {
@@ -11003,13 +10994,25 @@ public class StudioActivity extends Activity {
                         "Color: "+colorHex(base.color)+". Interior Snip openings are cut holes.\n"+
                         "Registration geometry is included only if enabled in the project.\n"+
                         "Your other detail layers are preserved in the project but not exported in this mode.\n");
-                    cuts.finish();writeOutputHandoff(zip,targetForThisExport);
+                    cuts.finish();writeOutputHandoff(zip,targetForThisExport);found[0]=cuts.criticalFindingCount();found[1]=cuts.narrowFindingCount();found[2]=cuts.unknownFindingCount();
                 }
                 if(base!=currentUnderlay()||(alternateActive()?!specialtyFinalReady():!standardFinalReady()))
                     throw new IOException("Solid base changed before export publication");
                 }
-                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());stage=null;
+                final PreparedExport verified=PreparedExport.seal(stage,stageZipForThisExport,getCacheDir(),found[0],found[1],found[2]);stage=null;
                 postUi(()->offerPreparedSpecialtyBundle(verified,renderToken,targetForThisExport,base));
+            }catch(FinalCutReviewRequired unverified){
+                if(stage!=null)stage.close();
+                postUi(()->{
+                    preparingSpecialtyCutZip=false;
+                    if(isFinishing()||isDestroyed()||base!=currentUnderlay())return;
+                    if(acknowledged){showStandardExportError(unverified.getMessage());return;}
+                    new AlertDialog.Builder(this).setTitle(getString(R.string.ui_solid_base_cut_safety_review))
+                        .setMessage(unverified.getMessage()+"\n\nSave an INSPECTION-ONLY ZIP with warnings? Do not cut it.")
+                        .setNegativeButton(getString(R.string.ui_cancel_export),(d,w)->{})
+                        .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->exportSilhouetteOnly(uri,base,true))
+                        .show();
+                });
             }catch(OutOfMemoryError oom){
                 if(stage!=null)stage.close();
                 postUi(()->{preparingSpecialtyCutZip=false;showExportFailure(ExportFailureText.Stage.PREPARE,oom,"Insufficient memory preparing the base sheet");});

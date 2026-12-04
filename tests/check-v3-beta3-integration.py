@@ -46,9 +46,23 @@ assert 'publishPendingZip(uri)' in picker, 'Selected URI must receive verified s
 assert 'exportZip(uri,true,result)' not in source, 'Legacy unsafe direct export must remain retired'
 assert 'ProjectSaveGate.begin()' in source
 assert 'ProjectSourceSnapshot.capture(' in source
-assert 'exportAlternate(uri,true,renderToken)' in source
-assert 'Cut safety not fully verified' in source
-assert 'exportSilhouetteOnly(uri,base,true)' in source
+# Build 585 (B1/B4/C6): specialty and Snip-base exports no longer pre-approve review with a
+# generic "Cut safety not fully verified" dialog. The first pass is unapproved, the final-sheet
+# inspector decides, and only a FinalCutReviewRequired (with real counts) offers the reviewed
+# INSPECTION-ONLY re-export. A mat refusal comes before any review dialog.
+alternate=source.split('private void exportAlternate(Uri uri,boolean reviewed,int reviewedGeneration){',1)[1].split('private void halftonePanel(){',1)[0]
+assert 'Cut safety not fully verified' not in source, 'Generic pre-inspection approval must stay retired'
+assert alternate.index('catch(FinalCutReviewRequired unverified)') < alternate.index('exportAlternate(null,true,renderToken)'), \
+    'Reviewed specialty export is offered only after final-sheet inspection refuses'
+assert alternate.index('if(matPreflightRefused())return;') < alternate.index('scheduleCutPreparationJob('), 'Mat preflight before preparation'
+silhouette=source.split('private void exportSilhouetteOnly(Uri uri,AutoSilhouetteUnderlay.Output base,boolean acknowledged){',1)[1].split('/** Standard export:',1)[0]
+assert silhouette.index('if(matPreflightRefused())return;') < silhouette.index('scheduleDiskJob('), 'Mat preflight before base export'
+assert silhouette.index('catch(FinalCutReviewRequired unverified)') < silhouette.index('exportSilhouetteOnly(uri,base,true)'), \
+    'Reviewed base export is offered only after final-sheet inspection refuses'
+assert 'AlertDialog' not in silhouette.split('scheduleDiskJob(',1)[0], 'No review dialog before the base sheet is inspected'
+# B6: every sealed specialty/suite/base bundle carries the final-sheet counts, never 0/0/0.
+assert source.count('PreparedExport.seal(stage,stageZipForThisExport,getCacheDir(),found[0],found[1],found[2])')==3
+assert 'PreparedExport.seal(stage,stageZipForThisExport,getCacheDir());' not in source
 assert 'PhotoRevisionStore.commit(' in (r/'app/src/main/java/com/halftonestudio/ProjectPhotoStore.java').read_text()
 assert 'PhotoRevisionStore.hasPhoto(dir)' in (r/'app/src/main/java/com/halftonestudio/StartupPhotoLoader.java').read_text()
 assert 'inspectionContour(p)' in (r/'app/src/main/java/com/halftonestudio/StyleCutGeometryPreflight.java').read_text()

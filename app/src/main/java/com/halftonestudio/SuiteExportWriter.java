@@ -30,6 +30,8 @@ final class SuiteExportWriter {
         AutoSilhouetteUnderlay.Output base;
         List<StyleCutGeometryPreflight.Warning> geometryWarnings=java.util.Collections.emptyList();
         PhotoWriter sourcePhoto;
+        /** Build 585 (B6): final-sheet findings, filled by write() for the sealed bundle. */
+        int foundCritical, foundNarrow, foundUnverified;
         BooleanSupplier cancelled=()->false;
     }
 
@@ -94,8 +96,8 @@ final class SuiteExportWriter {
         }
         if(p.geometryWarnings.size()>=500)
             review.append("0,0,0,Warning report limit reached; remaining cut safety is not verified\n");
-        if(base!=null)
-            review.append("1,0,0,Solid Snip base contour requires independent physical review\n");
+        // Build 585 (B4): the base sheet's findings come from the final-sheet inspector
+        // (cut-sheet-safety.csv); it is no longer flagged unconditionally here.
         aux(zip,"cut-safety-review.csv",review.toString());
         // M4: what cut prep removed, per sheet (net), so nothing is silently dropped.
         if(p.cutStage!=null)aux(zip,"cut-prep-changes.csv",p.cutStage.repair.csv(cut));
@@ -110,6 +112,7 @@ final class SuiteExportWriter {
             (VinylStyleSuite.isMaze(style)?"REFERENCE-* files are the puzzle and solution previews, not cut sheets. ":"")+
             "Inspect narrow tips and test-cut before applying.\n");
         cuts.finish();
+        p.foundCritical=cuts.criticalFindingCount();p.foundNarrow=cuts.narrowFindingCount();p.foundUnverified=cuts.unknownFindingCount();
         aux(zip,"output-target.txt",OutputDeviceProfile.handoffText(p.device));
         return cuts.sheetCount();
     }

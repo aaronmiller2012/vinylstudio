@@ -185,15 +185,23 @@ final class CutSheetZipWriter {
         return m.find()?Integer.parseInt(m.group(1),16):0;
     }
     int sheetCount(){return sheets;}
+    /** Build 585 (B1): the counts the user reviews before an inspection-only ZIP. */
+    String findingSummary(){
+        return String.format(Locale.US,"Inspection: %d critical contact(s), %d narrow feature(s), %d incomplete check(s) on %d of %d sheet(s).",
+            criticalFindingCount(),narrowFindingCount(),unknownFindingCount(),reviewSheetCount(),physicalReports.size());
+    }
     /** Why no single-upload SVG was made, or null when it was (or the export is DXF/single-sheet). */
     String combinedSkipReason(){return combinedSkipReason;}
     void finish() throws IOException {
         if(sheets<1)throw new IOException("No physical cut sheets exported");
         // A previously unseen final-sheet collision must NOT become a silent
         // publish; the user must have approved cut-geometry review first.
+        // Build 585 (B1): the refusal carries the real counts and is a FinalCutReviewRequired
+        // (still an IOException), so every caller can show them and offer an explicitly
+        // reviewed INSPECTION-ONLY ZIP; nothing is published by this unapproved pass.
         if(criticalSheetCount()>0&&!reviewApproved)
-            throw new IOException("Final cut sheets contain intersecting or invalid contours. " +
-                "No file was published. Review artwork and reduce overlapping or narrow paths.");
+            throw new FinalCutReviewRequired("Final cut sheets contain intersecting or invalid contours. " +
+                "No file was published. Review artwork and reduce overlapping or narrow paths.\n"+findingSummary());
         // Narrow contours are no more cut-qualified than invalid contacts.
         // The caller must explicitly request an inspection-only ZIP before
         // a warning-bearing specialty sheet is written.
@@ -203,7 +211,7 @@ final class CutSheetZipWriter {
                 firstNarrowSheet=report.sheet;break;
             }
             throw new FinalCutReviewRequired("Final cut sheet contains undersized or closely spaced contours. " +
-                "Use inspection-only export after reviewing the warnings: " + firstNarrowSheet);
+                "Use inspection-only export after reviewing the warnings: " + firstNarrowSheet+"\n"+findingSummary());
         }
         // A budget-exhausted or unsupported FINAL sheet is not an all-clear.
         // Preserve the legacy mixed-pen/blade handoff: those geometries are
@@ -218,7 +226,7 @@ final class CutSheetZipWriter {
                 !report.detail.contains("could not be fully parsed");
             if(report.unverified>0&&!mixedToolNoticeOnly)
                 throw new FinalCutReviewRequired("Final cut sheet inspection is incomplete. " +
-                    "Reduce detail or explicitly review unverified cutting geometry before export: "+report.sheet);
+                    "Reduce detail or explicitly review unverified cutting geometry before export: "+report.sheet+"\n"+findingSummary());
         }
         writeCombinedSvg();
         StringBuilder check=new StringBuilder("sheet,status,closed_contours,circles,open_paths,contacts,narrow,unverified,details\n");
