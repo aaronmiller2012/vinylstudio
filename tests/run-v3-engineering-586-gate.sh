@@ -6,8 +6,12 @@ set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 printf '\n===== 586 ENGINEERING GATE =====\n'
 TMP="$(mktemp -d)"; trap 'rm -rf -- "$TMP"' EXIT
-JTS="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -name 'jts-core-1.20.0.jar' 2>/dev/null | head -n 1 || true)"
-CP="$TMP${JTS:+:$JTS}"
+# The tests compile the cut stage, which needs JTS: take the pinned jar CI provides (VINYL_JTS_JAR,
+# from scripts/fetch-pinned-jts.sh), else the local Gradle cache, and stop if there is neither.
+JTS="${VINYL_JTS_JAR:-}"
+[[ -n "$JTS" ]] || JTS="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -name 'jts-core-1.20.0.jar' 2>/dev/null | head -n 1 || true)"
+[[ -n "$JTS" && -f "$JTS" ]] || { echo 'JTS 1.20.0 jar unavailable (set VINYL_JTS_JAR)' >&2; exit 4; }
+CP="$TMP:$JTS"
 TESTS=(StainedGlass586Test LayeredCellEdge586Test TopographicRepair586Test)
 SRC=(tests/census/CellCensus.java); for t in "${TESTS[@]}"; do SRC+=("tests/$t.java"); done
 javac -nowarn -J-Xmx900m -cp "$CP" -sourcepath app/src/main/java:tests/android-host-stubs -d "$TMP" "${SRC[@]}"
