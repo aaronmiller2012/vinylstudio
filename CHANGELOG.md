@@ -1,3 +1,29 @@
+## Build 586 (3.11.9) — cut geometry: Stained Glass, layered cells, Topographic, Spiral
+
+The 585 tablet census at 8 in left 17 of 108 styles inspection-only. Build 586 fixes the geometric causes in six of them. No detail is removed to pass inspection, and no style, palette, control or default is added or retired. Measurements: docs/engineering/ENGINEERING-586.md.
+
+- **Stained Glass.**
+  - Pane edges are simplified with a bounded closed simplifier, so a pane edge can no longer drift across the lead gap. 585 had 11 intersections at 8 in.
+  - Large artwork keeps its detail. At the largest exportable size (10.37 in), 585 fell back to about 100 panes; 586 keeps about 920–940, at the same render time.
+- **Bottle Caps, Fish Scales, Offset Cells, Layered Cells.**
+  - Cells crossing the 5 mm no-cut inset or the canvas edge are clipped exactly instead of pixel-traced. This removes the touching corners, 1-pixel slivers and folded edge pieces. 585 had 13 contacts on Bottle Caps and 20 contacts and overlaps on Fish Scales at 8 in.
+  - Curved Snips, circle crops and transparent cut-outs keep 585's geometry byte for byte.
+  - The Fish Scales highlight glint has the requested thickness (it was 0.62 × as thick, below the feature floor).
+  - Fish Scales and Bottle Caps use fewer, larger cells at small sizes instead of refusing (585 refused Fish Scales below about 3 in).
+- **Topographic.** Contour sheets that are too large for the raster repair grid now get the bounded windowed vector repair. Measured change in vinyl area: below 0.01 %.
+- **Spiral.**
+  - The gap between turns follows the export gap (the bridge setting) instead of a fixed 0.45 mm.
+  - The gap is measured perpendicular to the oblique turns.
+  - 585 had 5,689 width/gap findings at 8 in. The darkest ribbon is 2.7 % narrower.
+- **Unchanged:** every other style (16 of 17 tablet benchmark artworks are byte-identical to 585, Spiral being the intended change), palettes, layer counts, the 0.254 mm minimum cut width, the 11 × 11 in maximum cut sheet and registration marks.
+- **Known limitations (measured, not changed):**
+  - Chainmail sheets keep near-touch findings. A morphological fix clears them but costs minutes per artwork on the tablet.
+  - ASCII glyph strokes are thinner than the cut floor at the default spacing.
+  - Confetti and Prismatic Contour Flow keep a few findings.
+  - TSP mixes blade and drawing paths.
+  - The export review continues to report each of these.
+- **Tests:** `run-v3-engineering-586-gate` (StainedGlass586Test, LayeredCellEdge586Test, TopographicRepair586Test, SpiralGap586Test). Each fails on 585. Host census tools are in `tests/census`.
+
 ## Build 585 (3.11.8) — engineering hardening
 
 - **Maximum cut sheet 11 × 11 in (policy change).** "Maximum cut sheet: 11 × 11 inches, including registration marks" now applies on both Cricut mats and every other cutter profile, DXF included.

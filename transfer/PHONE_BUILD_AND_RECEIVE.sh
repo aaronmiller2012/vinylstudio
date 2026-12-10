@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 BASE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$BASE/PHONE_COMMON.sh"
-ARCHIVE='VinylStudio-V3-Product585-source.zip'
-APK='VinylHalftoneStudio-v3.11.8-Product585.apk'
+ARCHIVE='VinylStudio-V3-Product586-source.zip'
+APK='VinylHalftoneStudio-v3.11.9-Product586.apk'
 SOURCE_DIR='VinylStudio-V3-source'
 vinyl_init 'build-and-receive'
 # Fail locally before prompting for a NAS password.
