@@ -374,6 +374,7 @@ public class StudioActivity extends Activity {
         if(status!=null)status.setText(alternateStatus);
         artwork.invalidate();
         if((activeWorkspace==4&&tool==3)||(activeWorkspace==2&&tool==1))refreshShelfPanel();
+        else refreshExportPanelIfShown();
     }
     /** Starts background cut preparation after a FINAL suite render (UI thread). */
     private void startNewStyleCutPreparation(int token,StyleKit.Result generated,int style,int variant,int colorCount){
@@ -2693,6 +2694,13 @@ public class StudioActivity extends Activity {
     /** Refresh only the open shelf controls; preserve scroll, zoom, and canvas View identity. */
     /** A panel refresh requested while a slider was being dragged; runs at release. */
     private boolean shelfRefreshDeferred;
+    /** 586 (SM-T510): the Export panel states whether the final artwork is ready, and it is built
+     * once when opened. Rebuild it when a specialty render or its cut geometry completes, so a
+     * panel opened during the render (or a project restored onto Export) does not keep saying
+     * "not ready" after the artwork is final. */
+    private void refreshExportPanelIfShown(){
+        if(activeWorkspace==5&&tool==7)refreshShelfPanel();
+    }
     private void refreshShelfPanel(){
         invalidateToolPanels();
         // 582: never replace the panel under an active drag. Removing the SeekBar sends it
@@ -5665,7 +5673,7 @@ public class StudioActivity extends Activity {
                     // B11: Colors shows the rendered swatches and cut state, so refresh it too.
                     if((activeWorkspace==4&&tool==3)||(activeWorkspace==2&&tool==1)||(activeWorkspace==3&&tool==2)){
                         refreshShelfPanel();
-                    }
+                    }else refreshExportPanelIfShown();
                     // B12: a completed final render satisfies the request; switching workspaces must not
                     // re-render (and re-run the cut-ready stage) for unchanged suite-style artwork.
                     if(!draft)stencilNeedsRender=false;
@@ -6049,6 +6057,7 @@ public class StudioActivity extends Activity {
                     if(activeWorkspace==4 && (style!=null || mazeMode))refreshShelfPanel();
                     else if(activeWorkspace==4 && (layers!=null || cellReady!=null || mosaicReady!=null))
                         updateVisibleLayerCutLabels();
+                    else refreshExportPanelIfShown();
                     artwork.invalidate();setRenderBusy(false);if(status!=null)status.setText(alternateStatus);
                     if(!draft&&mosaicReady!=null&&mosaicReady.stipple!=null){
                         setAlternateStatus(mosaicReady.summary()+" · Preparing cut-ready dots in the background");

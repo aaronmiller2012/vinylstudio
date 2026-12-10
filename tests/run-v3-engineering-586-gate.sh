@@ -19,4 +19,6 @@ TMP2="$TMP/spiral"; mkdir -p "$TMP2"
 javac -nowarn -J-Xmx900m -sourcepath app/src/main/java:tests/android-host-stubs -d "$TMP2" \
   tests/vector-android-stubs/android/graphics/{Path,Matrix}.java tests/SpiralGap586Test.java tests/StainedGlass586Test.java
 java -ea -Djava.awt.headless=true -Xmx1500m -cp "$TMP2" com.halftonestudio.SpiralGap586Test tests/m4/photos
+# Export panel readiness (UI): source guard; the behaviour runs on the device (DeviceRegression).
+python3 tests/check-export-panel-readiness-586.py
 printf '\nPASS 586 engineering gate\n'

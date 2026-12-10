@@ -123,6 +123,26 @@ side width in the engine.
 Host: 45 sheets (3 photos × 2–11 in × detail 1/65/100) inspect clean. The maximum ribbon width
 drops 2.7 % (2.17 → 2.11 mm at 8 in).
 
+### U1 — Export panel kept "Final artwork is not ready" after the render finished
+
+**Found** on the SM-T510 during the release-exact R8 smoke test of candidate `abf3cc0`. A project saved by 585 on the Export tab
+opened under 586 directly onto Export. The Vortex Maze rendered and settled, yet the panel still said "Final artwork is
+not ready. Finish adjustments and let this style render before exporting." Leaving the tab and coming back showed the
+correct text. The same happens when Export is opened while any specialty style is still rendering.
+
+**Cause.** The Export step panel (tool 7) is built once when opened and reads `specialtyFinalReady()` at that moment.
+The suite-style render, its cut-ready publication and the legacy specialty render each rebuild only the Adjust, Colors
+or Layers panel when they finish, never Export. The code dates from before 586.
+
+**Fix.** `refreshExportPanelIfShown()` rebuilds the open Export panel (scroll kept, no render requested) at those three
+completion points. Export eligibility itself was never affected: it is checked again when an export starts.
+
+**Test.** `DeviceRegression` case `m586_export_panel_follows_render_readiness` (Vortex Maze, the suite path; Tonal
+Stencil, the legacy path) opens Export in the same main-thread turn that starts the render, waits for it to settle
+and requires the not-ready text to be gone. On the tablet it **fails on `abf3cc0`** ("maze.vortex on Export after
+the render finished: still says the final artwork is not ready") and passes with the fix. A source guard,
+`tests/check-export-panel-readiness-586.py` (run by the 586 gate), pins the three refresh points.
+
 ## Measured but not changed
 
 | Style | Measurement | Why not changed in 586 |
@@ -151,3 +171,5 @@ drops 2.7 % (2.17 → 2.11 mm at 8 in).
 - `TopographicRepair586Test`: production cut preparation with the JTS backend; 0 findings left; vinyl
   area within 0.5 %.
 - `SpiralGap586Test`: 36 sheets (bridge 0.5 and 0.508 mm) clear the final-sheet inspection.
+- `check-export-panel-readiness-586.py`: source guard for U1. The behaviour runs on the device:
+  `DeviceRegression` case `m586_export_panel_follows_render_readiness`.

@@ -15,6 +15,7 @@ The 585 tablet census at 8 in left 17 of 108 styles inspection-only. Build 586 f
   - The gap between turns follows the export gap (the bridge setting) instead of a fixed 0.45 mm.
   - The gap is measured perpendicular to the oblique turns.
   - 585 had 5,689 width/gap findings at 8 in. The darkest ribbon is 2.7 % narrower.
+- **Export panel follows the render (UI fix, found on the tablet).** A project restored onto the Export tab, or Export opened while a specialty style was still rendering, kept saying "Final artwork is not ready" after the artwork was final, until the user left the tab and came back. The panel is now rebuilt when the render and its cut geometry finish. This dates from before 586; it does not change any export.
 - **Unchanged:** every other style (16 of 17 tablet benchmark artworks are byte-identical to 585, Spiral being the intended change), palettes, layer counts, the 0.254 mm minimum cut width, the 11 × 11 in maximum cut sheet and registration marks.
 - **Known limitations (measured, not changed):**
   - Chainmail sheets keep near-touch findings. A morphological fix clears them but costs minutes per artwork on the tablet.
@@ -22,7 +23,7 @@ The 585 tablet census at 8 in left 17 of 108 styles inspection-only. Build 586 f
   - Confetti and Prismatic Contour Flow keep a few findings.
   - TSP mixes blade and drawing paths.
   - The export review continues to report each of these.
-- **Tests:** `run-v3-engineering-586-gate` (StainedGlass586Test, LayeredCellEdge586Test, TopographicRepair586Test, SpiralGap586Test). Each fails on 585. Host census tools are in `tests/census`.
+- **Tests:** `run-v3-engineering-586-gate` (StainedGlass586Test, LayeredCellEdge586Test, TopographicRepair586Test, SpiralGap586Test, and a source guard for the Export panel refresh). Each fails on 585. On the device, `DeviceRegression` case `m586_export_panel_follows_render_readiness` fails on the previous 586 candidate and passes on this build. Host census tools are in `tests/census`.
 
 ## Build 585 (3.11.8) — engineering hardening
 

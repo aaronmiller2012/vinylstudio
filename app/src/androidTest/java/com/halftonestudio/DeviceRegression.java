@@ -87,6 +87,7 @@ final class DeviceRegression {
         cases.put("m8_f2_style_picker_cancel_restores_workspace",this::f2);
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
         cases.put("m584_retired_single_line_project_recovers",this::retiredSingleLineProject);
+        cases.put("m586_export_panel_follows_render_readiness",this::exportPanelFollowsReadiness);
     }
     /** Keys whose value differs between two editor snapshots. */
     private static java.util.Set<String> changedKeys(org.json.JSONObject a,org.json.JSONObject b){
@@ -792,6 +793,44 @@ final class DeviceRegression {
             expectColors(seven,"dormant accents lost across the snapshot round trip");
             check(waitSettled(120_000),"CMYK render did not settle");
         }finally{close();}
+    }
+    static final String EXPORT_NOT_READY="Final artwork is not ready";
+    /** 586 (SM-T510, release-exact R8 smoke): a project restored onto the Export panel, or Export
+     * opened while a specialty style was still rendering, kept saying "Final artwork is not ready"
+     * after the artwork was final, until the user left the panel and came back. Covers the suite
+     * style render path (Vortex Maze) and the legacy specialty path (Tonal Stencil). Fails on
+     * abf3cc0 (586 candidate 2). */
+    void exportPanelFollowsReadiness()throws Exception{
+        requireSandbox();launch();
+        try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;}); // hermetic
+            importPortrait();
+            for(String key:new String[]{"maze.vortex","multilayer.tonal"}){
+                // Same main-thread turn: the Export panel is built before the new style is final.
+                String opened=onMain(()->{
+                    if(!activity.activateStyleForTest(key))return "style not in picker";
+                    activity.openWorkspaceSubtoolForTest(5,3);
+                    if(activity.toolForTest()!=7)return "Export panel not opened";
+                    if(activity.specialtyFinalReadyForTest())return "artwork already final when Export opened";
+                    return findText(activity.getWindow().getDecorView(),EXPORT_NOT_READY)==null?
+                        "fixture: no not-ready text while rendering":null;
+                });
+                check(opened==null,key+": "+opened);
+                check(waitSettled(180_000),key+" did not settle");
+                in.waitForIdleSync();
+                String state=onMain(()->{
+                    if(activity.toolForTest()!=7)return "left the Export panel";
+                    if(!activity.specialtyFinalReadyForTest())return "artwork not final after settling";
+                    return findText(activity.getWindow().getDecorView(),EXPORT_NOT_READY)!=null?
+                        "still says the final artwork is not ready":null;
+                });
+                check(state==null,key+" on Export after the render finished: "+state);
+            }
+        }finally{
+            try{onMain(()->{activity.restorePristineEditorForTest();activity.selectWorkspaceForTest(2);return null;});
+                SystemClock.sleep(StudioActivity.EDITOR_AUTOSAVE_DELAY_MS+500);}
+            finally{close();}
+        }
     }
     /** 582 (SM-T510 UI pass): opening Layers after a render cached its card; tapping a sheet
      * count then rendered the new stack under the cached card, which still listed the old
