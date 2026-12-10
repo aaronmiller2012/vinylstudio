@@ -82,7 +82,7 @@ Host sweep: 4 photos × 2/4/6/8/11 in × 4 styles, 5 mm inset. Sheets needing re
 
 | | 585 | 586 |
 |---|---|---|
-| 4 in and above | 2–17 | 0 in 15 of 16 cases |
+| 4 in and above (16 photo × size cases) | 2–17 | 0 in 14 of 16 cases |
 | Exceptions | | horse 6 in Offset L07 (4 narrow, also on 585); horse 8 in Fish Scales (32 narrow; 585 had contacts there) |
 
 - At 2 in all four styles now render, and every 2 in case is clean (585: Fish Scales refused; the
