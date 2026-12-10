@@ -273,7 +273,11 @@ final class RasterRegionClipper {
             // (no pixel centre inside). A minor remnant (< 25 % of the shape) that fails the feature
             // width cannot be cut and is dropped. A substantial piece is kept exactly: its narrow
             // points are the shape's own tips, which the export inspection judges as before.
-            if(Math.abs(area(exterior))<.25*whole&&touches(exterior,rx0,ry0,rx1,ry1)
+            // A border piece thinner than the feature minimum across its whole extent cannot be cut
+            // either, whatever share of the shape it is: a small cap accent halved by the border at
+            // 2 in left a 0.18 mm half-disc (the 585 pixel trace opened such pieces away).
+            if(touches(exterior,rx0,ry0,rx1,ry1)
+                    &&(Math.abs(area(exterior))<.25*whole||thinnerThan(exterior,minPx))
                     &&narrow(exterior,mmPerPixel,minFeatureMm))continue;
             ArrayList<float[]> holes=new ArrayList<>();
             if(holeLoop!=null&&!holePlaced&&contains(exterior,holeLoop[0],holeLoop[1])){holes.add(holeLoop);holePlaced=true;}
@@ -289,6 +293,12 @@ final class RasterRegionClipper {
         for(int i=0;i<p.length;i+=2)
             if(Math.abs(p[i]-x0)<1e-4||Math.abs(p[i]-x1)<1e-4||Math.abs(p[i+1]-y0)<1e-4||Math.abs(p[i+1]-y1)<1e-4)return true;
         return false;
+    }
+    /** Whether the piece's bounding box is narrower than {@code minPx} in x or y. */
+    private static boolean thinnerThan(float[] p,double minPx){
+        float lx=Float.POSITIVE_INFINITY,hx=Float.NEGATIVE_INFINITY,ly=lx,hy=hx;
+        for(int i=0;i<p.length;i+=2){lx=Math.min(lx,p[i]);hx=Math.max(hx,p[i]);ly=Math.min(ly,p[i+1]);hy=Math.max(hy,p[i+1]);}
+        return hx-lx<minPx||hy-ly<minPx;
     }
     /** The production local-width inspection of one piece, in millimetres. */
     private static boolean narrow(float[] p,float mmPerPixel,float minFeatureMm){

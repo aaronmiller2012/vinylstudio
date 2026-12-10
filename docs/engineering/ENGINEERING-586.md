@@ -64,7 +64,9 @@ Fix:
 - Curved Snips, circle crops and alpha cut-outs keep the 585 pixel trace byte for byte (RC117
   legacy hash unchanged).
 - Exact pieces skip the Fish Scales pixel inset.
-- Minor border remnants that fail the feature width are dropped.
+- Border remnants that fail the feature width are dropped when they are a minor part of the shape
+  (< 25 %) or thinner than the feature minimum across their whole extent. A small cap accent halved by
+  the border at 2 in otherwise left a 0.18 mm half-disc; the 585 pixel trace opened such pieces away.
 - Points closer than 0.02 px are merged. A 0.001 mm SVG rounding once turned such a pair into a
   needle.
 
@@ -83,7 +85,9 @@ Host sweep: 4 photos × 2/4/6/8/11 in × 4 styles, 5 mm inset. Sheets needing re
 | 4 in and above | 2–17 | 0 in 15 of 16 cases |
 | Exceptions | | horse 6 in Offset L07 (4 narrow, also on 585); horse 8 in Fish Scales (32 narrow; 585 had contacts there) |
 
-- At 2 in all four styles now render. A few caps sheets keep width findings at that size.
+- At 2 in all four styles now render, and every 2 in case is clean (585: Fish Scales refused; the
+  first 586 candidate left 16–43 Bottle Caps slivers per photo). Bottle Caps area per layer at 2 in
+  versus 585: −0.1 to −0.5 %.
 - Area per layer: Bottle Caps and Offset Cells within ±0.2 %. Fish Scales +0.9–5 %, because the exact
   clip keeps vinyl the pixel trace removed.
 
@@ -128,6 +132,7 @@ drops 2.7 % (2.17 → 2.11 mm at 8 in).
 | Confetti (6 styles) | 2–14 findings per sheet on the host with the vector backend. | Small; the existing conditioning already applies. |
 | Prismatic Contour Flow | 3 findings on one locked sheet (host). | Small. |
 | TSP | Mixed blade and drawing paths. | A policy result, not geometry. |
+| Stained Glass at 2 in | 3 narrow findings on one sheet (host, astronaut), the same as 585. | Pane size meets the lead inset at that scale; inspection-only, reported. |
 | 11 in | Refused at export. | By design: every cut sheet, marks included, stays within 11 × 11 in. The largest exportable artwork is about 10.37 in. |
 
 ## Tests
@@ -140,6 +145,7 @@ drops 2.7 % (2.17 → 2.11 mm at 8 in).
   - RectClip concave split and 200 random stars;
   - Offset Cells, Bottle Caps and Fish Scales at 4/6/8 in on two photos, with no contact, crossing
     or overlap and, for the astronaut at 8 in, no finding at all;
+  - Bottle Caps at 2 in on two photos and Fish Scales at 2 in with no finding at all;
   - glint thickness;
   - 2 in renders.
 - `TopographicRepair586Test`: production cut preparation with the JTS backend; 0 findings left; vinyl

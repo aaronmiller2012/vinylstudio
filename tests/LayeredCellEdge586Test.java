@@ -16,6 +16,9 @@ import java.util.*;
  *    4, 6 and 8 in on two photos, and no finding of any kind at 8 in on the astronaut.
  * 3. The Fish Scales accent glint is at least the minimum feature thick (585: 0.62 x).
  * 4. Fish Scales and Bottle Caps render at 2 in with fewer columns instead of refusing.
+ * 5. Bottle Caps at 2 in leaves no sub-minimum sliver at the inset: a small cap accent halved by the
+ *    border was kept as a 0.18 mm half-disc (first 586 candidate: 16 to 43 width findings per photo;
+ *    585 pixel trace opened them away). Strict: no finding of any kind on astronaut and horse.
  */
 public final class LayeredCellEdge586Test {
     public static void main(String[] a) throws Exception {
@@ -30,6 +33,8 @@ public final class LayeredCellEdge586Test {
             if(r.pieces.isEmpty())throw new AssertionError(kind+" at 2 in produced no pieces");
             System.out.println("  "+kind+" at 2 in: "+r.options.columns+" columns, "+r.pieces.size()+" pieces");
         }
+        for(String photo:new String[]{"astronaut.png","horse.png"})production(photos,photo,2,"caps",true);
+        production(photos,"astronaut.png",2,"scales",true);
         System.out.println("PASS LayeredCellEdge586Test");
     }
 
