@@ -515,6 +515,51 @@ public final class StyleKit {
         return selfIntersections(p, 1) == 0 ? p : q;
     }
 
+    /** 586: bounded-deviation simplification of a closed ring (Douglas-Peucker with true point-to-segment
+     *  distance). Every removed vertex lies within {@code eps} of the chord that replaces it, and every
+     *  original edge lies within {@code eps} of the result, so a contour cannot move further than eps.
+     *  {@link #removeCollinear} tests each vertex against its original neighbours only: a run of
+     *  individually near-collinear vertices on a curve is dropped as one chord that can drift by many
+     *  times eps (Stained Glass 585: a 3.9 mm pane chord crossed the 1 mm lead gap into the next pane
+     *  of the same colour, "Intersecting cut contours" on the device census). The ring is split at
+     *  vertex 0 and the vertex farthest from it; both are kept. If the result would cross itself the
+     *  original ring is returned (when it is simple). */
+    public static float[] simplifyClosedKeepingSimple(float[] p, float eps) {
+        int n = p.length / 2; if (n < 4 || !(eps > 0)) return p;
+        int far = 0; double best = -1;
+        for (int i = 1; i < n; i++) {
+            double dx = p[2 * i] - p[0], dy = p[2 * i + 1] - p[1], d = dx * dx + dy * dy;
+            if (d > best) { best = d; far = i; }
+        }
+        if (far == 0 || best <= 0) return p;
+        boolean[] keep = new boolean[n]; keep[0] = keep[far] = true;
+        boundedDp(p, n, 0, far, eps, keep);
+        boundedDp(p, n, far, n, eps, keep);
+        int m = 0; for (boolean k : keep) if (k) m++;
+        if (m < 3 || m == n) return p;
+        float[] q = new float[2 * m]; int o = 0;
+        for (int i = 0; i < n; i++) if (keep[i]) { q[o++] = p[2 * i]; q[o++] = p[2 * i + 1]; }
+        if (Math.abs(signedArea(q)) < 1e-9 || selfIntersections(q, 1) != 0) return selfIntersections(p, 1) == 0 ? p : q;
+        return q;
+    }
+    /** Douglas-Peucker over ring indices [a, b] (b may equal n: vertex 0 again), segment distance. */
+    private static void boundedDp(float[] p, int n, int a, int b, float eps, boolean[] keep) {
+        ArrayDeque<int[]> st = new ArrayDeque<>(); st.push(new int[]{a, b});
+        while (!st.isEmpty()) {
+            int[] r = st.pop(); int s = r[0], e = r[1];
+            if (e - s < 2) continue;
+            double ax = p[2 * (s % n)], ay = p[2 * (s % n) + 1], bx = p[2 * (e % n)], by = p[2 * (e % n) + 1];
+            double dx = bx - ax, dy = by - ay, den = dx * dx + dy * dy, bd = -1; int bi = -1;
+            for (int i = s + 1; i < e; i++) {
+                double px = p[2 * (i % n)], py = p[2 * (i % n) + 1];
+                double t = den == 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / den));
+                double qx = ax + t * dx - px, qy = ay + t * dy - py, d = Math.sqrt(qx * qx + qy * qy);
+                if (d > bd) { bd = d; bi = i; }
+            }
+            if (bd > eps) { keep[bi % n] = true; st.push(new int[]{s, bi}); st.push(new int[]{bi, e}); }
+        }
+    }
+
     /** Chaikin corner cutting on interleaved points with `stride` channels (2 = xy, 3 = xy+width). */
     public static float[] chaikin(float[] a, int stride, boolean closed, int iterations) {
         for (int it = 0; it < iterations; it++) {

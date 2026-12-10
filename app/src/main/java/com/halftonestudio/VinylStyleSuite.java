@@ -502,6 +502,10 @@ public final class VinylStyleSuite {
         StyleKit.Result out=new StyleKit.Result(source.widthMm,source.heightMm);
         out.paperArgb=source.paperArgb;out.summary=source.summary;out.maze=source.maze;
         final boolean organic=organicCutGeometry(style);
+        // 586: Topographic sheets are traced contours spanning the artwork, beyond the raster repair
+        // grid (2.5 M cells at 0.039 mm). Like organic sheets, they may now take the bounded windowed
+        // vector repair; 585 left their sub-gap saddles (8 width findings at 8 in) to the export review.
+        final boolean windowed=organic||windowedRepairEligible(style);
         // M5: the budget is workload (vertices submitted to conditioning), never wall clock, so a
         // fast and a slow device prepare exactly the same sheets and produce identical artwork.
         long preparedWork=0;
@@ -517,7 +521,7 @@ public final class VinylStyleSuite {
             if(!leadSheet&&!copy.vectorGeometryLocked&&copy.lines.isEmpty()&&preparedWork<workBudget){
                 preparedWork+=layerWork(copy.loops);
                 long t0=System.nanoTime();
-                conditionForCutting(out,copy,min,gap,!organic,deferred);
+                conditionForCutting(out,copy,min,gap,!organic,windowed?deferred:null);
                 lastPrepareLayers++;lastPrepareNanos[0]+=System.nanoTime()-t0;
                 if(!copy.loops.equals(layer.loops))lastPrepareAccepted++;
             }
@@ -534,6 +538,9 @@ public final class VinylStyleSuite {
     static long layerWork(List<float[]> loops){
         long w=0;for(float[] l:loops)w+=l.length/2+8;return w;
     }
+    /** Non-organic styles whose sheets are smooth traced contours with no designed corners, so a
+     *  warning-centred vector conditioning changes nothing a user drew (586). */
+    static boolean windowedRepairEligible(int style){return style==TOPOGRAPHIC;}
     /** Styles whose pieces are traced from photo rasters (no exact motif geometry). */
     static boolean organicCutGeometry(int style){
         return isConfetti(style)||style==CHAINMAIL||isCraft(style)||isOrganicFlow(style)||isPopPoster(style)||
@@ -548,7 +555,8 @@ public final class VinylStyleSuite {
         conditionForCutting(result,layer,minimumMm,gapMm,local,null);
     }
     /** @param deferred receives layers whose raster repair is infeasible (over budget) and unchanged;
-     *  the caller may then spend the bounded windowed-repair budget on them. */
+     *  the caller may then spend the bounded windowed-repair budget on them. Pass null for exact
+     *  geometric styles, which keep their sharp corners and are never vector-conditioned. */
     static void conditionForCutting(StyleKit.Result result,StyleKit.Layer layer,float minimumMm,float gapMm,boolean local,
                                     List<StyleKit.Layer> deferred){
         if(layer.loops.isEmpty())return;
@@ -570,7 +578,9 @@ public final class VinylStyleSuite {
             ArrayList<float[]> fixedPart;
             try{fixedPart=CutGeometryConditioner.condition(repair,result.widthMm,result.heightMm,minimumMm,gapMm);}
             catch(CutGeometryConditioner.BudgetExceededException budget){
-                repairBySeparatedGroups(result,layer,minimumMm,gapMm);return;
+                // deferred is non-null only for sheets eligible for windowed vector repair.
+                if(!repairBySeparatedGroups(result,layer,minimumMm,gapMm)&&deferred!=null)deferred.add(layer);
+                return;
             }
             if(!preservesArtwork(repair,fixedPart))return; // keep original; export review reports it
             ArrayList<float[]> merged=new ArrayList<>(keep);
@@ -584,7 +594,7 @@ public final class VinylStyleSuite {
         try{repaired=CutGeometryConditioner.condition(layer.loops,result.widthMm,result.heightMm,minimumMm,gapMm);}
         catch(CutGeometryConditioner.BudgetExceededException budget){
             // Only organic (raster-traced) sheets: exact geometric styles keep their sharp corners.
-            if(!repairBySeparatedGroups(result,layer,minimumMm,gapMm)&&deferred!=null&&!local)deferred.add(layer);
+            if(!repairBySeparatedGroups(result,layer,minimumMm,gapMm)&&deferred!=null)deferred.add(layer);
             return;
         }
         if(!preservesArtwork(layer.loops,repaired))return; // keep original; export review reports it
@@ -713,7 +723,7 @@ public final class VinylStyleSuite {
         return Double.isFinite(a)&&Double.isFinite(b)&&a>0&&b>0
             &&b>=a*.75&&b<=a*1.25;
     }
-    private static double evenOddArea(List<float[]> loops){
+    static double evenOddArea(List<float[]> loops){
         // Loops are simple and non-crossing; nesting depth alternates sign.
         int n=loops.size();float[][] box=new float[n][];
         for(int i=0;i<n;i++){

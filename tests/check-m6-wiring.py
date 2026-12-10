@@ -3,10 +3,14 @@ import xml.etree.ElementTree as ET
 p=Path('app/src/main/java/com/halftonestudio')
 g=(p/'CutGeometryConditioner.java').read_text();s=(p/'VinylStyleSuite.java').read_text();u=(p/'StudioActivity.java').read_text();f=(p/'StudioProductFlows.java').read_text()
 assert 'CutRepairGrid.plan(spanX,spanY,minMm,gapMm,MAX_PIXELS)' in g and 'if(grid==null)throw new BudgetExceededException' in g
-# M8: both over-budget call sites still fall back to grouped repair; the organic one also defers
-# an unrepaired sheet to the capped windowed repair. Behaviour: M8RepairFeasibilityTest (3, 3b).
-assert s.count('repairBySeparatedGroups(result,layer,minimumMm,gapMm);return;')==1
-assert s.count('if(!repairBySeparatedGroups(result,layer,minimumMm,gapMm)&&deferred!=null&&!local)deferred.add(layer);')==1
+# M8: both over-budget call sites still fall back to grouped repair, and an unrepaired sheet is
+# deferred to the capped windowed repair only when the caller passed a deferred list. 586: the
+# caller passes one for organic styles and windowedRepairEligible (Topographic) only; exact
+# geometric styles pass null. Behaviour: M8RepairFeasibilityTest (3, 3b), TopographicRepair586Test.
+assert s.count('if(!repairBySeparatedGroups(result,layer,minimumMm,gapMm)&&deferred!=null)deferred.add(layer);')==2
+assert s.count('conditionForCutting(out,copy,min,gap,!organic,windowed?deferred:null);')==1
+assert 'final boolean windowed=organic||windowedRepairEligible(style);' in s
+assert 'static boolean windowedRepairEligible(int style){return style==TOPOGRAPHIC;}' in s
 assert 'CutRepairPartitions.group' in s and 'CutRepairGrid.openingRadius(minMm,p)' in g
 # 572: the cut ZIP is no longer re-read to share; inspection-only (review) exports are refused for every
 # destination except the review ZIP, and only cutting roles can be shared. Behaviour: V3ExportBundleTest

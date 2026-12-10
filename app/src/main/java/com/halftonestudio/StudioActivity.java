@@ -5923,7 +5923,7 @@ public class StudioActivity extends Activity {
                         SpiralPortraitRibbon.Options so=new SpiralPortraitRibbon.Options();
                         so.detail=draft?Math.max(1,Math.round(density*.65f)):density;
                         so.widthMm=width;so.minCutMm=Math.max(.45f,imageAdjustments.minimumMm);
-                        so.minGapMm=Math.max(.45f,imageAdjustments.minimumMm*.60f);
+                        so.minGapMm=SpiralPortraitRibbon.turnGapMm(settings.bridgeMm,imageAdjustments.minimumMm);
                         so.insetMm=cutInsetMm;so.paper=imageAdjustments.separationBackground;so.draft=draft;
                         spiralGeometry=SpiralPortraitRibbon.generate(preparedPixelsSnapshot,
                             prepared.getWidth(),prepared.getHeight(),so);

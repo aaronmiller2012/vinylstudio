@@ -94,8 +94,12 @@ public final class StainedGlassEngine {
     /** Bounded feature-aware seed placement: regular baseline sites for smooth
      * areas, small shifts toward photographic edges for eyes / mouth / contours.
      * SLIC's Lab distance (not the seed alone) ultimately determines boundaries. */
-    static ArrayList<Seed> refineSites(Pixels p,Options o){
-        int target=Math.max(8,Math.min(o.maxPieces,p.validCount));
+    static ArrayList<Seed> refineSites(Pixels p,Options o){return refineSites(p,o,o.maxPieces);}
+    /** 586: {@code budget} is the seed budget (at most maxPieces); a retry lowers it when the lead
+     * inset splits enough regions that the physical pane count exceeds maxPieces. */
+    static ArrayList<Seed> refineSites(Pixels p,Options o,int budget){
+        budget=Math.max(8,Math.min(o.maxPieces,budget));
+        int target=Math.max(8,Math.min(budget,p.validCount));
         float step=(float)Math.sqrt(p.validCount/(double)target);
         // Physical minimum spacing prevents thousands of impossible glass pieces.
         step=Math.max(step,Math.max(2f,o.minSpacingMm/p.px*.73f));
@@ -122,9 +126,9 @@ public final class StainedGlassEngine {
         }
         if(seeds.size()<3)throw new IllegalArgumentException("Too few panes in the Snip; increase image size");
         // Keep edge-aware work bounded even for tiny spacing values.
-        if(seeds.size()>o.maxPieces){
+        if(seeds.size()>budget){
             ArrayList<Seed> sampled=new ArrayList<>();
-            for(int k=0;k<o.maxPieces;k++)sampled.add(seeds.get((int)((k+.5)*seeds.size()/o.maxPieces)));
+            for(int k=0;k<budget;k++)sampled.add(seeds.get((int)((k+.5)*seeds.size()/budget)));
             return sampled;
         }
         return seeds;
@@ -315,7 +319,7 @@ public final class StainedGlassEngine {
                     poly[a]=(poly[a]+ox*p.px+p.px)*sx;
                     poly[a+1]=((poly[a+1]+oy*p.px+p.px)*p.yScale)*sy;
                 }
-                poly=StyleKit.removeCollinearKeepingSimple(poly,Math.min(.08f,p.px*.14f));
+                poly=StyleKit.simplifyClosedKeepingSimple(poly,Math.min(.08f,p.px*.14f));
                 poly=StyleKit.clipToArtboardOrOriginal(poly,p.px*p.w,p.px*p.h*p.yScale);
                 if(poly.length<6||Math.abs(StyleKit.signedArea(poly))<.08f)continue;
                 glass[paneColors[label]].loops.add(poly);all.add(poly);
@@ -377,8 +381,16 @@ public final class StainedGlassEngine {
         if(!src.anyValid())throw new IllegalArgumentException("No usable pixels");
         Pixels p=new Pixels(src);
         if(p.validCount<12)throw new IllegalArgumentException("Snip is too small for cuttable glass");
-        ArrayList<Seed> seeds=refineSites(p,o);
-        int[] owner=connectedOwners(p,segment(p,seeds));
+        // 586: a few regions split in two by the lead inset used to push the pane count just past
+        // maxPieces, and the engine then fell back to <= 96 spatial cells (astronaut 11 in: 942 panes
+        // at 8 in, 97 at 11 in). Retry the edge-aware segmentation with a proportionally smaller seed
+        // budget first; the spatial fallback below remains the last resort.
+        int seedBudget=o.maxPieces;
+        StyleKit.Result res=null;ArrayList<float[]> panes=null;StyleKit.Layer[] glass=null;
+        int[] palette=null;int[] owner=null;ArrayList<Seed> seeds=null;PhotoSwatchAssociation association=null;
+        for(int attempt=0;attempt<4;attempt++){
+        seeds=refineSites(p,o,seedBudget);
+        owner=connectedOwners(p,segment(p,seeds));
         int n=seeds.size();
         // Palette is derived from the owner map after connectivity correction.
         double[] rr=new double[n],gg=new double[n],bb=new double[n];int[] sizes=new int[n];
@@ -389,7 +401,6 @@ public final class StainedGlassEngine {
         for(int j=0;j<n;j++)if(sizes[j]>0){
             regionColors[j]=StyleKit.boostSaturation(0xff000000|((int)(rr[j]/sizes[j])<<16)|((int)(gg[j]/sizes[j])<<8)|(int)(bb[j]/sizes[j]),o.saturationBoost);
         }
-        int[] palette;
         if(o.palette!=null&&o.palette.length>0){palette=o.palette.clone();}
         else {
             int live=0;for(int size:sizes)if(size>0)live++;
@@ -397,17 +408,23 @@ public final class StainedGlassEngine {
             for(int j=0;j<n;j++)if(sizes[j]>0){colors[k]=regionColors[j];wt[k++]=sizes[j];}
             palette=StyleKit.kmeans(colors,wt,o.glassColors,o.seed);
         }
-        PhotoSwatchAssociation association=new PhotoSwatchAssociation(
+        association=new PhotoSwatchAssociation(
             palette,palette.length,null,src,PhotoSwatchAssociation.PANES);
         int[] paneColors=new int[n];
         for(int j=0;j<n;j++)if(sizes[j]>0){
             paneColors[j]=association.choose(regionColors[j]);
         }
-        StyleKit.Result res=new StyleKit.Result(src.widthMm,src.heightMm);res.paperArgb=o.paperArgb;
-        StyleKit.Layer lead=new StyleKit.Layer("lead",o.leadArgb);
-        StyleKit.Layer[] glass=new StyleKit.Layer[palette.length];
+        res=new StyleKit.Result(src.widthMm,src.heightMm);res.paperArgb=o.paperArgb;
+        glass=new StyleKit.Layer[palette.length];
         for(int k=0;k<palette.length;k++)glass[k]=new StyleKit.Layer("glass-"+(k+1),palette[k]);
-        ArrayList<float[]> panes=extractPanes(p,owner,null,paneColors,glass,o);
+        panes=extractPanes(p,owner,null,paneColors,glass,o);
+        if(panes.isEmpty()||panes.size()<=o.maxPieces||seeds.size()<=8)break;
+        // Seeds that still yield too many panes: shrink the budget by the observed overshoot.
+        int next=(int)Math.floor(seeds.size()*Math.min(.95,o.maxPieces*.97/panes.size()));
+        if(next>=seedBudget)next=seedBudget-1;
+        seedBudget=Math.max(8,next);
+        }
+        StyleKit.Layer lead=new StyleKit.Layer("lead",o.leadArgb);
         if(panes.isEmpty()||panes.size()>o.maxPieces){
             // Do not quietly publish a lead-only file or thousands of
             // disconnected cuts. Preserve the original swatches, but rebuild

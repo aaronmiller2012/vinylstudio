@@ -14,7 +14,10 @@ final class RasterRegionClipper {
     static final class Region {
         final float[] outer;
         final List<float[]> holes;
-        Region(float[] outer, List<float[]> holes) {this.outer=outer;this.holes=holes;}
+        /** 586: an exact analytic clip to a rectangular mask, not a pixel-boundary trace. */
+        final boolean exact;
+        Region(float[] outer, List<float[]> holes) {this(outer,holes,false);}
+        Region(float[] outer, List<float[]> holes, boolean exact) {this.outer=outer;this.holes=holes;this.exact=exact;}
     }
     private static final class Edge {
         final int x0,y0,x1,y1,dir;
@@ -133,6 +136,23 @@ final class RasterRegionClipper {
         if(hole!=null)for(float n:hole)if(!Float.isFinite(n))throw new IllegalArgumentException("Nonfinite Snip hole");
         int ww=xEnd-xStart,hh=yEnd-yStart;
         if(ww<=0||hh<=0)return new ArrayList<>();
+        // Inscribed disk diameter >= requested material feature width (conservative).
+        // Pixel resolution bounds the precision of this guarantee.
+        // Legacy clipping is unchanged; Fish Scale uses a stricter minimum.
+        // If minFeature is subpixel we cannot certify a pixel's true width:
+        // remove doubtful islands rather than permitting tiny cut fragments.
+        int radius=strictWidth&&minFeatureMm>0f
+            ?Math.max(1,(int)Math.ceil(minFeatureMm/(2f*mmPerPixel)))
+            :(int)Math.floor(minFeatureMm/(2f*mmPerPixel));
+        // The strict Fish Scale mode must never falsely certify a feature
+        // larger than the maximum supported opening radius. Do not silently
+        // weaken the physical minimum by clamping its morphological kernel.
+        // (586: checked before the exact rectangle path, which must not bypass it.)
+        if(strictWidth&&radius>12)
+            throw new IllegalArgumentException("Fish Scale Snip raster is too coarse for requested minimum width; enlarge artwork or reduce minimum cut width");
+        List<Region> exact=!RECTANGULAR_REGION.get()?null:exactRectangleClip(outer,hole,source,mask,w,xStart,yStart,xEnd,yEnd,
+            cellX0,cellY0,cellX1,cellY1,mmPerPixel,minFeatureMm);
+        if(exact!=null)return exact;
         boolean[] pixels=new boolean[ww*hh];boolean any=false;
         for(int y=0;y<hh;y++)for(int x=0;x<ww;x++){
             int sx=x+xStart,sy=y+yStart;
@@ -146,19 +166,6 @@ final class RasterRegionClipper {
             if(contains(outer,px,py)&&(hole==null||!contains(hole,px,py))){pixels[y*ww+x]=true;any=true;}
         }
         if(!any)return new ArrayList<>();
-        // Inscribed disk diameter >= requested material feature width (conservative).
-        // Pixel resolution bounds the precision of this guarantee.
-        // Legacy clipping is unchanged; Fish Scale uses a stricter minimum.
-        // If minFeature is subpixel we cannot certify a pixel's true width:
-        // remove doubtful islands rather than permitting tiny cut fragments.
-        int radius=strictWidth&&minFeatureMm>0f
-            ?Math.max(1,(int)Math.ceil(minFeatureMm/(2f*mmPerPixel)))
-            :(int)Math.floor(minFeatureMm/(2f*mmPerPixel));
-        // The strict Fish Scale mode must never falsely certify a feature
-        // larger than the maximum supported opening radius. Do not silently
-        // weaken the physical minimum by clamping its morphological kernel.
-        if(strictWidth&&radius>12)
-            throw new IllegalArgumentException("Fish Scale Snip raster is too coarse for requested minimum width; enlarge artwork or reduce minimum cut width");
         pixels=removeNarrow(pixels,ww,hh,Math.min(12,radius));
         List<Edge> edges=new ArrayList<>();HashMap<Long,ArrayList<Edge>> starts=new HashMap<>();
         for(int y=0;y<hh;y++)for(int x=0;x<ww;x++)if(cell(pixels,ww,hh,x,y)){
@@ -209,6 +216,93 @@ final class RasterRegionClipper {
             if(found!=holes.size())throw new IllegalStateException("Unassigned raster holes: "+holes.size()+" vs "+found);
         }
         return regions;
+    }
+    /**
+     * Build 586: when the usable pixels in the window form one axis-aligned rectangle (the default
+     * no-cut inset, the canvas edge, a rectangular crop), the analytic shape is clipped to that
+     * rectangle exactly instead of being re-traced on the photo pixel grid. The pixel trace turned
+     * a thin bottle-cap rim or the corner of a fish scale at the inset border into single-pixel
+     * squares (0.4 mm at 8 in) touching at their corners: "Touching cut contours" on the device
+     * census (Bottle Caps 13, Fish Scales 20 contacts at 8 in). Pieces below the inspector's tiny-
+     * piece threshold (area < 0.3 x minimum^2) are cut-only artifacts of the border and are dropped.
+     * Returns null to keep the pixel trace: any non-rectangular mask (Snip, circle crop, transparent
+     * pixels), a hole crossing the rectangle, or a clip result that cannot be certified simple.
+     */
+    /** 586: true on the generating thread while the whole allowed region (opaque and inside the Snip
+     *  mask) is one axis-aligned rectangle: the default no-cut inset or the full canvas. Only then
+     *  are cells clipped exactly. Curved Snips, circle crops and alpha cut-outs keep the 585 pixel
+     *  trace byte for byte (a cell window there can look rectangular locally). */
+    static final ThreadLocal<Boolean> RECTANGULAR_REGION=ThreadLocal.withInitial(()->Boolean.FALSE);
+    /** Whether the opaque, mask-allowed pixels form exactly one filled axis-aligned rectangle. */
+    static boolean rectangularRegion(int[] source,boolean[] mask,int w,int h){
+        if(source==null||w<=0||h<=0||(long)w*h!=source.length||(mask!=null&&mask.length!=source.length))return false;
+        int bx0=Integer.MAX_VALUE,by0=Integer.MAX_VALUE,bx1=-1,by1=-1;
+        for(int y=0;y<h;y++){if((y&63)==0)CancellationCheckpoint.check();
+            for(int x=0;x<w;x++)if(allowed(source,mask,w,x,y)){
+                if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y;}}
+        if(bx1<0)return false;
+        for(int y=by0;y<=by1;y++)for(int x=bx0;x<=bx1;x++)if(!allowed(source,mask,w,x,y))return false;
+        return true;
+    }
+    private static List<Region> exactRectangleClip(float[] outer,float[] hole,int[] source,boolean[] mask,int w,
+                                                   int xStart,int yStart,int xEnd,int yEnd,
+                                                   float cellX0,float cellY0,float cellX1,float cellY1,
+                                                   float mmPerPixel,float minFeatureMm){
+        int bx0=Integer.MAX_VALUE,by0=Integer.MAX_VALUE,bx1=-1,by1=-1;
+        for(int y=yStart;y<yEnd;y++)for(int x=xStart;x<xEnd;x++)if(allowed(source,mask,w,x,y)){
+            if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y;
+        }
+        if(bx1<0)return null;
+        for(int y=by0;y<=by1;y++)for(int x=bx0;x<=bx1;x++)if(!allowed(source,mask,w,x,y))return null;
+        double rx0=Math.max(bx0,cellX0),ry0=Math.max(by0,cellY0),rx1=Math.min(bx1+1,cellX1),ry1=Math.min(by1+1,cellY1);
+        if(!(rx1>rx0&&ry1>ry0))return new ArrayList<>();
+        List<float[]> parts=RectClip.clip(outer,rx0,ry0,rx1,ry1);
+        if(parts==null)return null;
+        float[] holeLoop=null;
+        if(hole!=null){
+            for(int i=0;i<hole.length;i+=2)
+                if(!(hole[i]>rx0&&hole[i]<rx1&&hole[i+1]>ry0&&hole[i+1]<ry1))return null;
+            holeLoop=hole.clone();
+            if(area(holeLoop)>0)holeLoop=reverse(holeLoop);
+        }
+        double minPx=minFeatureMm/mmPerPixel,tiny=.3*minPx*minPx,whole=Math.abs(area(outer));
+        ArrayList<Region> regions=new ArrayList<>();boolean holePlaced=holeLoop==null;
+        for(float[] part:parts){
+            float[] exterior=area(part)<0?reverse(part):part;
+            // A shape that only grazes the border leaves a sliver the pixel trace used to swallow
+            // (no pixel centre inside). A minor remnant (< 25 % of the shape) that fails the feature
+            // width cannot be cut and is dropped. A substantial piece is kept exactly: its narrow
+            // points are the shape's own tips, which the export inspection judges as before.
+            if(Math.abs(area(exterior))<.25*whole&&touches(exterior,rx0,ry0,rx1,ry1)
+                    &&narrow(exterior,mmPerPixel,minFeatureMm))continue;
+            ArrayList<float[]> holes=new ArrayList<>();
+            if(holeLoop!=null&&!holePlaced&&contains(exterior,holeLoop[0],holeLoop[1])){holes.add(holeLoop);holePlaced=true;}
+            double net=area(exterior)+(holes.isEmpty()?0:area(holeLoop));
+            if(holes.isEmpty()&&Math.abs(area(exterior))<tiny)continue;
+            if(net<=0)continue;
+            regions.add(new Region(exterior,holes,true));
+        }
+        if(!holePlaced)return null;
+        return regions;
+    }
+    private static boolean touches(float[] p,double x0,double y0,double x1,double y1){
+        for(int i=0;i<p.length;i+=2)
+            if(Math.abs(p[i]-x0)<1e-4||Math.abs(p[i]-x1)<1e-4||Math.abs(p[i+1]-y0)<1e-4||Math.abs(p[i+1]-y1)<1e-4)return true;
+        return false;
+    }
+    /** The production local-width inspection of one piece, in millimetres. */
+    private static boolean narrow(float[] p,float mmPerPixel,float minFeatureMm){
+        if(!(minFeatureMm>0))return false;
+        float[] mm=new float[p.length];for(int i=0;i<p.length;i++)mm[i]=p[i]*mmPerPixel;
+        StyleKit.Result r=new StyleKit.Result(1f,1f);StyleKit.Layer l=new StyleKit.Layer("clip",0xff000000);
+        l.loops.add(mm);r.layers.add(l);
+        try{return !StyleCutGeometryPreflight.inspect(r,minFeatureMm,1).isEmpty();}
+        catch(IllegalArgumentException invalid){return true;}
+    }
+    private static float[] reverse(float[] p){
+        float[] q=new float[p.length];int n=p.length/2;
+        for(int i=0;i<n;i++){q[2*i]=p[2*(n-1-i)];q[2*i+1]=p[2*(n-1-i)+1];}
+        return q;
     }
     private RasterRegionClipper(){}
 }

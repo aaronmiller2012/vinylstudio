@@ -16,6 +16,9 @@ public final class BottleCapMosaicEngine {
             if((long)o.columns*rows+rows/2<=LayeredCellPortraitEngine.MAX_DETAIL_CELLS)break;
             o.columns--;
         }
+        // 586: fewer, larger caps at small sizes instead of "Caps too small for vinyl" (the engine's own
+        // limit in generateBottleCaps: cap diameter = pitch - gap >= 2.25 x minimum feature).
+        while(o.columns>4&&o.widthMm/o.columns-o.gapMm<o.minFeatureMm*2.25f)o.columns--;
         return LayeredCellPortraitEngine.generate(pixels,width,height,o);
     }
 }

@@ -487,6 +487,13 @@ public final class LayeredCellPortraitEngine {
            (o.allowedPixels!=null&&o.allowedPixels.length!=source.length)||
            (o.registration&&(!RegistrationMarks.validStyle(o.markStyle)||!Float.isFinite(o.markSizeMm)||o.markSizeMm<2||o.markSizeMm>12)))
             throw new IllegalArgumentException("Invalid vinyl geometry options");
+        // 586: exact rectangle clipping only while the allowed region is one rectangle (see RasterRegionClipper).
+        Boolean previous=RasterRegionClipper.RECTANGULAR_REGION.get();
+        RasterRegionClipper.RECTANGULAR_REGION.set(RasterRegionClipper.rectangularRegion(source,o.allowedPixels,w,h));
+        try{return generateValidated(source,w,h,o);}
+        finally{RasterRegionClipper.RECTANGULAR_REGION.set(previous);}
+    }
+    private static Result generateValidated(int[] source,int w,int h,Options o){
         if(o.overprintKind!=OVERPRINT_NONE)return generateOverprint(source,w,h,o);
         if(o.fishScales)return generateFishScales(source,w,h,o);
         if(o.bottleCaps)return generateBottleCaps(source,w,h,o);
@@ -830,13 +837,16 @@ public final class LayeredCellPortraitEngine {
         for(int i=0;i<body.outer.length;i+=2){loX=Math.min(loX,body.outer[i]);hiX=Math.max(hiX,body.outer[i]);
             loY=Math.min(loY,body.outer[i+1]);hiY=Math.max(hiY,body.outer[i+1]);}
         float thickness=Math.max(minPx*1.28f,pitch*.085f);
-        float[] norm=normalizedShape(CAPSULE,0);
         for(float length:new float[]{pitch*.36f,pitch*.27f,minPx*2.0f}){
             if(length<thickness*1.3f)continue;
             for(float yf:new float[]{.67f,.58f,.76f,.49f,.40f})for(float xf:new float[]{.5f,.42f,.58f}){
                 CancellationCheckpoint.check();
                 float cx=loX+(hiX-loX)*xf,cy=loY+(hiY-loY)*yf;
-                float[] mark=scaledShape(norm,cx,cy,length*.5f,thickness*.5f,1f);
+                // 586: a true stadium of the requested thickness. The CAPSULE cell template is an
+                // ellipse squashed to 0.62 of its height, so the glint was 0.62 x thickness (0.32 mm
+                // at 8 in, below the 0.304 mm feature floor at its tapering ends): ~4,000 width
+                // findings on the Fish Scales accent sheet of the 585 device census.
+                float[] mark=stadium(cx,cy,length,thickness,10);
                 boolean ok=true;
                 for(int j=0;j<mark.length;j+=2){if(!body.contains(mark[j],mark[j+1])){ok=false;break;}}
                 if(ok&&PhysicalContourClearance.minDistance(mark,body.outer)>=minPx*.14f){
@@ -846,6 +856,21 @@ public final class LayeredCellPortraitEngine {
             }
         }
         return null;
+    }
+
+    /** Horizontal stadium (straight sides, semicircular ends) centred at cx, cy; clockwise in y-down. */
+    static float[] stadium(float cx,float cy,float length,float thickness,int capSegments){
+        float r=thickness*.5f,half=Math.max(0f,length*.5f-r);
+        float[] out=new float[4*(capSegments+1)];int k=0;
+        for(int i=0;i<=capSegments;i++){ // right cap: -90 deg .. +90 deg
+            double a=-Math.PI/2+Math.PI*i/capSegments;
+            out[k++]=cx+half+r*(float)Math.cos(a);out[k++]=cy+r*(float)Math.sin(a);
+        }
+        for(int i=0;i<=capSegments;i++){ // left cap: +90 deg .. +270 deg
+            double a=Math.PI/2+Math.PI*i/capSegments;
+            out[k++]=cx-half+r*(float)Math.cos(a);out[k++]=cy+r*(float)Math.sin(a);
+        }
+        return out;
     }
 
     /** Clip to real canvas bounds before raster Snip clipping. The raster
@@ -905,7 +930,9 @@ public final class LayeredCellPortraitEngine {
             // Inset BOTH adjacent clipped pieces by >gap/2, measured in mm.
             float[] outer=part.outer;
             if(StyleKit.signedArea(outer)<0)outer=StyleKit.reversed(outer);
-            outer=StyleKit.offsetLeft(outer,Math.max(o.gapMm/(mmPx)*.60f,.8f),2.5f);
+            // 586: an exact rectangle clip is a subset of this scale's already gap-inset shape, so it
+            // cannot share an edge with a neighbour; the pixel-edge inset would only fold its corners.
+            if(!part.exact)outer=StyleKit.offsetLeft(outer,Math.max(o.gapMm/(mmPx)*.60f,.8f),2.5f);
             if(outer==null||StyleKit.selfIntersections(outer,1)>0)continue;
             float loX=Float.POSITIVE_INFINITY,hiX=Float.NEGATIVE_INFINITY;
             float loY=Float.POSITIVE_INFINITY,hiY=Float.NEGATIVE_INFINITY;

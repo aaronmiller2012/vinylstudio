@@ -97,6 +97,13 @@ public final class SpiralPortraitRibbon {
             " mm. Smooth geometric preview matches SVG. Test-cut before applying.";}
     }
 
+    /** 586: the app's turn gap is the export's same-sheet gap (the bridge setting: 0.5 mm by
+     *  default, 0.508 mm = 0.02 in as often set), never below 0.45 mm. 585 used 0.45 mm, so every dark turn failed the export
+     *  inspection (5,689 width/gap findings at 8 in) and Spiral was never cut-qualified. */
+    public static float turnGapMm(float bridgeMm,float minimumMm){
+        return Math.min(4f,Math.max(.45f,Math.max(minimumMm*.60f,StyleCutGeometryPreflight.exportGapMm(bridgeMm,minimumMm))));
+    }
+
     private static void checkpoint() {
         if(Thread.currentThread().isInterrupted())throw new CancellationException("Superseded spiral render");
     }
@@ -217,10 +224,16 @@ public final class SpiralPortraitRibbon {
         float pitchMm=Math.max(diameterMm/(2f*requestedTurns),o.minCutMm+o.minGapMm+.20f);
         float pitchPx=pitchMm/mmPerPx;
         float gap=Math.max(o.minGapMm,.45f);
-        float maxSideMm=.5f*(pitchMm-gap);
+        float startR=Math.max(pitchPx,pitchPx*.9f+1.5f);
+        // 586: adjacent turns are 'pitch' apart RADIALLY, but the ribbon edges are offset along the
+        // curve normal, so the cut-to-cut gap is pitch*cos(phi), phi the angle between the tangent
+        // and the circle (largest at the innermost turn: about 1.3 % of the pitch). 585 used the
+        // radial pitch, so the darkest inner turns came out up to ~0.03 mm under the gap.
+        float pxPerTurnAtStart=pitchPx/(float)(2.0*Math.PI);
+        float obliquity=startR/(float)Math.hypot(startR,pxPerTurnAtStart);
+        float maxSideMm=.5f*(pitchMm*obliquity-gap);
         float minSideMm=.5f*o.minCutMm;
         if(maxSideMm<=minSideMm)throw new IllegalArgumentException("Too many spiral turns for the minimum vinyl width and gap");
-        float startR=Math.max(pitchPx,pitchPx*.9f+1.5f);
         float endR=radiusPx-maxSideMm/mmPerPx-1.5f;
         if(endR<=startR)throw new IllegalArgumentException("Spiral has no usable turns");
         float pxPerTurn=pitchPx/(float)(2.0*Math.PI);
