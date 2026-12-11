@@ -179,9 +179,17 @@ final class VectorBooleanEngine {
                 List<StyleCutGeometryPreflight.Warning> rawWarnings=ConfettiVectorRepair.warnings(raw,width,height,min,gap);
                 int before=ConfettiVectorRepair.count(rawWarnings);
                 if(before<=0)return raw;
-                ArrayList<float[]> candidate;
+                ArrayList<float[]> candidate;boolean wholeAccepted=false;
                 if(ConfettiVectorRepair.smallGroup(raw)){
                     candidate=confettiMorphology(original,width,height,min,gap);
+                }else if(ConfettiVectorRepair.accept(raw,candidate=compact(confettiMorphology(original,width,height,min,gap)),
+                        width,height,min,gap,before)){
+                    // 587: a dense sheet (Confetti's lightest layers) is conditioned whole once. The
+                    // bounded group search below left 104-158 findings on those sheets, and its
+                    // localized patches left slivers at their seams; the whole-sheet result has none
+                    // and keeps 99.98 % of the vinyl. It is accepted only by the same coverage and
+                    // full re-inspection guard as every other candidate.
+                    wholeAccepted=true;
                 }else{
                     // Don't repeatedly buffer an entire densely populated 11-inch sheet.
                     // Padded bounds keep adjacent contours and nested holes together.
@@ -212,7 +220,8 @@ final class VectorBooleanEngine {
                     }
                     if(!changed)candidate=raw;
                 }
-                ArrayList<float[]> best=candidate!=raw&&ConfettiVectorRepair.accept(raw,candidate,width,height,min,gap,before)?candidate:raw;
+                ArrayList<float[]> best=wholeAccepted?candidate:
+                    candidate!=raw&&ConfettiVectorRepair.accept(raw,candidate,width,height,min,gap,before)?candidate:raw;
                 // Small sheets already benefit from whole/group morphology. At larger
                 // sizes a long connected component may span the whole artwork, so
                 // use a bounded core+halo patch instead of conditioning that component.
@@ -244,6 +253,16 @@ final class VectorBooleanEngine {
                 return best;
             }catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}
              catch(RuntimeException rejected){return raw;}
+        }
+        /** Buffer arcs multiply a conditioned sheet's vertices (~3.4x on dense Confetti), which alone
+         * exceeds the repair's 60,000-point inspection budget. Each outline is simplified by at most
+         * {@link #COMPACT_MM}, a third of the morphology's 0.03 mm margins, and stays simple; spacing
+         * between outlines is re-verified by the full inspection in ConfettiVectorRepair.accept. */
+        static final float COMPACT_MM=.01f;
+        private static ArrayList<float[]> compact(ArrayList<float[]> loops){
+            ArrayList<float[]> out=new ArrayList<>(loops.size());
+            for(float[] p:loops){CancellationCheckpoint.check();out.add(StyleKit.simplifyClosedKeepingSimple(p,COMPACT_MM));}
+            return out;
         }
         private ArrayList<float[]> confettiMorphology(Object original,float width,float height,float min,float gap){
             Object repaired=b.cutCondition(original,clip,gap*.5f+.03f,min*.5f+.03f,tolerance);

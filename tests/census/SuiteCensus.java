@@ -43,6 +43,11 @@ public final class SuiteCensus {
                 cfg.colorCount=Math.max(style==VinylStyleSuite.GLASS?3:2,Math.min(NewStyleColorSlots.maximumSelectable(style),colors));
                 cfg.palette=NewStyleColorSlots.fixedPalette(style,cfg.variant,cfg.colorCount,
                     new int[]{0xfff2dfb8,0xff161616,0xffc0392b,0xff2e86c1,0xff27ae60,0xfff1c40f,0xff8e44ad,0xffe67e22,0xff7f8c8d});
+                // 587: -Dcensus.palette=RRGGBB,... reproduces a device export's layer colours exactly
+                // (its layer-manifest.csv), so host and tablet sheets can be compared one to one.
+                String pal=System.getProperty("census.palette");
+                if(pal!=null){String[] hx=pal.split(",");cfg.palette=new int[hx.length];
+                    for(int i=0;i<hx.length;i++)cfg.palette[i]=0xff000000|Integer.parseInt(hx[i].trim().replace("#",""),16);cfg.colorCount=hx.length;}
                 StyleKit.Result r=VinylStyleSuite.generate(px,d[0],d[1],cfg);
                 long tRender=System.currentTimeMillis()-t0;
                 SuiteCutStage stage=SuiteCutStage.prepare(r,style,MIN,BRIDGE);

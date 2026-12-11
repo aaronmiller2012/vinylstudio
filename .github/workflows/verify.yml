@@ -152,6 +152,8 @@ jobs:
       - name: Gate run-v3-audit575-gate
         run: bash tests/run-v3-audit575-gate.sh
       # >>> synced from tests/gates.manifest by scripts/sync-gates.py (do not edit by hand)
+      - name: Gate run-v3-engineering-587-gate
+        run: bash tests/run-v3-engineering-587-gate.sh
       - name: Gate run-v3-engineering-586-gate
         run: bash tests/run-v3-engineering-586-gate.sh
       - name: Gate run-v3-hardening-585-gate
