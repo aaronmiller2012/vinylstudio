@@ -254,6 +254,17 @@ jobs:
             mkdir -p "$HOME/.android"
             printf '%s' "$VINYL_CI_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
             keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+            # 587: the secret must hold the stable release certificate, not just any debug key. A valid
+            # keystore with another certificate (seen 2026-12-11: 94c4be41...) signed CI APKs that
+            # cannot update installs of the published releases.
+            expected=b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0
+            actual="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey \
+              | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')"
+            if [[ "$actual" != "$expected" ]]; then
+              rm -f "$HOME/.android/debug.keystore"
+              echo "::error::VINYL_CI_DEBUG_KEYSTORE_BASE64 holds certificate ${actual:-unknown}, not the release certificate $expected. Re-set the secret from the keystore that has $expected."
+              exit 1
+            fi
             echo 'VINYL_CI_STABLE_SIGNING=true' >> "$GITHUB_ENV"
           else
             echo '::warning::No persistent development signing key configured; APK upgrades may require a matching signing key.'
