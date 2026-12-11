@@ -179,8 +179,21 @@ issues at those sizes. There are three causes, each fixed where it arises.
 release signing certificate (SHA-256 b997a84c…d2c0). On a mismatch it fails the main and release-branch
 runs, instead of signing CI APKs with another key.
 
-The secret installed on 2026-12-11 carries certificate 94c4be41…, so those runs fail until the secret is
-replaced. Replacing it is the owner's action; private signing material was not uploaded by the agent.
+**Correction (2026-12-11).** The tagged version of this section (`v3.11.10-build587`, `b45726f`) said
+that the secret installed on 2026-12-11 carries certificate 94c4be41…, and that main and release-branch
+runs fail until it is replaced. That was wrong:
+- **The secret is correct.** The check passed on main run 48808759237, the CI run of the release
+  commit: the secret holds the release certificate b997a84c…d2c0. It was not changed.
+- **The CI build does not use it.** The CI APKs of that run are signed ad9a1241…, and those of run
+  48685567519 were signed 94c4be41…. The CI build ignores the installed keystore and signs with a
+  temporary debug key that it creates on each run. 94c4be41… was one of those temporary keys, not the
+  secret's certificate.
+- **The published 587 APK is not affected.** It was built on the build host, not by CI, and is signed
+  with the release certificate b997a84c…d2c0. Its SHA-256 (3d85ae0d…432b) is unchanged.
+- **The cause is not yet diagnosed.** Most likely the Android Gradle Plugin looks for the debug keystore
+  somewhere other than `$HOME/.android/debug.keystore`, where this step installs the secret. Build 588
+  will make the CI build use the installed key, and check the certificate of the APK that CI actually
+  builds. The comment in the signing step that repeats the 94c4be41… claim will be corrected with it.
 
 ## Measured but not changed
 
