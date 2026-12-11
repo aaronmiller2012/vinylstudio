@@ -38,7 +38,13 @@ public final class SuiteCensus {
                 // StudioActivity first selection: PhotoStyleDefaults.forNewStyle(id, 96 px stats, cut minimum, artwork width).
                 PhotoStyleDefaults.Initial init=PhotoStyleDefaults.forNewStyle(style,stats,MIN,widthMm);
                 cfg.style=style;cfg.widthMm=widthMm;cfg.detail=Integer.getInteger("census.detail",init.detail);cfg.minimumMm=MIN;cfg.draft=false;
-                cfg.weightMm=init.weightMm;cfg.leadMm=init.leadMm;cfg.variant=VinylStyleSuite.isMaze(style)?1:0;
+                cfg.weightMm=init.weightMm;cfg.leadMm=init.leadMm;
+                // 587: StudioActivity.activateNewStyle loads the Confetti/Chainmail family's spacing and
+                // organic memory (TRIO_SPACING_DEFAULTS / TRIO_ORGANIC_DEFAULTS, private there; mirrored
+                // here). Chainmail uses 0.45 mm, not the Config default 0.40, which moves its lattice.
+                if(style>=VinylStyleSuite.CONFETTI&&style<=VinylStyleSuite.CONFETTI_FALLEN){
+                    cfg.trioSpacingMm=new float[]{.35f,.45f,.40f,.35f,.35f,.35f,.35f,.35f}[style-VinylStyleSuite.CONFETTI];
+                    cfg.trioOrganic=new int[]{70,50,45,65,65,70,60,85}[style-VinylStyleSuite.CONFETTI];}cfg.variant=VinylStyleSuite.isMaze(style)?1:0;
                 cfg.gapMm=VinylStyleSuite.generationGapMm(BRIDGE,MIN);
                 cfg.colorCount=Math.max(style==VinylStyleSuite.GLASS?3:2,Math.min(NewStyleColorSlots.maximumSelectable(style),colors));
                 cfg.palette=NewStyleColorSlots.fixedPalette(style,cfg.variant,cfg.colorCount,
@@ -48,6 +54,15 @@ public final class SuiteCensus {
                 String pal=System.getProperty("census.palette");
                 if(pal!=null){String[] hx=pal.split(",");cfg.palette=new int[hx.length];
                     for(int i=0;i<hx.length;i++)cfg.palette[i]=0xff000000|Integer.parseInt(hx[i].trim().replace("#",""),16);cfg.colorCount=hx.length;}
+                // 587: StudioActivity's final render masks the source with the editor's no-cut inset
+                // (VinylEngine.Settings default 5 mm; 0 for mazes) at pixel centres. Without it the host
+                // clipped at the artboard while the tablet clips at the inset rectangle (5.08..198.12 mm
+                // at 8 in). -Dcensus.margin=-1 restores the old unmasked census.
+                float margin=Float.parseFloat(System.getProperty("census.margin","5"));
+                if(margin>=0){float m=VinylStyleSuite.isMaze(style)?0f:margin,hm=widthMm*d[1]/(float)d[0];
+                    cfg.allowed=new boolean[d[0]*d[1]];
+                    for(int y=0;y<d[1];y++)for(int x=0;x<d[0];x++){int i=y*d[0]+x;float mx=(x+.5f)*widthMm/d[0],my=(y+.5f)*hm/d[1];
+                        cfg.allowed[i]=(px[i]>>>24)>=128&&mx>=m&&my>=m&&mx<=widthMm-m&&my<=hm-m;}}
                 StyleKit.Result r=VinylStyleSuite.generate(px,d[0],d[1],cfg);
                 long tRender=System.currentTimeMillis()-t0;
                 SuiteCutStage stage=SuiteCutStage.prepare(r,style,MIN,BRIDGE);

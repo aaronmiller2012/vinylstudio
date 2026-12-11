@@ -148,6 +148,7 @@ final class InterlockingChainmailEngine {
                       PatternPortraitTrioEngine.Options opts,int[] colors){
         surface.fillValid(0);
         Plan plan=plan(surface.src,opts,colors);
+        float[] edge=validBounds(surface);
         if(plan.rings.size()<opts.layers-1)
             throw new IllegalStateException("Not enough cuttable rings to populate all physical colors");
         // Odd/even courses have opposite elliptical grain. Their outlines
@@ -158,41 +159,68 @@ final class InterlockingChainmailEngine {
             float wall=Math.max(Math.max(opts.minCutMm*1.5f,3f*surface.mm),
                 plan.outerRy*(.27f+.13f*(1f-ring.luminance)));
             wall=Math.min(wall,ring.ry*.66f);
-            wall=borderWall(wall,ring,surface.src.widthMm,surface.src.heightMm,
+            wall=borderWall(wall,ring,edge,
                 Math.max(opts.minCutMm*1.5f,3f*surface.mm),ring.ry*.66f,opts.minCutMm);
             // Full annulus is a closed cut path; each ring remains weedable.
             // The row-to-row overlap plus opposite tilt produces the weave.
-            surface.ellipseRing(ring.slot,ring.x,ring.y,ring.rx,ring.ry,ring.rotation,wall);
+            if(Float.isNaN(wall)){surface.solidEllipse(ring.slot,ring.x,ring.y,ring.rx,ring.ry,ring.rotation);}
+            else surface.ellipseRing(ring.slot,ring.x,ring.y,ring.rx,ring.ry,ring.rotation,wall);
         }
         return plan.rings.size();
     }
 
-    /** 587: the artwork border clips rings wherever the lattice puts them. When it runs nearly
-     * tangent to a ring's hole it leaves a hairline strip (hole just inside) or knife-edge C tips
-     * (hole just across) - all of Chainmail's remaining findings, on odd courses at the left edge.
-     * Ring positions and outer outlines are kept; only for a ring the border reaches, the wall is
-     * moved to the nearest legal value (within the normal wall range) at which the hole either
-     * clears the border by a cuttable strip or crosses it at a cuttable angle with cuttable tips.
-     * Interior rings, and border rings already clean, keep their luminance wall. */
-    static float borderWall(float wall,Ring r,float w,float h,float wallMin,float wallMax,float minCut){
+    /** 587: the cut clip (the editor's no-cut inset, see validBounds) cuts rings wherever the lattice
+     * puts them. When it runs nearly tangent to a ring's hole it leaves a hairline strip (hole just
+     * inside) or knife-edge C tips (hole just across). Ring positions and outer outlines are kept;
+     * only for a ring the clip reaches, the wall is moved to the nearest value at which the hole
+     * either clears the clip by a cuttable strip or crosses it with cuttable tips at a steep angle
+     * (see the tiers below). Interior rings, and border rings already clean, keep their luminance wall. */
+    static final double STEEP=Math.PI/3,TIP=Math.PI/4;
+    static float borderWall(float wall,Ring r,float[] edge,float wallMin,float wallMax,float minCut){
         float strip=minCut+.08f;
-        if(borderClean(wall,r,w,h,strip))return wall;
-        float best=wall,bestD=Float.MAX_VALUE;
-        for(float c=wallMin;c<=wallMax+1e-4f;c+=.01f){
+        if(borderClean(wall,r,edge,strip,STEEP))return wall;
+        float c=nearestClean(wall,r,edge,wallMin,wallMax,strip,STEEP);
+        if(Float.isNaN(c))c=nearestClean(wall,r,edge,wallMin,wallMax,strip,TIP);
+        // A ring whose centre lies within about one hole radius of the border (the first course
+        // under the editor's inset, a corner) may have no such wall: every hole in the normal range
+        // crosses too shallowly or stops a hairline short. Then a 45 degree crossing is accepted (the
+        // inspection allows a tapering dead-end tip; it flags strips and thin tips), and only after
+        // that the wall is thickened further, down to a hole 2 x minCut across its short axis.
+        if(Float.isNaN(c))c=nearestClean(wall,r,edge,wallMax+.01f,r.ry-2f*minCut,strip,TIP);
+        // NaN: no hole of any cuttable size is clean (a corner hole that crosses one border while
+        // grazing the other). The caller draws that ring without its hole, never with a sliver.
+        return c;
+    }
+    static float nearestClean(float wall,Ring r,float[] edge,float lo,float hi,float strip,double angle){
+        float best=Float.NaN,bestD=Float.MAX_VALUE;
+        for(float c=lo;c<=hi+1e-4f;c+=.01f){
             float d=Math.abs(c-wall);
-            if(d<bestD&&borderClean(c,r,w,h,strip)){best=c;bestD=d;}
+            if(d<bestD&&borderClean(c,r,edge,strip,angle)){best=c;bestD=d;}
         }
         return best;
     }
-    static boolean borderClean(float wall,Ring r,float w,float h,float strip){
+    /** edge = {left, top, right, bottom} of the cut clip in mm. */
+    static boolean borderClean(float wall,Ring r,float[] edge,float strip){return borderClean(wall,r,edge,strip,STEEP);}
+    static boolean borderClean(float wall,Ring r,float[] edge,float strip,double angle){
         float a=Math.max(.001f,r.rx-wall),b=Math.max(.001f,r.ry-wall);
         double th=r.rotation,ht=Math.PI*.5-th;
-        return edgeClean(-r.x,r.rx,r.ry,a,b,th,strip)&&edgeClean(w-r.x,r.rx,r.ry,a,b,th,strip)
-            &&edgeClean(-r.y,r.rx,r.ry,a,b,ht,strip)&&edgeClean(h-r.y,r.rx,r.ry,a,b,ht,strip);
+        return edgeClean(edge[0]-r.x,r.rx,r.ry,a,b,th,strip,angle)&&edgeClean(edge[2]-r.x,r.rx,r.ry,a,b,th,strip,angle)
+            &&edgeClean(edge[1]-r.y,r.rx,r.ry,a,b,ht,strip,angle)&&edgeClean(edge[3]-r.y,r.rx,r.ry,a,b,ht,strip,angle);
+    }
+    /** The clip the sheets are cut to is slot 0's traced valid mask, whose straight sides lie on
+     * Surface pixel edges. With the editor's no-cut inset (5 mm by default) that rectangle is
+     * inset from the artboard (5.08..198.12 mm at 8 in on the tablet), so the border test uses the
+     * valid mask's bounding box, not the artboard. */
+    static float[] validBounds(PatternPortraitTrioEngine.Surface s){
+        int c0=s.w,c1=-1,r0=s.h,r1=-1;
+        for(int y=0;y<s.h;y++)for(int x=0;x<s.w;x++)if(s.valid[y*s.w+x]){
+            if(x<c0)c0=x;if(x>c1)c1=x;if(y<r0)r0=y;if(y>r1)r1=y;}
+        if(c1<0)return new float[]{0f,0f,s.src.widthMm,s.src.heightMm};
+        return new float[]{c0*s.mm,r0*s.mm,Math.min(s.src.widthMm,(c1+1)*s.mm),Math.min(s.src.heightMm,(r1+1)*s.mm)};
     }
     /** Vertical cut line at signed offset d from the ring centre (horizontal borders are handled by
      * swapping axes, which maps rotation t to pi/2 - t). */
-    static boolean edgeClean(double d,double ox,double oy,double a,double b,double th,double strip){
+    static boolean edgeClean(double d,double ox,double oy,double a,double b,double th,double strip,double angle){
         double[] outer=chord(d,ox,oy,th);
         if(outer==null)return true; // the border misses the ring
         double[] hole=chord(d,a,b,th);
@@ -201,7 +229,7 @@ final class InterlockingChainmailEngine {
             return Math.abs(d)-reach>=strip;
         }
         if(hole[0]-outer[0]<strip||outer[1]-hole[1]<strip)return false;
-        return crossing(d,hole[0],a,b,th)>=Math.PI/3&&crossing(d,hole[1],a,b,th)>=Math.PI/3;
+        return crossing(d,hole[0],a,b,th)>=angle&&crossing(d,hole[1],a,b,th)>=angle;
     }
     /** Interval of y where the vertical line x=d crosses the ellipse (semi-axes a, b, rotation th). */
     static double[] chord(double d,double a,double b,double th){

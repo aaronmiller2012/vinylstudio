@@ -145,7 +145,13 @@ final class VectorBooleanEngine {
             // clip can cut off a vinyl fleck below the micro-fragment floor (0.004 mm2 at 4 in). The
             // floor applied before clipping applies to what the clip leaves too (vinyl only).
             if(localCleanup)clipped=b.removeMicroFragmentsLocal(clipped,vinylArea,0f);
-            ArrayList<float[]> out=checkedContours(b.contours(clipped),width,height);
+            ArrayList<float[]> raw=b.contours(clipped);
+            // 587 (Chainmail): where a ring wall meets the border at a tapering tip, the snapped clip
+            // can leave two vertices a few tenths of a micron apart at the apex. Exports keep 3
+            // decimals, which can fold such a pair onto the border edge: a zero-width spike the sheet
+            // check reports as touching contours. Consecutive vertices closer than 2 microns merge.
+            if(localCleanup)for(int i=0;i<raw.size();i++)raw.set(i,clean(raw.get(i),MERGE_MM));
+            ArrayList<float[]> out=checkedContours(raw,width,height);
             if(out.isEmpty()&&!allowEmpty)throw new IllegalStateException("Vector overlay has no cuttable geometry after Snip clipping; reduce layers or increase artwork size");
             return out;
         }
@@ -407,14 +413,16 @@ final class VectorBooleanEngine {
     }
     // Only remove consecutive duplicates and a duplicate closing vertex. Do
     // not globally simplify: the points represent a physical error budget.
-    static float[] clean(float[] p){
+    static final float MERGE_MM=.002f;
+    static float[] clean(float[] p){return clean(p,.00001f);}
+    static float[] clean(float[] p,float tol){
         float[] q=new float[p.length];int k=0;
         for(int i=0;i+1<p.length;i+=2){
             float x=p[i],y=p[i+1];
-            if(k>0&&Math.abs(x-q[k-2])<=.00001f&&Math.abs(y-q[k-1])<=.00001f)continue;
+            if(k>0&&Math.abs(x-q[k-2])<=tol&&Math.abs(y-q[k-1])<=tol)continue;
             q[k++]=x;q[k++]=y;
         }
-        if(k>=4&&Math.abs(q[k-2]-q[0])<=.00001f&&Math.abs(q[k-1]-q[1])<=.00001f)k-=2;
+        if(k>=4&&Math.abs(q[k-2]-q[0])<=tol&&Math.abs(q[k-1]-q[1])<=tol)k-=2;
         return Arrays.copyOf(q,k);
     }
     static int arcSteps(double radius,double sweep,float error){

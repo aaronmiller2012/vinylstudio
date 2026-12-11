@@ -121,6 +121,10 @@ public final class PatternPortraitTrioEngine {
                 if(outer<=1f&&inner>=1f)ink[slot][i]=true;
             }
         }
+        /** 587: a filled ellipse (Chainmail's border fallback, see InterlockingChainmailEngine.borderWall). */
+        void solidEllipse(int slot,float cx,float cy,float rx,float ry,float theta) {
+            polygon(slot,VectorBooleanEngine.ellipse(cx,cy,rx,ry,theta,vectorSlot(slot)?vector.tolerance:mm*.25f));
+        }
         void polygon(int slot,float[] p) {
             if(vectorSlot(slot)){vector.add(slot,p);return;}
             float loX=Float.POSITIVE_INFINITY,loY=Float.POSITIVE_INFINITY,
