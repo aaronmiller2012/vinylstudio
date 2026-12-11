@@ -1,3 +1,27 @@
+## Build 587 (3.11.10) — cut geometry: Confetti and Chainmail
+
+The 586 tablet census at 8 in left 11 of 108 styles inspection-only. Build 587 fixes the geometric causes in seven of them. No detail is removed to pass inspection, and no threshold, style, palette, control or default changes.
+
+- **Confetti (all six styles).**
+  - The two lightest, densest sheets now take the whole-sheet repair first, compacted with the existing bounded simplifier. Previously they went through the bounded per-group repair, which ran out of attempts and left 100–160 findings per sheet.
+  - Vinyl area changes by at most 0.35 % per layer.
+- **Chainmail.**
+  - Rings two courses apart stood 0.38–0.40 mm apart, under the weed gap. The course pitch opens just enough to clear it (+2.4 % at 8 in), and the rings still interlock.
+  - Crescent holes ended in horns narrower than the weed gap, which could not be weeded. Only the horns are filled now.
+  - Rings that the cut border (the editor's 5 mm no-cut inset) runs nearly tangent to take the nearest cuttable wall. A ring with no cuttable hole is drawn solid: 1 ring at 4 in, none at 8 in.
+  - Total vinyl is 1.1 % lower than 586.
+- **Tablet census at 8 in** (SM-T510): 104 of 108 styles cut-qualified, 4 inspection-only, 0 failures (586: 97 / 11 / 0). The cut files of the other 101 styles are byte-identical to 586's.
+- **Host census tool** (`tests/census/SuiteCensus.java`) now applies the editor's no-cut inset and the Confetti/Chainmail spacing memory, as the app does. With them, the host reproduces the tablet results.
+- **CI:** main and release-branch runs fail if the CI debug keystore secret is not the release signing certificate (b997a84c…).
+- **Known limitations (measured, not changed):**
+  - Fishnet: about 117 narrow findings at 8 in.
+  - Prismatic Contour Flow: 4–8 interior necks.
+  - ASCII glyph strokes are thinner than the cut floor at the default spacing.
+  - TSP mixes blade and drawing paths.
+  - Stained Glass at 2 in: 4 findings.
+  - The export review continues to report each of these.
+- **Tests:** `run-v3-engineering-587-gate` runs ConfettiDenseSheet587Test and ChainmailWeave587Test on the production path. Each fails on 586.
+
 ## Build 586 (3.11.9) — cut geometry: Stained Glass, layered cells, Topographic, Spiral
 
 The 585 tablet census at 8 in left 17 of 108 styles inspection-only. Build 586 fixes the geometric causes in six of them. No detail is removed to pass inspection, and no style, palette, control or default is added or retired. Measurements: docs/engineering/ENGINEERING-586.md.

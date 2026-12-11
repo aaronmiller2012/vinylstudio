@@ -8,14 +8,14 @@
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 587 (3.11.10) is a cut-geometry release. The six Confetti styles and Chainmail, inspection-only on the 586 tablet census, now export cut-qualified (host census at 4, 8 and 10.37 in). Galaxy S22 Ultra and physical cutter checks remain separate.
+> **Status:** build 587 (3.11.10) is a cut-geometry release. The six Confetti styles and Chainmail, inspection-only on the 586 tablet census, now export cut-qualified. On the SM-T510 tablet census at 8 in, 104 of 108 styles qualify (586: 97); the host census also qualifies the seven at 4 and 10.37 in. Fishnet, Prismatic Contour Flow, ASCII and TSP remain inspection-only. Galaxy S22 Ultra and physical cutter checks remain separate.
 
 ## Download
 
 - **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.11.10 (build 587).
 - **This build directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.10-build587/VinylHalftoneStudio-v3.11.10-Product587.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.10-build587/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.10-build587/VinylStudio-V3-Product587-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.10-build587/QUALIFICATION-REPORT.md).
 - **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
-  - It updates in place the APKs of releases 565, 569–573 and 584, which have the same key.
+  - It updates in place the APKs of releases 565, 569–573 and 584–586, which have the same key.
   - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.
   - Uninstalling deletes the project library, so back up in the app first. The release notes give the details.
 - **Other builds.** Prereleases on the [Releases](https://github.com/aaronmiller2012/vinylstudio/releases) page are development builds; they are never marked Latest.
