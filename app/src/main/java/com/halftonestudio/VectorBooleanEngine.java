@@ -140,7 +140,12 @@ final class VectorBooleanEngine {
             // the weed gap along their whole length (~90% of Chainmail's 17k findings per 6 in artwork).
             // They cannot be weeded, so they are filled here, at the source, before clipping.
             if(localCleanup)polished=b.fillNarrowHoles(polished,gap*.5f+.02f);
-            ArrayList<float[]> out=checkedContours(b.contours(b.intersect(polished,clip)),width,height);
+            Object clipped=b.intersect(polished,clip);
+            // 587 (Chainmail): where a ring's hole crosses two borders beside an artwork corner, the
+            // clip can cut off a vinyl fleck below the micro-fragment floor (0.004 mm2 at 4 in). The
+            // floor applied before clipping applies to what the clip leaves too (vinyl only).
+            if(localCleanup)clipped=b.removeMicroFragmentsLocal(clipped,vinylArea,0f);
+            ArrayList<float[]> out=checkedContours(b.contours(clipped),width,height);
             if(out.isEmpty()&&!allowEmpty)throw new IllegalStateException("Vector overlay has no cuttable geometry after Snip clipping; reduce layers or increase artwork size");
             return out;
         }

@@ -69,6 +69,10 @@ public final class SuiteCensus {
                     String csv=ready.bundle.text("cut-sheet-safety.csv");
                     if(csv!=null)Files.write(new File(dir,"cut-sheet-safety.csv").toPath(),csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }catch(Throwable t){verdict="ERROR "+t.getClass().getSimpleName()+": "+t.getMessage();}
+                // 587: source findings in the tablet's cut-safety-review.csv format (1-based layer, artwork mm).
+                StringBuilder rev=new StringBuilder("physical_layer,x_mm,y_mm,warning\n");
+                for(StyleCutGeometryPreflight.Warning wv:warnings)rev.append(String.format(Locale.US,"%d,%.4f,%.4f,%s%n",wv.layer+1,wv.midXMm,wv.midYMm,wv.reason.replace(',',';')));
+                Files.write(new File(dir,"cut-safety-review.csv").toPath(),rev.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 int loops=0;for(StyleKit.Layer l:stage.cut.layers)loops+=l.loops.size();
                 System.out.printf(Locale.US,"%-30s %-11s detail=%d source=%d loops=%d render=%dms cut=%dms total=%dms%n",style+" "+name,verdict,cfg.detail,warnings.size(),loops,tRender,tCut,System.currentTimeMillis()-t0);
             }

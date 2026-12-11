@@ -140,28 +140,98 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
         ArrayList<Polygon> kept=new ArrayList<>(n);for(Polygon p:out)if(p!=null)kept.add(p);
         return build(kept);
     }
+    /** 587: the opening (by halfGap) of each candidate hole of p (EMPTY when none of it survives).
+     * All candidates are opened in one buffer pass: a polygon's holes are disjoint and separated by
+     * vinyl, so no gap-wide disk spans two of them and the batch opening is the union of the per-hole
+     * openings (one pass instead of thousands of tiny ones). Per hole again if the batch fails. The kept
+     * part sits OPEN_INSET (3 um) inside the hole outline: far below any cutter resolution. */
+    static final float OPEN_INSET=.003f;
+    private static Geometry[] openHoles(Polygon p,boolean[] candidate,float halfGap){
+        int holes=p.getNumInteriorRing();Geometry[] res=new Geometry[holes];
+        ArrayList<Polygon> hp=new ArrayList<>();ArrayList<Integer> at=new ArrayList<>();
+        for(int i=0;i<holes;i++)if(candidate[i]){hp.add(p.getFactory().createPolygon(p.getInteriorRingN(i)));at.add(i);}
+        if(hp.isEmpty())return res;
+        try{
+            Geometry all=p.getFactory().createMultiPolygon(hp.toArray(new Polygon[0]));
+            // Dilating by OPEN_INSET less than the erosion keeps every opened part strictly inside its
+            // hole (past the 1/1024 mm grid rounding), so no overlay is needed to clip it.
+            Geometry open=polygonal(polygonal(all.buffer(-halfGap,4)).buffer(halfGap-OPEN_INSET,4));
+            ArrayList<Polygon> parts=new ArrayList<>();collect(open,parts);
+            org.locationtech.jts.index.strtree.STRtree index=new org.locationtech.jts.index.strtree.STRtree();
+            for(int j=0;j<hp.size();j++)index.insert(hp.get(j).getEnvelopeInternal(),j);
+            ArrayList<ArrayList<Polygon>> per=new ArrayList<>();for(int j=0;j<hp.size();j++)per.add(null);
+            for(Polygon part:parts){
+                if(part.getArea()<=0)continue;
+                org.locationtech.jts.geom.Coordinate c=part.getInteriorPoint().getCoordinate();int owner=-1;
+                for(Object o:index.query(new org.locationtech.jts.geom.Envelope(c))){
+                    int j=(Integer)o;
+                    if(org.locationtech.jts.algorithm.RayCrossingCounter.locatePointInRing(c,hp.get(j).getExteriorRing().getCoordinateSequence())
+                       !=org.locationtech.jts.geom.Location.EXTERIOR){owner=j;break;}
+                }
+                if(owner<0)throw new IllegalStateException("opened part outside every hole");
+                if(per.get(owner)==null)per.set(owner,new ArrayList<>());
+                per.get(owner).add(part);
+            }
+            for(int j=0;j<hp.size();j++)res[at.get(j)]=per.get(j)==null?EMPTY:build(per.get(j));
+        }catch(RuntimeException batch){
+            if(batch instanceof java.util.concurrent.CancellationException)throw batch;
+            for(int j=0;j<hp.size();j++){
+                Polygon h=hp.get(j);
+                res[at.get(j)]=polygonal(h.buffer(-halfGap,4).buffer(halfGap,4).intersection(h));
+            }
+        }
+        return res;
+    }
     @Override public Object fillNarrowHoles(Object shape,float halfGap){
         Geometry g=(Geometry)shape;ArrayList<Polygon> polys=new ArrayList<>();collect(g,polys);
         int n=polys.size();Polygon[] out=new Polygon[n];boolean changed=false;
         ArrayList<Polygon> filledHoles=null;ArrayList<Integer> filledOwner=null;
+        java.util.HashMap<Integer,Geometry> filledCore=null; // 587: horned hole index -> its kept core
         final double maxArea=Math.PI*halfGap*halfGap*400; // a hole this large is never entirely sub-gap here
         for(int k=0;k<n;k++){
             Polygon p=polys.get(k);CancellationCheckpoint.check();
             int holes=p.getNumInteriorRing();ArrayList<LinearRing> keep=null;
+            boolean[] narrowAt=new boolean[holes],candidate=new boolean[holes];
             for(int i=0;i<holes;i++){
                 LinearRing h=p.getInteriorRingN(i);
-                boolean narrow=false;
                 double area=Math.abs(org.locationtech.jts.algorithm.Area.ofRing(h.getCoordinateSequence()));
                 if(area<maxArea){
                     // The hole lies in a strip as wide as its convex hull's minimum width (rotating
                     // calipers). Narrower than the gap: no weedable disk fits anywhere in the hole.
-                    narrow=new org.locationtech.jts.algorithm.MinimumDiameter(h).getLength()<2*halfGap;
+                    narrowAt[i]=new org.locationtech.jts.algorithm.MinimumDiameter(h).getLength()<2*halfGap;
+                    candidate[i]=!narrowAt[i];
+                }
+            }
+            // 587: a hole that is not narrow throughout can still end in horns narrower than the
+            // gap (Chainmail: where a ring crosses its neighbour's hole). Keep the part of the hole
+            // a gap-wide disk can reach (its opening, never larger than the hole) and fill the rest.
+            Geometry[] opened=openHoles(p,candidate,halfGap);
+            for(int i=0;i<holes;i++){
+                LinearRing h=p.getInteriorRingN(i);
+                boolean narrow=narrowAt[i];
+                Polygon core=null;
+                if(candidate[i]){
+                    Polygon hp=p.getFactory().createPolygon(h);
+                    Geometry open=opened[i];
+                    // Unchanged but for the inset: the hole has no horn and keeps its exact outline.
+                    double area=hp.getArea(),inset=area-h.getLength()*OPEN_INSET;
+                    if(open.isEmpty())narrow=true;
+                    else if(open.getArea()<inset*.999){
+                        ArrayList<Polygon> parts=new ArrayList<>();collect(open,parts);
+                        if(keep==null){keep=new ArrayList<>(holes);for(int j=0;j<i;j++)keep.add(p.getInteriorRingN(j));}
+                        for(Polygon part:parts)if(part.getArea()>0)keep.add(p.getFactory().createLinearRing(part.getExteriorRing().getCoordinateSequence()));
+                        // Its horns are filled: a piece inside the hole but clear of the core lies in one.
+                        if(filledHoles==null){filledHoles=new ArrayList<>();filledOwner=new ArrayList<>();}
+                        if(filledCore==null)filledCore=new java.util.HashMap<>();
+                        filledCore.put(filledHoles.size(),open);filledHoles.add(hp);filledOwner.add(k);
+                        changed=true;core=hp;
+                    }
                 }
                 if(narrow){
                     if(keep==null){keep=new ArrayList<>(holes);for(int j=0;j<i;j++)keep.add(p.getInteriorRingN(j));}
                     if(filledHoles==null){filledHoles=new ArrayList<>();filledOwner=new ArrayList<>();}
                     filledHoles.add(p.getFactory().createPolygon(h));filledOwner.add(k);changed=true;
-                }else if(keep!=null)keep.add(h);
+                }else if(core==null&&keep!=null)keep.add(h);
             }
             out[k]=keep==null?p:p.getFactory().createPolygon(p.getExteriorRing(),keep.toArray(new LinearRing[0]));
         }
@@ -174,7 +244,8 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
                 for(Object o:index.query(hole.getEnvelopeInternal())){
                     int k=(Integer)o;if(k==owner||out[k]==null)continue;
                     CancellationCheckpoint.check();
-                    if(hole.covers(polys.get(k)))out[k]=null;
+                    Geometry keptCore=filledCore==null?null:filledCore.get(f);
+                    if(hole.covers(polys.get(k))&&(keptCore==null||!keptCore.intersects(polys.get(k))))out[k]=null;
                 }
             }
         }

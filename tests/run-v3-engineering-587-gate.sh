@@ -10,6 +10,7 @@ JTS="${VINYL_JTS_JAR:-}"
 [[ -n "$JTS" ]] || JTS="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -name 'jts-core-1.20.0.jar' 2>/dev/null | head -n 1 || true)"
 [[ -n "$JTS" && -f "$JTS" ]] || { echo 'JTS 1.20.0 jar unavailable (set VINYL_JTS_JAR)' >&2; exit 4; }
 javac -nowarn -J-Xmx1200m -cp "$JTS" -sourcepath app/src/main/java:tests/android-host-stubs -d "$TMP" \
-  tests/ConfettiDenseSheet587Test.java tests/maze/MazeRender.java
+  tests/ConfettiDenseSheet587Test.java tests/ChainmailWeave587Test.java tests/maze/MazeRender.java
 java -ea -Djava.awt.headless=true -Xmx2500m -cp "$TMP:$JTS" com.halftonestudio.ConfettiDenseSheet587Test tests/m4/photos
+java -ea -Djava.awt.headless=true -Xmx2500m -cp "$TMP:$JTS" com.halftonestudio.ChainmailWeave587Test tests/m4/photos
 printf '\nPASS 587 engineering gate\n'

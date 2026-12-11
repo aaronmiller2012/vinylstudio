@@ -40,6 +40,14 @@ final class InterlockingChainmailEngine {
         float pitchX=diameter*.75f + o.spacingMm*.22f;
         float pitchY=diameter*.43f + o.spacingMm*.09f;
         float rx=diameter*.54f,ry=diameter*.40f;
+        // 587: rings two rows apart share column and tilt; at the default sizes their outer edges
+        // stood 0.38-0.40 mm apart, a waste channel narrower than the weed gap at every such pair
+        // (all of Chainmail's findings on the tablet). Open the row (or column) pitch just enough
+        // that separated same-tilt neighbours clear the export weed gap, if the weave of adjacent
+        // rows still overlaps; otherwise keep the original lattice.
+        float weaveTilt=.26f*(0.84f+o.organic*.0031f),need=o.gapMm+.04f;
+        pitchY=clearPitch(pitchY,0f,2f,rx,ry,weaveTilt,need,pitchX,pitchY);
+        pitchX=clearPitch(pitchX,1f,0f,rx,ry,weaveTilt,need,pitchX,pitchY);
         ArrayList<Ring> rings=new ArrayList<>();
         int rows=(int)Math.ceil(src.heightMm/pitchY)+2;
         int cols=(int)Math.ceil(src.widthMm/pitchX)+3;
@@ -102,6 +110,40 @@ final class InterlockingChainmailEngine {
     }
 
 
+    /** Smallest pitch >= {@code pitch} at which two same-tilt rings offset by (kx, ky) * pitch are
+     * either overlapping or at least {@code need} apart, provided adjacent rows (offset
+     * (pitchX / 2, pitchY), opposite tilt) still overlap. Pitch unchanged when no change is needed. */
+    static float clearPitch(float pitch,float kx,float ky,float rx,float ry,float tilt,float need,float pitchX,float pitchY){
+        float c=clearance(kx*pitch,ky*pitch,rx,ry,-tilt,-tilt);
+        if(c<=0f||c>=need)return pitch;
+        float lo=pitch,hi=pitch+need;
+        for(int i=0;i<24;i++){float mid=(lo+hi)*.5f;if(clearance(kx*mid,ky*mid,rx,ry,-tilt,-tilt)>=need)hi=mid;else lo=mid;}
+        // The weave: adjacent rows (half a column across, one row down, opposite tilt) must still overlap.
+        float px=kx>0?hi:pitchX,py=ky>0?hi:pitchY;
+        return clearance(px*.5f,py,rx,ry,-tilt,tilt)>0f?pitch:hi;
+    }
+    /** Minimum distance between the outer outlines of two ellipse rings (rx, ry), the second offset by
+     * (dx, dy), with rotations ta and tb; 0 if they overlap. 128 samples per outline: the vertex
+     * sampling error is ~0.001 mm at Chainmail's sizes, far inside the 0.04 mm margin used. */
+    static float clearance(float dx,float dy,float rx,float ry,float ta,float tb){
+        final int n=128;float[] ax=new float[n],ay=new float[n],bx=new float[n],by=new float[n];
+        float ca=(float)Math.cos(ta),sa=(float)Math.sin(ta),cb=(float)Math.cos(tb),sb=(float)Math.sin(tb);
+        for(int k=0;k<n;k++){
+            double u=2*Math.PI*k/n;float cu=(float)Math.cos(u)*rx,su=(float)Math.sin(u)*ry;
+            ax[k]=cu*ca-su*sa;ay[k]=cu*sa+su*ca;bx[k]=dx+cu*cb-su*sb;by[k]=dy+cu*sb+su*cb;
+        }
+        for(int k=0;k<n;k++){
+            if(insideEllipse(ax[k]-dx,ay[k]-dy,rx,ry,tb)||insideEllipse(bx[k],by[k],rx,ry,ta))return 0f;
+        }
+        float best=Float.MAX_VALUE;
+        for(int i=0;i<n;i++)for(int j=0;j<n;j++){float ex=ax[i]-bx[j],ey=ay[i]-by[j];best=Math.min(best,ex*ex+ey*ey);}
+        return (float)Math.sqrt(best);
+    }
+    private static boolean insideEllipse(float x,float y,float rx,float ry,float t){
+        float c=(float)Math.cos(-t),s=(float)Math.sin(-t),u=x*c-y*s,v=x*s+y*c;
+        return (u*u)/(rx*rx)+(v*v)/(ry*ry)<1f;
+    }
+
     static int render(PatternPortraitTrioEngine.Surface surface,
                       PatternPortraitTrioEngine.Options opts,int[] colors){
         surface.fillValid(0);
@@ -116,10 +158,62 @@ final class InterlockingChainmailEngine {
             float wall=Math.max(Math.max(opts.minCutMm*1.5f,3f*surface.mm),
                 plan.outerRy*(.27f+.13f*(1f-ring.luminance)));
             wall=Math.min(wall,ring.ry*.66f);
+            wall=borderWall(wall,ring,surface.src.widthMm,surface.src.heightMm,
+                Math.max(opts.minCutMm*1.5f,3f*surface.mm),ring.ry*.66f,opts.minCutMm);
             // Full annulus is a closed cut path; each ring remains weedable.
             // The row-to-row overlap plus opposite tilt produces the weave.
             surface.ellipseRing(ring.slot,ring.x,ring.y,ring.rx,ring.ry,ring.rotation,wall);
         }
         return plan.rings.size();
+    }
+
+    /** 587: the artwork border clips rings wherever the lattice puts them. When it runs nearly
+     * tangent to a ring's hole it leaves a hairline strip (hole just inside) or knife-edge C tips
+     * (hole just across) - all of Chainmail's remaining findings, on odd courses at the left edge.
+     * Ring positions and outer outlines are kept; only for a ring the border reaches, the wall is
+     * moved to the nearest legal value (within the normal wall range) at which the hole either
+     * clears the border by a cuttable strip or crosses it at a cuttable angle with cuttable tips.
+     * Interior rings, and border rings already clean, keep their luminance wall. */
+    static float borderWall(float wall,Ring r,float w,float h,float wallMin,float wallMax,float minCut){
+        float strip=minCut+.08f;
+        if(borderClean(wall,r,w,h,strip))return wall;
+        float best=wall,bestD=Float.MAX_VALUE;
+        for(float c=wallMin;c<=wallMax+1e-4f;c+=.01f){
+            float d=Math.abs(c-wall);
+            if(d<bestD&&borderClean(c,r,w,h,strip)){best=c;bestD=d;}
+        }
+        return best;
+    }
+    static boolean borderClean(float wall,Ring r,float w,float h,float strip){
+        float a=Math.max(.001f,r.rx-wall),b=Math.max(.001f,r.ry-wall);
+        double th=r.rotation,ht=Math.PI*.5-th;
+        return edgeClean(-r.x,r.rx,r.ry,a,b,th,strip)&&edgeClean(w-r.x,r.rx,r.ry,a,b,th,strip)
+            &&edgeClean(-r.y,r.rx,r.ry,a,b,ht,strip)&&edgeClean(h-r.y,r.rx,r.ry,a,b,ht,strip);
+    }
+    /** Vertical cut line at signed offset d from the ring centre (horizontal borders are handled by
+     * swapping axes, which maps rotation t to pi/2 - t). */
+    static boolean edgeClean(double d,double ox,double oy,double a,double b,double th,double strip){
+        double[] outer=chord(d,ox,oy,th);
+        if(outer==null)return true; // the border misses the ring
+        double[] hole=chord(d,a,b,th);
+        if(hole==null){
+            double c=Math.cos(th),s=Math.sin(th),reach=Math.sqrt(a*a*c*c+b*b*s*s);
+            return Math.abs(d)-reach>=strip;
+        }
+        if(hole[0]-outer[0]<strip||outer[1]-hole[1]<strip)return false;
+        return crossing(d,hole[0],a,b,th)>=Math.PI/3&&crossing(d,hole[1],a,b,th)>=Math.PI/3;
+    }
+    /** Interval of y where the vertical line x=d crosses the ellipse (semi-axes a, b, rotation th). */
+    static double[] chord(double d,double a,double b,double th){
+        double c=Math.cos(th),s=Math.sin(th),ia=1/(a*a),ib=1/(b*b);
+        double A=s*s*ia+c*c*ib,B=2*c*s*d*(ia-ib),C=d*d*(c*c*ia+s*s*ib)-1,disc=B*B-4*A*C;
+        if(disc<=0)return null;
+        double q=Math.sqrt(disc);return new double[]{(-B-q)/(2*A),(-B+q)/(2*A)};
+    }
+    /** Angle between the ellipse outline and the vertical line at (d, y). */
+    static double crossing(double d,double y,double a,double b,double th){
+        double c=Math.cos(th),s=Math.sin(th),u=c*d+s*y,v=-s*d+c*y;
+        double fx=u*c/(a*a)-v*s/(b*b),fy=u*s/(a*a)+v*c/(b*b);
+        return Math.acos(Math.min(1,Math.abs(fx)/Math.hypot(fx,fy)));
     }
 }
