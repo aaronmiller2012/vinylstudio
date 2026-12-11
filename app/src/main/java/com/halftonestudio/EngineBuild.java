@@ -8,7 +8,7 @@ package com.halftonestudio;
  * (enforced by tests/check-v3-product553.py).
  */
 final class EngineBuild {
-    static final int CURRENT=586;
+    static final int CURRENT=587;
     static final String KEY="engineBuild";
     private EngineBuild() { }
 

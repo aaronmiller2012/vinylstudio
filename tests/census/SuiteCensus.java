@@ -26,7 +26,7 @@ public final class SuiteCensus {
         if(a[5].equals("all")){for(int s=0;s<VinylStyleSuite.NAMES.length;s++)if(!VinylStyleSuite.isRetiredStyleId(s)&&NewStyleVariantPolicy.selectable(s))styles.add(s);}
         else for(String s:a[5].split(","))styles.add(Integer.parseInt(s.trim()));
         ExportQualificationMatrix.tmp=Files.createTempDirectory("vs586-census").toFile();
-        final float MIN=ExportQualificationMatrix.MIN_CUT,BRIDGE=ExportQualificationMatrix.BRIDGE;
+        final float MIN=ExportQualificationMatrix.MIN_CUT,BRIDGE=Float.parseFloat(System.getProperty("census.bridge",String.valueOf(ExportQualificationMatrix.BRIDGE)));
         try{
             for(int style:styles){
                 long t0=System.currentTimeMillis();
