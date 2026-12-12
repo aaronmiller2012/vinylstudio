@@ -7,6 +7,18 @@ android { namespace 'com.halftonestudio'; compileSdk 36
     defaultConfig { applicationId 'com.halftonestudio'; minSdk 26; targetSdk 36; testInstrumentationRunner 'com.halftonestudio.StageOneInstrumentation'; versionCode 587; versionName '3.11.10'; resValue 'string', 'privacy_policy_url', vinylPrivacyUrl }
     // Optional production signing only. No secret is stored in this source archive.
     signingConfigs {
+        // 588: CI names the persistent development keystore it installed (VINYL_DEBUG_KEYSTORE).
+        // AGP's default debug keystore on hosted runners is not the one the workflow writes, so CI
+        // APKs were signed with a new one-time key per run. Local builds keep the default.
+        def vinylDebugKeystore = (System.getenv('VINYL_DEBUG_KEYSTORE') ?: '').trim()
+        if (vinylDebugKeystore) {
+            debug {
+                storeFile file(vinylDebugKeystore)
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
         if (System.getenv('VINYL_RELEASE_KEYSTORE') && System.getenv('VINYL_RELEASE_ALIAS') &&
                 System.getenv('VINYL_RELEASE_STORE_PASSWORD') && System.getenv('VINYL_RELEASE_KEY_PASSWORD')) {
             production {

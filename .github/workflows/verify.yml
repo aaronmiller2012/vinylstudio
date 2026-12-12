@@ -254,9 +254,11 @@ jobs:
             mkdir -p "$HOME/.android"
             printf '%s' "$VINYL_CI_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
             keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
-            # 587: the secret must hold the stable release certificate, not just any debug key. A valid
-            # keystore with another certificate (seen 2026-12-11: 94c4be41...) signed CI APKs that
-            # cannot update installs of the published releases.
+            # 587: the secret must hold the stable release certificate, not just any debug key.
+            # 588: the secret was correct all along (this check passed on main). The other certificates
+            # seen on CI APKs (94c4be41..., 9df4d406..., ad9a1241...) were one-time keys AGP generated
+            # because it never read this file; Gradle is now pointed at it (VINYL_DEBUG_KEYSTORE) and the
+            # built APK's certificate is checked after the build.
             expected=b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0
             actual="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey \
               | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')"
@@ -266,6 +268,7 @@ jobs:
               exit 1
             fi
             echo 'VINYL_CI_STABLE_SIGNING=true' >> "$GITHUB_ENV"
+            echo "VINYL_DEBUG_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           else
             echo '::warning::No persistent development signing key configured; APK upgrades may require a matching signing key.'
           fi
@@ -315,6 +318,13 @@ jobs:
           assert f"versionName='{d['versionName']}'" in line, line
           PY
           "$SIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/APK-SIGNING.txt"
+          if [[ "${VINYL_CI_STABLE_SIGNING:-}" == true ]]; then
+            cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/APK-SIGNING.txt" | head -n 1)"
+            if [[ "$cert" != b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0 ]]; then
+              echo "::error::The CI APK is signed by ${cert:-an unknown certificate}, not the persistent development key b997a84c...d2c0."
+              exit 1
+            fi
+          fi
           VINYL_APK_SIGNING_REPORT="$RUNNER_TEMP/APK-SIGNING.txt" bash scripts/package-qualified-release.sh "$GITHUB_SHA" "$APK" "$RUNNER_TEMP/vinyl-release"
       - name: Archive qualified downloads
         if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/build-')) }}
