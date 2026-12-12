@@ -29,6 +29,12 @@ import java.util.*;
  * 6. The thinnest Lead thickness (0.6 mm) at 8 and 11 in: 587 and the first 588 engine left same-colour
  *    panes 0.42 mm apart at three-pane junctions (hundreds of sub-gap findings). The lead is widened
  *    to the size's cuttable floor, the status summary says so, and every setting is cut-ready.
+ * 7. The written sheet, not only the engine output: chelsea 3 in at Pane detail 50 with the census
+ *    palette and the editor's 5 mm inset left two pieces of one pane 0.4972 mm apart. The export
+ *    inspector accepts that (0.003 mm allowance under 0.5 mm), but the SVG writes 0.001 mm and the
+ *    written sheet measured 0.4967 mm, which the final sheet check reported. The engine now keeps one
+ *    pane's pieces 0.01 mm clear of the limits; the geometry rounded exactly as the SVG writer rounds
+ *    it must pass the export inspector at 0, 50 and 100.
  * Fails on 587 (behaviour, and Options.detail / the hierarchy cache do not exist there).
  */
 public final class StainedGlass588Test {
@@ -43,7 +49,8 @@ public final class StainedGlass588Test {
         maskedTransparency(photos);
         tooSmall(px,d);
         thinLead(px,d);
-        System.out.println("PASS StainedGlass588Test: stable palette, nested monotonic detail, cut-ready at every setting, cache parity, honest size limit");
+        sheetRounding(photos);
+        System.out.println("PASS StainedGlass588Test: stable palette, nested monotonic detail, cut-ready at every setting, cache parity, honest size limit, written-sheet clearance");
     }
 
     static VinylStyleSuite.Config config(float inches,int detail,float leadMm){
@@ -145,6 +152,34 @@ public final class StainedGlass588Test {
             for(int y=0;y<h&&y<lead.length/W;y++)for(int x=0;x<w&&x<W;x++)if(!ok[y*w+x]&&!lead[y*W+x])over++;
             if(over>0)throw new AssertionError(at+": glass covers "+over+" excluded photo pixels");
             System.out.println("  "+at+": cut-ready, no glass outside the allowed silhouette");
+        }
+    }
+
+    static void sheetRounding(File photos) throws Exception {
+        int[] d=new int[2];int[] px=crop(new File(photos,"chelsea.png"),0f,0f,1f,1f,850,d);
+        int w=d[0],h=d[1];float widthMm=3*25.4f,hm=widthMm*h/(float)w;boolean[] ok=new boolean[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){float mx=(x+.5f)*widthMm/w,my=(y+.5f)*hm/h;
+            ok[y*w+x]=(px[y*w+x]>>>24)>=128&&mx>=5&&my>=5&&mx<=widthMm-5&&my<=hm-5;}
+        for(int detail:new int[]{0,50,100}){
+            // SuiteCensus configuration (tests/census): fixed six-colour palette, editor inset, 1.05 mm lead.
+            VinylStyleSuite.Config c=new VinylStyleSuite.Config();
+            c.style=VinylStyleSuite.GLASS;c.widthMm=widthMm;c.detail=detail;c.minimumMm=MIN;c.draft=false;c.leadMm=1.05f;c.variant=0;
+            c.gapMm=VinylStyleSuite.generationGapMm(BRIDGE,MIN);c.colorCount=6;c.allowed=ok;
+            c.palette=NewStyleColorSlots.fixedPalette(VinylStyleSuite.GLASS,0,6,
+                new int[]{0xfff2dfb8,0xff161616,0xffc0392b,0xff2e86c1,0xff27ae60,0xfff1c40f,0xff8e44ad,0xffe67e22,0xff7f8c8d});
+            StyleKit.Result gen=VinylStyleSuite.generate(px,w,h,c);
+            SuiteCutStage stage=SuiteCutStage.prepare(gen,VinylStyleSuite.GLASS,MIN,BRIDGE);
+            String at="chelsea 3 in detail "+detail+", census palette, as written";
+            StyleKit.Result written=new StyleKit.Result(stage.cut.widthMm,stage.cut.heightMm);
+            StringBuilder b=new StringBuilder(16);
+            for(StyleKit.Layer l:stage.cut.layers){StyleKit.Layer r=new StyleKit.Layer(l.name,l.color);
+                for(float[] q:l.loops){float[] o=new float[q.length];
+                    for(int i=0;i<q.length;i++){b.setLength(0);o[i]=Float.parseFloat(SvgNumberWriter.append(b,q[i],3).toString());}
+                    r.loops.add(o);}
+                written.layers.add(r);}
+            List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(written,MIN,StyleCutGeometryPreflight.exportGapMm(BRIDGE,MIN),20);
+            if(!found.isEmpty())throw new AssertionError(String.format(Locale.US,"%s: %d cut findings, first %s at %.3f,%.3f mm",at,found.size(),found.get(0).reason,found.get(0).xMm,found.get(0).yMm));
+            System.out.println("  "+at+": cut-ready after 0.001 mm rounding");
         }
     }
 

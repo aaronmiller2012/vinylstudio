@@ -385,11 +385,13 @@ public final class StainedGlassEngine {
         }
         return kept;
     }
-    /** Export-classified necks and weed gaps within one pane's traced pieces. */
+    /** Export-classified necks and weed gaps within one pane's traced pieces, held
+     * SHEET_ROUNDING_MARGIN_MM clear of the export limits. */
     private static List<StyleCutGeometryPreflight.Warning> pinches(ArrayList<float[]> traced,Pixels p,Options o){
         StyleKit.Result one=new StyleKit.Result(p.w*p.px,p.h*p.px*p.yScale);
         StyleKit.Layer layer=new StyleKit.Layer("pane",0xff000000);layer.loops.addAll(traced);one.layers.add(layer);
-        try{return StyleCutGeometryPreflight.inspect(one,o.minNeckMm,Math.max(o.minNeckMm,o.minGapMm),16);}
+        try{return StyleCutGeometryPreflight.inspect(one,o.minNeckMm+SHEET_ROUNDING_MARGIN_MM,
+                Math.max(o.minNeckMm,o.minGapMm)+SHEET_ROUNDING_MARGIN_MM,16);}
         catch(IllegalArgumentException invalid){return Collections.emptyList();}
     }
     /** Outline points (sampled at a quarter cell) that lie on an excluded working cell, as joint centres. */
@@ -515,6 +517,13 @@ public final class StainedGlassEngine {
     static final double LEAD_COVERAGE_CAP=.30;
     /** Opening radius as a share of the minimum cut width (see extractPanes). */
     static final float NECK_OPENING=.82f;
+    /** 588: the cut sheet is written with SVG coordinates rounded to 0.001 mm, which can move a
+     * clearance by up to 0.0015 mm, and both export inspectors accept 0.003 mm under a limit. A pane
+     * whose pieces the engine accepted at 0.4972 mm (0.5 mm weed gap) measured 0.4967 mm on the
+     * written sheet and failed the final sheet check (chelsea, 3 in, Pane detail 50, census palette;
+     * evidence/588/host/gap-margin). The pinch inspection therefore keeps one pane's pieces this far
+     * clear of the export neck and gap limits; the export checks themselves are unchanged. */
+    static final float SHEET_ROUNDING_MARGIN_MM=.01f;
     /** Fewer physically cuttable panes than this cannot show a subject: say so instead. */
     static final int MIN_USEFUL_PANES=6;
 
