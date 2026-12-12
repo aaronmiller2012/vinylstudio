@@ -1,3 +1,33 @@
+## Build 588 (3.11.11) — Stained Glass Pane detail; final qualification
+
+Build 588 is the final planned build. It changes one style's geometry, Stained Glass, and the CI signing step. No feature, style, control or default is added or removed, and no cut check is relaxed. Measurements: docs/engineering/ENGINEERING-588.md.
+
+- **Stained Glass: the photo no longer dissolves as Pane detail moves.**
+  - 587 re-seeded a uniform pane lattice and re-fitted the colours at every slider step, and never budgeted the lead. Faces dissolved into cells, up to 40 % of the glass changed colour in one step, and lead covered 41–68 % of the artwork at 8 in (80–89 % at 3 in).
+  - 588 builds one image-aware segmentation per photo, size and lead (after crop, rotation and Snip). Every slider position is a nested level of it: raising detail only splits panes, and lowering it only merges them.
+  - The slider range comes from the image: from the simplest level that keeps the photo's features, up to the finest level that is still cuttable within an estimated 30 % lead budget (measured lead in the host sweeps: at most 34 % of the artwork). Each 5 % step changes the region count by the same ratio. At 2–3 in, where the photo has fewer cuttable levels than the slider has positions, neighbouring positions can share a level.
+  - Automatic glass colours are computed once per photo (Lab), so they do not change with Pane detail. User swatches, Reverse, Solid Black/White, the lead underlay and the 8-layer / 7-glass-colour limit are unchanged.
+  - Too-small artwork now says how many cuttable panes fit and what to change, instead of exporting a lead sheet.
+  - A Lead thickness too thin for the size (e.g. 0.6 mm at 8 in) is widened to a measured floor (at most 0.95 mm, so the 1.05 mm default is never changed), and the status line says so.
+  - Glass drafts render the exact level. What is previewed is what is exported.
+  - Pieces of one pane are kept 0.01 mm clear of the cut limits. Before this, coordinate rounding in the SVG could take a gap the engine had accepted at 0.497 mm below what the final sheet check allows (found by the final qualification census on one 3 in case). Where a lead joint is placed to keep that clearance, the pane's thin glass is opened again, so the joint cannot leave a sliver narrower than the cut minimum. The cut checks are unchanged.
+  - **Host qualification:**
+    - 11 fixtures (portraits, low/high contrast, animal, vehicle, object, landscape, irregular Snip, transparent PNG), all 21 positions, 2–11 in, lead 0.6–3 mm, 3–8 colours: 2122 renders, 0 cut findings (the app inspector, and the independent JTS check on every render rounded as written), 0 errors, preview = export.
+    - 587 on the same fixtures at 3/5/11 in: 11 812 findings.
+  - **Tablet qualification** (SM-T510):
+    - All 21 Pane detail positions through the real slider are cut-ready, at 0.65–0.77 s each.
+    - The on-device regression suite passes, 37/37.
+  - **Known limitation:** small faces at the lowest Pane detail. On mid-shot portraits a face narrower than about 40 mm on the cut loses its eyes and mouth at 0–35 % (they return as detail rises), and the skin can take the backdrop's glass colour. Larger artwork, a tighter crop on the head, or more Pane detail keeps the face.
+- **Tablet census at 8 in** (SM-T510): 104 of 108 styles cut-qualified, 4 inspection-only, 0 failures (587: 104 / 4 / 0).
+  - The cut files of 107 styles are byte-identical to 587's; Stained Glass is the only change.
+  - The R8 (minified) build's 77 cut files are byte-identical to the unminified build's.
+- **CI signing.** CI debug builds are now signed with the CI keystore secret (the release certificate b997a84c…). "Verify APK identity" checks the APK that CI actually built. 587's CI signed with a temporary key per run.
+- **587 documentation.** The tagged ENGINEERING-587 M1 text about the CI secret was wrong. The dated correction is on main (39b4117), and this build includes it.
+- **Unchanged:** every other style's geometry, the inspection-only list (Fishnet, Prismatic Contour Flow, ASCII, TSP; exact causes in ENGINEERING-588) and all export paths.
+- **Tests:**
+  - `run-v3-engineering-588-gate`: StainedGlass588Test on the production path, StainedGlassPortraitRC79Test, the CI signing guard.
+  - `DeviceRegression.m588_glass_pane_detail_every_setting`: all 21 slider positions on a device.
+
 ## Build 587 (3.11.10) — cut geometry: Confetti and Chainmail
 
 The 586 tablet census at 8 in left 11 of 108 styles inspection-only. Build 587 fixes the geometric causes in seven of them. No detail is removed to pass inspection, and no threshold, style, palette, control or default changes.
