@@ -1,0 +1,178 @@
+package com.halftonestudio;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.*;
+
+/**
+ * Build 588 regressions for Stained Glass Pane detail (docs/engineering/ENGINEERING-588.md).
+ *
+ * 587 re-seeded a uniform lattice and re-fitted the auto palette at every slider step: the face was a
+ * pale blob at low detail, 26 % of glass pixels changed colour between adjacent steps, pane
+ * boundaries were re-laid (nesting 0.66..0.93) and lead grew to 41 % at 8 in (80 % at 3 in).
+ * 588 cuts one image-aware hierarchy. Production path (VinylStyleSuite.generate with the automatic
+ * palette, then SuiteCutStage, then the export inspector), astronaut head-and-shoulders crop:
+ *
+ * 1. 8 in, detail 0..100: the glass colours are the same at every setting; pane counts never fall;
+ *    coarser pane boundaries lie on finer ones (lead nesting >= 0.90); lead covers <= 36 % at 100.
+ * 2. Every setting is cut-ready as generated: cut preparation changes nothing (what the preview
+ *    shows is what is cut) and the inspector finds no neck, gap, contact or crossing, at 8 in and
+ *    at 3 in, where 587 produced necks and 80 % lead.
+ * 3. The cached hierarchy gives byte-identical geometry to a cold run (reopen, process death).
+ * 4. Artwork too small for any useful glass gets an honest, actionable message, not a lead sheet.
+ * 5. A transparent PNG (alpha ellipse, chelsea 8 in): cut-ready, and no glass over an excluded pixel.
+ *    587 re-traced every pane that met the mask on the photo grid: 10 sub-gap findings.
+ * Fails on 587 (behaviour, and Options.detail / the hierarchy cache do not exist there).
+ */
+public final class StainedGlass588Test {
+    static final float MIN=.254f,BRIDGE=.5f;
+
+    public static void main(String[] a) throws Exception {
+        File photos=new File(a.length>0?a[0]:"tests/m4/photos");
+        int[] d=new int[2];int[] px=crop(new File(photos,"astronaut.png"),.27f,.03f,.73f,.57f,850,d);
+        sliderSweep(px,d,8f,new int[]{0,20,40,60,80,100},true);
+        sliderSweep(px,d,3f,new int[]{0,50,100},false);
+        cacheParity(px,d);
+        maskedTransparency(photos);
+        tooSmall(px,d);
+        System.out.println("PASS StainedGlass588Test: stable palette, nested monotonic detail, cut-ready at every setting, cache parity, honest size limit");
+    }
+
+    static VinylStyleSuite.Config config(float inches,int detail,float leadMm){
+        VinylStyleSuite.Config c=new VinylStyleSuite.Config();
+        c.style=VinylStyleSuite.GLASS;c.widthMm=inches*25.4f;c.detail=detail;c.minimumMm=MIN;c.draft=false;
+        c.leadMm=leadMm;c.colorCount=6;c.palette=null;c.leadColor=0xff24252c;c.paper=0xffffffff;
+        c.gapMm=VinylStyleSuite.generationGapMm(BRIDGE,MIN);
+        return c;
+    }
+
+    static void sliderSweep(int[] px,int[] d,float inches,int[] details,boolean strict){
+        Set<Integer> palette=null;int lastPanes=-1;boolean[] lastLead=null;double leadAtMax=0;
+        for(int detail:details){
+            String at=String.format(Locale.US,"%.0f in detail %d",inches,detail);
+            StyleKit.Result gen=VinylStyleSuite.generate(px,d[0],d[1],config(inches,detail,1.05f));
+            SuiteCutStage stage=SuiteCutStage.prepare(gen,VinylStyleSuite.GLASS,MIN,BRIDGE);
+            if(!sameGeometry(gen,stage.cut))
+                throw new AssertionError(at+": cut preparation changed the generated panes ("+stage.repairSentence()+")");
+            List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(stage.cut,MIN,
+                StyleCutGeometryPreflight.exportGapMm(BRIDGE,MIN),20);
+            if(!found.isEmpty()){StyleCutGeometryPreflight.Warning w=found.get(0);
+                throw new AssertionError(String.format(Locale.US,"%s: %d cut findings, first %s at %.2f,%.2f mm",at,found.size(),w.reason,w.xMm,w.yMm));}
+            Set<Integer> colours=new TreeSet<>();int panes=0;
+            for(StyleKit.Layer l:gen.layers)if(!"lead".equals(l.name)){colours.add(l.color);panes+=l.loops.size();}
+            if(palette==null)palette=colours;
+            else if(!palette.containsAll(colours))
+                throw new AssertionError(at+": glass colours changed with Pane detail: "+hex(palette)+" -> "+hex(colours));
+            if(panes<lastPanes)throw new AssertionError(at+": pane count fell from "+lastPanes+" to "+panes);
+            float scale=inches>5?2f:4f;
+            boolean[] lead=leadMask(gen,scale);
+            if(strict&&lastLead!=null){
+                double nest=nesting(lastLead,lead,(int)Math.ceil(gen.widthMm*scale));
+                if(nest<.90)throw new AssertionError(String.format(Locale.US,"%s: pane boundaries re-laid (lead nesting %.2f < 0.90)",at,nest));
+            }
+            leadAtMax=fraction(lead);
+            System.out.printf(Locale.US,"  %s: %d panes, %d colours, lead %.0f %%, cut-ready%n",at,panes,colours.size(),100*leadAtMax);
+            lastPanes=panes;lastLead=lead;
+        }
+        if(strict&&leadAtMax>.36)throw new AssertionError(String.format(Locale.US,"%.0f in: lead covers %.0f %% at maximum detail",inches,100*leadAtMax));
+        if(lastPanes<=0)throw new AssertionError("no panes");
+    }
+
+    static void cacheParity(int[] px,int[] d){
+        StyleKit.Result warm=VinylStyleSuite.generate(px,d[0],d[1],config(8f,50,1.05f));
+        StainedGlassEngine.clearCacheForTest();
+        StyleKit.Result cold=VinylStyleSuite.generate(px,d[0],d[1],config(8f,50,1.05f));
+        if(!sameGeometry(warm,cold))throw new AssertionError("cached hierarchy and a cold run disagree");
+        StyleKit.Result again=VinylStyleSuite.generate(px,d[0],d[1],config(8f,50,1.05f));
+        if(!sameGeometry(cold,again))throw new AssertionError("Stained Glass is not deterministic");
+        System.out.println("  cache parity and determinism at 8 in detail 50");
+    }
+
+    static void tooSmall(int[] px,int[] d){
+        try{
+            StyleKit.Result r=VinylStyleSuite.generate(px,d[0],d[1],config(.75f,0,3f));
+            int panes=0;for(StyleKit.Layer l:r.layers)if(!"lead".equals(l.name))panes+=l.loops.size();
+            throw new AssertionError("0.75 in with 3 mm lead produced "+panes+" panes without a size message");
+        }catch(IllegalArgumentException expected){
+            String m=String.valueOf(expected.getMessage());
+            if(!m.contains("too small")||!m.contains("Lead thickness"))
+                throw new AssertionError("size limit message is not actionable: "+m);
+            System.out.println("  0.75 in, 3 mm lead: \""+m+"\"");
+        }
+    }
+
+    static void maskedTransparency(File photos) throws Exception {
+        int[] d=new int[2];int[] px=crop(new File(photos,"chelsea.png"),0f,0f,1f,1f,850,d);
+        int w=d[0],h=d[1];float widthMm=8*25.4f,mm=widthMm/w;boolean[] ok=new boolean[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){double u=(x+.5)/w-.5,v=(y+.5)/h-.47;
+            if(u*u/(.42*.42)+v*v/(.46*.46)>1)px[y*w+x]&=0x00ffffff;
+            float mx=(x+.5f)*mm,my=(y+.5f)*mm;
+            ok[y*w+x]=(px[y*w+x]>>>24)>=128&&mx>=5&&my>=5&&mx<=widthMm-5&&my<=h*mm-5;}
+        for(int detail:new int[]{25,45}){
+            VinylStyleSuite.Config c=config(8f,detail,1.05f);c.allowed=ok;
+            StyleKit.Result gen=VinylStyleSuite.generate(px,w,h,c);
+            SuiteCutStage stage=SuiteCutStage.prepare(gen,VinylStyleSuite.GLASS,MIN,BRIDGE);
+            String at="transparent PNG 8 in detail "+detail;
+            if(!sameGeometry(gen,stage.cut))throw new AssertionError(at+": cut preparation changed the panes ("+stage.repairSentence()+")");
+            List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(stage.cut,MIN,StyleCutGeometryPreflight.exportGapMm(BRIDGE,MIN),20);
+            if(!found.isEmpty())throw new AssertionError(at+": "+found.size()+" cut findings, first "+found.get(0).reason+" at "+found.get(0).xMm+","+found.get(0).yMm);
+            // Glass sampled at every photo pixel centre: none may lie on an excluded pixel.
+            float scale=1f/mm;boolean[] lead=leadMask(gen,scale);int W=(int)Math.ceil(gen.widthMm*scale),over=0;
+            for(int y=0;y<h&&y<lead.length/W;y++)for(int x=0;x<w&&x<W;x++)if(!ok[y*w+x]&&!lead[y*W+x])over++;
+            if(over>0)throw new AssertionError(at+": glass covers "+over+" excluded photo pixels");
+            System.out.println("  "+at+": cut-ready, no glass outside the allowed silhouette");
+        }
+    }
+
+    static boolean sameGeometry(StyleKit.Result a,StyleKit.Result b){
+        if(a.layers.size()!=b.layers.size())return false;
+        for(int i=0;i<a.layers.size();i++){
+            StyleKit.Layer x=a.layers.get(i),y=b.layers.get(i);
+            if(x.color!=y.color||x.loops.size()!=y.loops.size())return false;
+            for(int k=0;k<x.loops.size();k++)if(!Arrays.equals(x.loops.get(k),y.loops.get(k)))return false;
+        }
+        return true;
+    }
+    /** Pixels not covered by any glass sheet (even-odd per sheet): the visible lead. */
+    static boolean[] leadMask(StyleKit.Result r,float scale){
+        int w=(int)Math.ceil(r.widthMm*scale),h=(int)Math.ceil(r.heightMm*scale);
+        BufferedImage im=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);Graphics2D g=im.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setTransform(AffineTransform.getScaleInstance(scale,scale));g.setColor(java.awt.Color.WHITE);
+        for(StyleKit.Layer l:r.layers){if("lead".equals(l.name))continue;
+            Path2D.Float p=new Path2D.Float(Path2D.WIND_EVEN_ODD);
+            for(float[] q:l.loops){p.moveTo(q[0],q[1]);for(int i=2;i<q.length;i+=2)p.lineTo(q[i],q[i+1]);p.closePath();}
+            g.fill(p);}
+        g.dispose();
+        boolean[] lead=new boolean[w*h];
+        for(int i=0;i<lead.length;i++)lead[i]=(im.getRGB(i%w,i/w)&0xffffff)==0;
+        return lead;
+    }
+    static double fraction(boolean[] m){int n=0;for(boolean b:m)if(b)n++;return n/(double)m.length;}
+    /** Share of the coarser lead that lies within 2 px of the finer lead. */
+    static double nesting(boolean[] coarse,boolean[] fine,int w){
+        int h=coarse.length/w,hit=0,all=0;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){if(!coarse[y*w+x])continue;all++;
+            boolean near=false;
+            for(int dy=-2;dy<=2&&!near;dy++)for(int dx=-2;dx<=2&&!near;dx++){
+                int xx=x+dx,yy=y+dy;near=xx>=0&&yy>=0&&xx<w&&yy<h&&fine[yy*w+xx];}
+            if(near)hit++;}
+        return all==0?1:hit/(double)all;
+    }
+    static String hex(Set<Integer> s){StringBuilder b=new StringBuilder();for(int c:s)b.append(String.format("%06x ",c&0xffffff));return b.toString().trim();}
+    static int[] crop(File f,float x0,float y0,float x1,float y1,int maxSide,int[] dims) throws Exception {
+        BufferedImage src=javax.imageio.ImageIO.read(f);
+        int sx=Math.round(x0*src.getWidth()),sy=Math.round(y0*src.getHeight());
+        int sw=Math.round((x1-x0)*src.getWidth()),sh=Math.round((y1-y0)*src.getHeight());
+        double s=Math.min(1,maxSide/(double)Math.max(sw,sh));
+        int W=Math.max(2,(int)Math.round(sw*s)),H=Math.max(2,(int)Math.round(sh*s));
+        BufferedImage b=new BufferedImage(W,H,BufferedImage.TYPE_INT_ARGB);Graphics2D g=b.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(src.getSubimage(sx,sy,sw,sh),0,0,W,H,null);g.dispose();
+        dims[0]=W;dims[1]=H;return b.getRGB(0,0,W,H,null,0,W);
+    }
+}

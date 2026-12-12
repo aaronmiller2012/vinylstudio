@@ -8,6 +8,9 @@ import java.util.*;
  */
 public final class VinylStyleSuite {
     private VinylStyleSuite() {}
+    /** 588: physical cap on Stained Glass panes (the 587 maximum at Pane detail 100). */
+    static final int GLASS_PANE_CAP=1160;
+    static final float GLASS_BASE_SPACING_MM=2.4f;
     public static final int LOW_POLY=0, GLASS=1, TSP=2, LINOCUT=3,
         TRUCHET=4, TEXT=5, TOPOGRAPHIC=6, RIDGE=7, BANKNOTE=9, TESSELLATION_MOTIF=10,
         MARQUETRY=11, FINGERPRINT=12, CONNECTED_LACE=13, REDUCTION_WOODCUT=14,
@@ -250,11 +253,15 @@ public final class VinylStyleSuite {
                 o.widthMm=w;o.glassColors=colors==null?Math.max(2,c.colorCount-1):colors.length;
                 if(o.glassColors>7)throw new IllegalArgumentException("Lead plus glass exceeds eight layers");
                 o.palette=colors;o.paperArgb=c.paper;o.allowed=c.allowed;
-                o.minSpacingMm=4.5f-1.55f*f;
-                o.maxPieces=160+(int)(1000*f);o.leadMm=Math.max(.60f,c.leadMm);
+                // 588: Pane detail cuts one image-aware segmentation hierarchy (StainedGlassEngine);
+                // the slider no longer sets the pane budget or base spacing directly. The spacing is
+                // the smallest base pane pitch; GLASS_PANE_CAP bounds the physical pane count.
+                o.detail=f;o.minSpacingMm=GLASS_BASE_SPACING_MM;
+                o.maxPieces=GLASS_PANE_CAP;o.leadMm=Math.max(.60f,c.leadMm);
                 o.leadMode=StainedGlassEngine.LeadMode.UNDERLAY;
                 o.leadArgb=c.leadColor;o.saturationBoost=0f;
-                o.minPieceAreaMm2=Math.max(3f,min*min*5f);
+                o.minPieceAreaMm2=Math.max(3f,min*min*5f);o.minNeckMm=min;
+                o.minGapMm=StyleCutGeometryPreflight.exportGapMm(c.gapMm,min);
                 result=StainedGlassEngine.generate(pixels,width,height,o);break;
             }
             case TSP:{
@@ -426,7 +433,12 @@ public final class VinylStyleSuite {
                     ArrayList<float[]> clipped=new ArrayList<>();
                     for(float[] poly:layer.loops){
                         StyleKit.checkCancelled();
-                        if(fullyInside(poly,src))clipped.add(poly);
+                        // 588: Glass panes are traced inside the engine's own validity grid, inset by half the
+                        // lead, with any excluded interior as hole loops. Their outer contour enclosing such a
+                        // hole is not a crossing; re-tracing it on the photo grid left sub-gap slivers far from
+                        // the mask edge (transparent PNG 8 in: 10 findings). Only a pane whose outline meets an
+                        // excluded pixel is clipped.
+                        if(c.style==GLASS?edgesInside(poly,src):fullyInside(poly,src))clipped.add(poly);
                         else if(rect!=null){float[] q=clipToRect(poly,rect);if(q!=null)clipped.add(q);}
                         else clipped.addAll(MaskedFacetClipper.intersect(poly,src));
                     }
@@ -451,8 +463,7 @@ public final class VinylStyleSuite {
             int actualPanes=0;
             for(StyleKit.Layer layer:result.layers)
                 if(!"lead".equals(layer.name))actualPanes+=layer.loops.size();
-            final int maxPanes=160+(int)(1000*f);
-            if(actualPanes==0||actualPanes>maxPanes)
+            if(actualPanes==0||actualPanes>GLASS_PANE_CAP)
                 throw new IllegalArgumentException("Glass panel count is not cuttable ("+actualPanes+"); reduce Detail or Lead thickness, or enlarge artwork");
         }
         if(result.layers.size()>(c.style==POP_PANELS?36:(isCraft(c.style)||c.style==POSTER_STENCIL)?9:8))
@@ -826,6 +837,21 @@ public final class VinylStyleSuite {
     }
     private static float cross(float ax,float ay,float bx,float by,int edge,float[] r){
         switch(edge){case 0:return (r[0]-ax)/(bx-ax);case 1:return (r[2]-ax)/(bx-ax);case 2:return (r[1]-ay)/(by-ay);default:return (r[3]-ay)/(by-ay);}
+    }
+    /** Every point of the outline (sampled at 0.4 px) lies on an allowed pixel. */
+    static boolean edgesInside(float[] poly,StyleKit.Source src){
+        if(poly.length<6)return false;
+        int n=poly.length/2;float px=src.mmPerPx;
+        for(int i=0;i<n;i++){
+            float ax=poly[2*i],ay=poly[2*i+1],bx=poly[2*((i+1)%n)],by=poly[2*((i+1)%n)+1];
+            float len=(float)Math.hypot(bx-ax,by-ay);
+            int steps=Math.max(1,(int)Math.ceil(len/Math.max(.01f,px*.40f)));
+            for(int s=0;s<=steps;s++){
+                float t=s/(float)steps;
+                if(!src.validAt(ax+(bx-ax)*t,ay+(by-ay)*t))return false;
+            }
+        }
+        return true;
     }
     static boolean fullyInside(float[] poly,StyleKit.Source src){
         if(poly.length<6)return false;

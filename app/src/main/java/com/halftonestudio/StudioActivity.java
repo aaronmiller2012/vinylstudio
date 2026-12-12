@@ -5520,7 +5520,11 @@ public class StudioActivity extends Activity {
         final VinylStyleSuite.Config config=new VinylStyleSuite.Config();
         config.style=newStyleId;config.variant=newStyleVariant;
         // Legacy saved motif preferences remain readable but no longer affect tile geometry.
-        config.detail=draft?Math.min(newStyleDetail,40):newStyleDetail;
+        // 588: a Stained Glass draft is the selected level of the same cached segmentation hierarchy
+        // (full-quality source, exact Pane detail), so the frame shown while the slider moves is the
+        // artwork the final render will publish; other styles keep their capped low-cost draft.
+        final boolean exactDraft=draft&&newStyleId==VinylStyleSuite.GLASS;
+        config.detail=draft&&!exactDraft?Math.min(newStyleDetail,40):newStyleDetail;
         config.draft=draft;
         config.colorCount=Math.max(newStyleId==VinylStyleSuite.GLASS?3:2,
             Math.min(NewStyleColorSlots.maximumSelectable(newStyleId),newStyleColorCount));config.widthMm=settings.widthMm;
@@ -5618,7 +5622,7 @@ public class StudioActivity extends Activity {
                 final boolean portraitMaze=VinylStyleSuite.isMaze(config.style);
                 SpecialtyPrepared prep;
                 android.os.Trace.beginSection("VinylStudio.NewStylePrepare");
-                try{prep=specialtyPrepared(revision,source,snips,fillMode,circular,draft,adjustments);}
+                try{prep=specialtyPrepared(revision,source,snips,fillMode,circular,draft&&!exactDraft,adjustments);}
                 finally{android.os.Trace.endSection();}
                 if(token!=alternateGeneration||Thread.currentThread().isInterrupted())return;
                 int w=prep.bitmap.getWidth(),h=prep.bitmap.getHeight();

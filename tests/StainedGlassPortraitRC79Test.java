@@ -16,6 +16,7 @@ public final class StainedGlassPortraitRC79Test {
             im[y*w+x]=c;
         }return im;
     }
+    static boolean inside(float[] p,float x,float y){boolean in=false;int n=p.length/2;for(int i=0,j=n-1;i<n;j=i++){float yi=p[2*i+1],yj=p[2*j+1];if((yi>y)!=(yj>y)&&x<p[2*i]+(y-yi)*(p[2*j]-p[2*i])/(yj-yi))in=!in;}return in;}
     static int panes(StyleKit.Result r){int n=0;for(StyleKit.Layer l:r.layers)if(!l.name.equals("lead"))n+=l.loops.size();return n;}
     static String digest(StyleKit.Result r){
         long a=1469598103934665603L;
@@ -37,11 +38,22 @@ public final class StainedGlassPortraitRC79Test {
         low.widthMm=152.4f;low.allowed=mask;low.minSpacingMm=4.5f;low.maxSpacingMm=20f;
         low.maxPieces=180;low.leadMode=StainedGlassEngine.LeadMode.UNDERLAY;
         low.palette=new int[]{0xff1f232b,0xff315670,0xffb98160,0xffe8d9c4};
-        StainedGlassEngine.Options high=low.copy();high.minSpacingMm=2.95f;high.maxPieces=1160;
+        // 588: Pane detail selects a level of one segmentation hierarchy; maxPieces is only the cap.
+        low.detail=0f;
+        StainedGlassEngine.Options high=low.copy();high.minSpacingMm=2.95f;high.maxPieces=1160;high.detail=1f;
         StyleKit.Result a=StainedGlassEngine.generate(pixels,w,h,low);
         StyleKit.Result b=StainedGlassEngine.generate(pixels,w,h,high);
-        check(panes(a)>35,"low detail lost panes");
-        check(panes(b)>panes(a)*2,"detail control must add useful physical regions");
+        // 588: the fixture is a flat cartoon (hair, face, two eyes, mouth, shirt). A feature-preserving
+        // hierarchy gives each its own pane at every detail level instead of a uniform lattice; the
+        // pre-588 "> 35 panes at low detail" premise was that lattice. Each feature must stay a pane.
+        int[][] features={{(int)(w*.37f),(int)(h*.43f)},{(int)(w*.64f),(int)(h*.43f)},{(int)(w*.52f),(int)(h*.62f)},{(int)(w*.52f),(int)(h*.22f)},{(int)(w*.52f),(int)(h*.88f)}};
+        for(StyleKit.Result r:new StyleKit.Result[]{a,b})for(int[] f:features){
+            float fx=(f[0]+.5f)*r.widthMm/w,fy=(f[1]+.5f)*r.heightMm/h;int hit=0;
+            for(int k=1;k<r.layers.size();k++){int par=0;for(float[] loop:r.layers.get(k).loops)if(inside(loop,fx,fy))par++;if((par&1)==1)hit++;} // even-odd per sheet
+            check(hit==1,"feature at "+f[0]+","+f[1]+" is not covered by exactly one glass sheet ("+hit+")");
+        }
+        check(panes(a)>=6,"low detail lost feature panes: "+panes(a));
+        check(panes(b)>=panes(a),"detail control removed panes");
         check(b.layers.size()>=4&&b.layers.size()<=8,"palette collapsed or exceeded limit");
         check("lead".equals(b.layers.get(0).name),"missing first lead underlay");
         check(b.layers.get(0).loops.size()==1,"standalone underlay changed");
