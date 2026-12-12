@@ -112,6 +112,7 @@ bash tests/run-v3-beta25-snip-mat-gate.sh
 bash tests/run-v3-release-hardening-gate.sh
 # >>> synced from tests/gates.manifest by scripts/sync-gates.py (do not edit by hand)
 bash tests/run-v3-audit575-gate.sh
+bash tests/run-v3-engineering-588-gate.sh
 bash tests/run-v3-engineering-587-gate.sh
 bash tests/run-v3-engineering-586-gate.sh
 bash tests/run-v3-hardening-585-gate.sh
@@ -228,8 +229,8 @@ case "${VINYL_QUALIFY_RELEASE:-0}" in
      }
      # Map must be retained with the exact R8 release build that produced it.
      mkdir -p release-artifacts
-     cp -- app/build/outputs/mapping/release/mapping.txt release-artifacts/V3-code587-mapping.txt
-         sha256sum release-artifacts/V3-code587-mapping.txt > release-artifacts/V3-code587-mapping.sha256
+     cp -- app/build/outputs/mapping/release/mapping.txt release-artifacts/V3-code588-mapping.txt
+         sha256sum release-artifacts/V3-code588-mapping.txt > release-artifacts/V3-code588-mapping.sha256
      printf 'RELEASE QUALIFICATION COMPILED; actual device checks remain required.\n'
      ;;
   *) echo 'Invalid VINYL_QUALIFY_RELEASE. Set 0 (development) or 1 (release qualification).' >&2
@@ -237,7 +238,7 @@ case "${VINYL_QUALIFY_RELEASE:-0}" in
 esac
 APK=app/build/outputs/apk/debug/app-debug.apk
 [[ -s "$APK" ]] || { echo "APK build output missing" >&2; exit 5; }
-DEST="${VINYL_APK_OUTPUT:-$HOME/Downloads/VinylHalftoneStudio-v3.11.10-Product587.apk}"
+DEST="${VINYL_APK_OUTPUT:-$HOME/Downloads/VinylHalftoneStudio-v3.11.11-Product588.apk}"
 # Do not clobber the previous working artifact on a short or interrupted copy.
 mkdir -p -- "$(dirname "$DEST")"
 STAGED_APK="$(mktemp "$(dirname "$DEST")/.VinylStudio-V3-apk.XXXXXXXX")"

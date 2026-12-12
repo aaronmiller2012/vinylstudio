@@ -1,6 +1,6 @@
 # VinylStudio
 
-**Current build:** versionName 3.11.10, versionCode 587, APK `VinylHalftoneStudio-v3.11.10-Product587.apk`.
+**Current build:** versionName 3.11.11, versionCode 588, APK `VinylHalftoneStudio-v3.11.11-Product588.apk`.
 
 [![Latest release](https://img.shields.io/github/v/release/aaronmiller2012/vinylstudio?label=latest%20release)](https://github.com/aaronmiller2012/vinylstudio/releases/latest)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84)
