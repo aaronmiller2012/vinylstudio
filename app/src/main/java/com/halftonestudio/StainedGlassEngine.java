@@ -356,6 +356,11 @@ public final class StainedGlassEngine {
                 // weed gap after simplification (<= 0.08 mm per contour).
                 if(!pinches.isEmpty())sever(field,bw,bh,ox,oy,p,pinches,2f*Math.max(o.minGapMm,o.minNeckMm));
                 if(!strays.isEmpty())sever(field,bw,bh,ox,oy,p,strays,Math.max(o.minGapMm,pMax*.5f));
+                // A joint can cut a small piece down to a sliver narrower than the cut minimum (chelsea
+                // 3 in, Pane detail 50: a 0.15 mm bar that the export inspector's caliper width passed and
+                // erosion removes). Open the severed field again, as before the first trace, so what a
+                // joint leaves behind is either cuttable glass or lead.
+                if(rho>0f)field=openField(field,bw,bh,rho,p.px,p.px*p.yScale);
                 traced=tracePane(field,bw,bh,ox,oy,p);
             }
             for(float[] poly:traced){glass[paneColors[label]].loops.add(poly);all.add(poly);}
