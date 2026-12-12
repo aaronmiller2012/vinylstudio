@@ -220,7 +220,14 @@ public final class StainedGlassEngine {
      * cores; the expansion is connected to the core that claimed it. This is
      * essential for high-frequency photos where independent SLIC Lab matches
      * otherwise produce hundreds of isolated cut islands per seed. */
-    static int[] connectedOwners(Pixels p,int[] owners){
+    static int[] connectedOwners(Pixels p,int[] owners){return connectedOwners(p,owners,Integer.MAX_VALUE);}
+    /** Each label keeps its largest 4-connected component. A detached component of at least
+     * {@code keepCells} cells becomes a region of its own (it can carry a pane); smaller ones are
+     * flooded from their neighbours. 588: level() used to flood every detached component, so when
+     * boundary smoothing cut the thin link between two large parts of one region, the smaller part
+     * (a cat's forehead, thousands of cells) was re-divided into straight-edged flood cells at that
+     * one Pane detail step and nowhere else. */
+    static int[] connectedOwners(Pixels p,int[] owners,int keepCells){
         final int n=owners.length;
         int maxLabel=-1;
         for(int i=0;i<n;i++)if(owners[i]>maxLabel)maxLabel=owners[i];
@@ -245,10 +252,14 @@ public final class StainedGlassEngine {
             if(dominant[label]<0||tail>counts.get(dominant[label]))dominant[label]=id;
         }
         int[] corrected=new int[n];Arrays.fill(corrected,-1);
+        int[] newLabel=new int[counts.size()];Arrays.fill(newLabel,-1);int next=maxLabel+1;
+        for(int id=0;id<counts.size();id++)
+            if(dominant[labels.get(id)]!=id&&counts.get(id)>=keepCells)newLabel[id]=next++;
         int head=0,tail=0;
         for(int i=0;i<n;i++)if(component[i]>=0){
             int id=component[i],label=labels.get(id);
             if(dominant[label]==id){corrected[i]=label;queue[tail++]=i;}
+            else if(newLabel[id]>=0){corrected[i]=newLabel[id];queue[tail++]=i;}
         }
         while(head<tail){
             if((head&4095)==0)StyleKit.checkCancelled();
@@ -726,6 +737,8 @@ public final class StainedGlassEngine {
      * prefix of it, so levels are strictly nested. */
     static final class Plan {
         final int[] into,from;final int merges;final float[] leadAfter;final int nMin,nMax;
+        /** Smallest detached region part (cells) that level() keeps as a region of its own: the pane minimum. */
+        int keepCells=Integer.MAX_VALUE;
         /** Diagnostics: region count when every pane first became feasible / the lead first met its cap. */
         int liveFeasible=-1,liveLead=-1;
         Plan(int[] into,int[] from,int merges,float[] leadAfter,int nMin,int nMax){
@@ -801,7 +814,8 @@ public final class StainedGlassEngine {
         }
         if(nMax<0)nMax=live;
         if(nMin<0||nMin>nMax)nMin=Math.min(nMax,live);
-        Plan out=new Plan(into,from,m,leadAfter,nMin,nMax);out.liveFeasible=diagFeasible;out.liveLead=diagLead;return out;
+        Plan out=new Plan(into,from,m,leadAfter,nMin,nMax);out.liveFeasible=diagFeasible;out.liveLead=diagLead;
+        out.keepCells=(int)Math.max(1,Math.ceil(minArea/cell));return out;
     }
 
     /** Pane detail 0..1 to a region count: geometric between the image's own minimum and maximum,
@@ -822,8 +836,9 @@ public final class StainedGlassEngine {
         int[] owner=new int[hz.base.length];
         for(int i=0;i<owner.length;i++){int l=hz.base[i];owner[i]=l<0?-1:root[l];}
         owner=smoothBoundaries(hz,owner,nb);
-        owner=connectedOwners(hz.p,owner);
-        int[] compact=new int[nb];Arrays.fill(compact,-1);int k=0;
+        owner=connectedOwners(hz.p,owner,pl.keepCells);
+        int labelSpan=nb;for(int l:owner)if(l>=labelSpan)labelSpan=l+1;
+        int[] compact=new int[labelSpan];Arrays.fill(compact,-1);int k=0;
         for(int i=0;i<owner.length;i++){int l=owner[i];if(l<0)continue;if(compact[l]<0)compact[l]=k++;owner[i]=compact[l];}
         return new Level(owner,k,pl.nMin,pl.nMax,count,apply==0?0:pl.leadAfter[apply-1]);
     }
@@ -935,39 +950,62 @@ public final class StainedGlassEngine {
     }
     private static double tone(float[] a,float[] b){double l=a[0]-b[0],p=a[1]-b[1],q=a[2]-b[2];return 1.5*l*l+p*p+q*q;}
 
-    /** Swatch per pane with hierarchical hysteresis: a pane keeps the swatch of its ancestor at the
-     * plan's simplest level unless its own best swatch is clearly closer (by more than
-     * INHERIT_MARGIN in tone-weighted Lab). Near-equal swatches then no longer flip on large regions
-     * as Pane detail changes, while a genuinely different feature (an eye, a lip) keeps its colour. */
+    /** Swatch per pane with hierarchical hysteresis, top-down through the merge tree. Every region at
+     * the plan's simplest level takes its own best swatch. Going finer, each split region keeps its
+     * parent's swatch unless its own best swatch is clearly closer (by more than INHERIT_MARGIN in
+     * tone-weighted Lab), and the pane itself is checked the same way against its pixel mean. Near-equal
+     * swatches then do not flip as Pane detail changes, while a genuinely different feature (an eye,
+     * a lip, a lighter forehead) takes its colour once it is split off, and keeps it at finer settings.
+     * 588: inheriting only from the simplest level let a large region flip back when it split again
+     * (cat forehead light at 95, brown at 100). */
     static final double INHERIT_MARGIN=7;
-    static int[] paneSwatches(Hierarchy hz,Plan pl,int[] owner,int n,int[] sizes,int[] regionColors,int[] palette,
+    static int[] paneSwatches(Hierarchy hz,Plan pl,int[] owner,int n,int target,int[] sizes,int[] regionColors,int[] palette,
                               PhotoSwatchAssociation association,float saturationBoost){
         final int nb=hz.nBase;
-        int[] parent=new int[nb];for(int i=0;i<nb;i++)parent[i]=i;
-        int apply=Math.max(0,Math.min(pl.merges,nb-Math.max(1,pl.nMin)));
-        for(int k=0;k<apply;k++)parent[pl.from[k]]=pl.into[k];
-        int[] anc=new int[nb];for(int i=0;i<nb;i++){int x=i;while(parent[x]!=x)x=parent[x];anc[i]=x;}
+        final int applyMin=Math.max(0,Math.min(pl.merges,nb-Math.max(1,pl.nMin)));
+        final int cur=Math.max(0,Math.min(pl.merges,nb-Math.max(1,target))),top=Math.max(applyMin,cur);
         double[] ar=new double[nb],ag=new double[nb],ab=new double[nb],an=new double[nb];
-        for(int i=0;i<nb;i++){int a=anc[i];ar[a]+=hz.sR[i];ag[a]+=hz.sG[i];ab[a]+=hz.sBl[i];an[a]+=hz.n[i];}
-        int[] ancSwatch=new int[nb];Arrays.fill(ancSwatch,-1);
-        // Majority ancestor of each pane (pixels may have moved by a few px in boundary smoothing).
+        for(int i=0;i<nb;i++){ar[i]=hz.sR[i];ag[i]=hz.sG[i];ab[i]=hz.sBl[i];an[i]=hz.n[i];}
+        int[] parent=new int[nb];for(int i=0;i<nb;i++)parent[i]=i;
+        for(int k=0;k<top;k++){int a=pl.into[k],b=pl.from[k];ar[a]+=ar[b];ag[a]+=ag[b];ab[a]+=ab[b];an[a]+=an[b];parent[b]=a;}
+        float[][] pl2=new float[palette.length][];for(int k=0;k<palette.length;k++)pl2[k]=StyleKit.toLab(palette[k]);
+        int[] sw=new int[nb];Arrays.fill(sw,-1);
+        for(int i=0;i<nb;i++)if(parent[i]==i&&an[i]>0)sw[i]=association.choose(meanColor(ar[i],ag[i],ab[i],an[i],saturationBoost));
+        // Undo the merges between the simplest level and this one, coarse to fine.
+        for(int k=top-1;k>=cur;k--){
+            int a=pl.into[k],b=pl.from[k],inherited=sw[a];
+            ar[a]-=ar[b];ag[a]-=ag[b];ab[a]-=ab[b];an[a]-=an[b];
+            sw[b]=inherit(inherited,meanColor(ar[b],ag[b],ab[b],an[b],saturationBoost),association,pl2);
+            sw[a]=inherit(inherited,meanColor(ar[a],ag[a],ab[a],an[a],saturationBoost),association,pl2);
+        }
+        int[] root=new int[nb];for(int i=0;i<nb;i++)parent[i]=i;
+        for(int k=0;k<cur;k++)parent[pl.from[k]]=pl.into[k];
+        for(int i=0;i<nb;i++){int x=i;while(parent[x]!=x)x=parent[x];root[i]=x;}
+        // Majority region of each pane (pixels may have moved by a few px in boundary smoothing; a detached
+        // part kept as its own pane belongs to the region it came from).
         HashMap<Long,Integer> votes=new HashMap<>();
-        for(int i=0;i<owner.length;i++){int j=owner[i],b=hz.base[i];if(j<0||b<0)continue;votes.merge(((long)j<<32)|anc[b],1,Integer::sum);}
+        for(int i=0;i<owner.length;i++){int j=owner[i],b=hz.base[i];if(j<0||b<0)continue;votes.merge(((long)j<<32)|root[b],1,Integer::sum);}
         int[] major=new int[n],best=new int[n];Arrays.fill(major,-1);
         for(Map.Entry<Long,Integer> e:votes.entrySet()){int j=(int)(e.getKey()>>>32),a=(int)(long)e.getKey();int v=e.getValue();
             if(v>best[j]||(v==best[j]&&a<major[j])){best[j]=v;major[j]=a;}}
-        float[][] pl2=new float[palette.length][];for(int k=0;k<palette.length;k++)pl2[k]=StyleKit.toLab(palette[k]);
         int[] out=new int[n];
         for(int j=0;j<n;j++){if(sizes[j]<=0)continue;
-            int own=association.choose(regionColors[j]);out[j]=own;
-            int a=major[j];if(a<0)continue;
-            if(ancSwatch[a]<0){double c=Math.max(1,an[a]);
-                ancSwatch[a]=association.choose(StyleKit.boostSaturation(0xff000000|((int)(ar[a]/c)<<16)|((int)(ag[a]/c)<<8)|(int)(ab[a]/c),saturationBoost));}
-            int inh=ancSwatch[a];if(inh==own)continue;
-            float[] m=StyleKit.toLab(regionColors[j]);
-            if(Math.sqrt(tone(m,pl2[inh]))<=Math.sqrt(tone(m,pl2[own]))+INHERIT_MARGIN)out[j]=inh;
+            out[j]=association.choose(regionColors[j]);
+            int a=major[j];if(a<0||sw[a]<0)continue;
+            out[j]=inherit(sw[a],regionColors[j],association,pl2);
         }
         return out;
+    }
+    private static int meanColor(double r,double g,double b,double n,float saturationBoost){
+        double c=Math.max(1,n);
+        return StyleKit.boostSaturation(0xff000000|((int)(r/c)<<16)|((int)(g/c)<<8)|(int)(b/c),saturationBoost);
+    }
+    /** {@code inherited} unless the colour's own best swatch is clearly closer. */
+    private static int inherit(int inherited,int argb,PhotoSwatchAssociation association,float[][] pl2){
+        int own=association.choose(argb);
+        if(inherited<0||inherited==own)return own;
+        float[] m=StyleKit.toLab(argb);
+        return Math.sqrt(tone(m,pl2[inherited]))<=Math.sqrt(tone(m,pl2[own]))+INHERIT_MARGIN?inherited:own;
     }
 
     /** 588: one bounded entry (soft reference) holding the analysis, base segmentation and merge
@@ -1054,7 +1092,7 @@ public final class StainedGlassEngine {
         }
         association=new PhotoSwatchAssociation(
             palette,palette.length,null,src,PhotoSwatchAssociation.PANES);
-        int[] paneColors=paneSwatches(hz,pl,owner,n,sizes,regionColors,palette,association,o.saturationBoost);
+        int[] paneColors=paneSwatches(hz,pl,owner,n,lv.target,sizes,regionColors,palette,association,o.saturationBoost);
         res=new StyleKit.Result(src.widthMm,src.heightMm);res.paperArgb=o.paperArgb;
         glass=new StyleKit.Layer[palette.length];
         for(int k=0;k<palette.length;k++)glass[k]=new StyleKit.Layer("glass-"+(k+1),palette[k]);
