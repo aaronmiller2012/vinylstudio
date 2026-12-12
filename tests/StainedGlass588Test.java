@@ -26,6 +26,9 @@ import java.util.*;
  * 4. Artwork too small for any useful glass gets an honest, actionable message, not a lead sheet.
  * 5. A transparent PNG (alpha ellipse, chelsea 8 in): cut-ready, and no glass over an excluded pixel.
  *    587 re-traced every pane that met the mask on the photo grid: 10 sub-gap findings.
+ * 6. The thinnest Lead thickness (0.6 mm) at 8 and 11 in: 587 and the first 588 engine left same-colour
+ *    panes 0.42 mm apart at three-pane junctions (hundreds of sub-gap findings). The lead is widened
+ *    to the size's cuttable floor, the status summary says so, and every setting is cut-ready.
  * Fails on 587 (behaviour, and Options.detail / the hierarchy cache do not exist there).
  */
 public final class StainedGlass588Test {
@@ -39,6 +42,7 @@ public final class StainedGlass588Test {
         cacheParity(px,d);
         maskedTransparency(photos);
         tooSmall(px,d);
+        thinLead(px,d);
         System.out.println("PASS StainedGlass588Test: stable palette, nested monotonic detail, cut-ready at every setting, cache parity, honest size limit");
     }
 
@@ -103,6 +107,22 @@ public final class StainedGlass588Test {
                 throw new AssertionError("size limit message is not actionable: "+m);
             System.out.println("  0.75 in, 3 mm lead: \""+m+"\"");
         }
+    }
+
+    static void thinLead(int[] px,int[] d){
+        for(float inches:new float[]{8f,11f})for(int detail:new int[]{0,50,100}){
+            String at=String.format(Locale.US,"%.0f in detail %d, 0.6 mm lead",inches,detail);
+            StyleKit.Result gen=VinylStyleSuite.generate(px,d[0],d[1],config(inches,detail,.6f));
+            SuiteCutStage stage=SuiteCutStage.prepare(gen,VinylStyleSuite.GLASS,MIN,BRIDGE);
+            if(!sameGeometry(gen,stage.cut))throw new AssertionError(at+": cut preparation changed the panes ("+stage.repairSentence()+")");
+            List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(stage.cut,MIN,StyleCutGeometryPreflight.exportGapMm(BRIDGE,MIN),20);
+            if(!found.isEmpty())throw new AssertionError(at+": "+found.size()+" cut findings, first "+found.get(0).reason+" at "+found.get(0).xMm+","+found.get(0).yMm);
+            if(!gen.summary.contains("lead widened from 0.60"))throw new AssertionError(at+": widened lead not reported: "+gen.summary);
+            if(detail==0)System.out.println("  "+at+": cut-ready; "+gen.summary.substring(gen.summary.indexOf("lead widened")));
+        }
+        // Default lead is never touched.
+        StyleKit.Result def=VinylStyleSuite.generate(px,d[0],d[1],config(11f,50,1.05f));
+        if(def.summary.contains("widened"))throw new AssertionError("1.05 mm lead was widened at 11 in: "+def.summary);
     }
 
     static void maskedTransparency(File photos) throws Exception {

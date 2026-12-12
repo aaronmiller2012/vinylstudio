@@ -282,6 +282,7 @@ public final class StainedGlassEngine {
         final float rho=Math.max(0f,o.minNeckMm*NECK_OPENING), pMin=Math.min(p.px,p.px*p.yScale), pMax=Math.max(p.px,p.px*p.yScale);
         final float reach=Math.max(pMax*2f,rho+pMax*2f);
         final int search=Math.max(2,(int)Math.ceil((inset+reach-pMax*2f)/pMin)+2);
+        final boolean masked=p.validCount<p.w*p.h;
         for(int initial=0;initial<n;initial++){if(((initial)&63)==0)CancellationCheckpoint.check();
             if((initial&4095)==0)StyleKit.checkCancelled();
             if(owners[initial]<0||visited[initial])continue;
@@ -333,12 +334,17 @@ public final class StainedGlassEngine {
             // 588: a short pinch survives any opening as two lobes that nearly touch (a sub-minimum neck or
             // a sub-gap slit). The export inspector finds it on this pane alone; the pane is severed there
             // by a lead joint and traced again, so no sub-minimum vinyl reaches cut preparation.
-            for(int round=0;round<3&&o.minNeckMm>0f&&!traced.isEmpty();round++){
-                List<StyleCutGeometryPreflight.Warning> pinches=pinches(traced,p,o);
-                if(pinches.isEmpty())break;
+            // A thin lead can also let a traced corner stray onto an excluded (Snip or transparent) cell;
+            // cut preparation would then re-trace that pane on the photo grid against the mask and leave a
+            // sub-gap edge. The corner is pulled back by a lead joint there instead.
+            for(int round=0;round<3&&!traced.isEmpty();round++){
+                List<StyleCutGeometryPreflight.Warning> pinches=o.minNeckMm>0f?pinches(traced,p,o):Collections.emptyList();
+                List<StyleCutGeometryPreflight.Warning> strays=masked?strays(traced,p):Collections.emptyList();
+                if(pinches.isEmpty()&&strays.isEmpty())break;
                 // Radius 2 x gap: lobes meeting corner to corner end >= 0.71 x radius apart, which keeps the
                 // weed gap after simplification (<= 0.08 mm per contour).
-                sever(field,bw,bh,ox,oy,p,pinches,2f*Math.max(o.minGapMm,o.minNeckMm));
+                if(!pinches.isEmpty())sever(field,bw,bh,ox,oy,p,pinches,2f*Math.max(o.minGapMm,o.minNeckMm));
+                if(!strays.isEmpty())sever(field,bw,bh,ox,oy,p,strays,Math.max(o.minGapMm,pMax*.5f));
                 traced=tracePane(field,bw,bh,ox,oy,p);
             }
             for(float[] poly:traced){glass[paneColors[label]].loops.add(poly);all.add(poly);}
@@ -375,13 +381,30 @@ public final class StainedGlassEngine {
         try{return StyleCutGeometryPreflight.inspect(one,o.minNeckMm,Math.max(o.minNeckMm,o.minGapMm),16);}
         catch(IllegalArgumentException invalid){return Collections.emptyList();}
     }
+    /** Outline points (sampled at a quarter cell) that lie on an excluded working cell, as joint centres. */
+    private static List<StyleCutGeometryPreflight.Warning> strays(ArrayList<float[]> traced,Pixels p){
+        ArrayList<StyleCutGeometryPreflight.Warning> out=new ArrayList<>();
+        final float dy=p.px*p.yScale,step=Math.min(p.px,dy)*.25f;
+        for(float[] poly:traced){int n=poly.length/2;
+            for(int i=0;i<n&&out.size()<32;i++){
+                float ax=poly[2*i],ay=poly[2*i+1],bx=poly[2*((i+1)%n)],by=poly[2*((i+1)%n)+1];
+                int steps=Math.max(1,(int)Math.ceil(Math.hypot(bx-ax,by-ay)/step));
+                for(int k=0;k<steps;k++){float t=k/(float)steps,x=ax+(bx-ax)*t,y=ay+(by-ay)*t;
+                    int cx=(int)Math.floor(x/p.px),cy=(int)Math.floor(y/dy);
+                    if(cx<0||cy<0||cx>=p.w||cy>=p.h||p.valid[cy*p.w+cx])continue;
+                    out.add(new StyleCutGeometryPreflight.Warning(0,x,y,"stray onto an excluded cell"));break;}
+            }
+        }
+        return out;
+    }
     /** Lead joint: subtracts a disk of {@code radius} mm at each finding's closest approach. */
     private static void sever(float[] field,int bw,int bh,int ox,int oy,Pixels p,
                               List<StyleCutGeometryPreflight.Warning> found,float radius){
         final float photoW=p.w*p.px,photoH=p.h*p.px*p.yScale;
         final float sx=photoW/(photoW+2*p.px),sy=photoH/(photoH+2*p.px*p.yScale),dyMm=p.px*p.yScale;
         for(StyleCutGeometryPreflight.Warning w:found){
-            float lx=(w.midXMm/sx/p.px)-1f-ox,ly=(w.midYMm/sy/p.yScale/p.px)-1f-oy;
+            // Inverse of tracePane's mapping: global sample x lies at (x + 0.5) * px * sx mm.
+            float lx=(w.midXMm/sx/p.px)-.5f-ox,ly=(w.midYMm/sy/p.yScale/p.px)-.5f-oy;
             int r=(int)Math.ceil(radius/Math.min(p.px,dyMm))+1;
             int x0=Math.max(0,(int)Math.floor(lx)-r),x1=Math.min(bw-1,(int)Math.ceil(lx)+r);
             int y0=Math.max(0,(int)Math.floor(ly)-r),y1=Math.min(bh-1,(int)Math.ceil(ly)+r);
@@ -992,6 +1015,16 @@ public final class StainedGlassEngine {
         if(!src.anyValid())throw new IllegalArgumentException("No usable pixels");
         Pixels p=new Pixels(src);
         if(p.validCount<12)throw new IllegalArgumentException("Snip is too small for cuttable glass");
+        // 588: panes are inset by lead/2 and traced on the p.px working grid. Where two same-colour
+        // panes meet at a three-pane junction the traced corners close in, so a thin lead leaves less
+        // than the weed gap between them on one sheet. Measured margin over the gap that keeps every
+        // sheet clean (evidence/588 lead-floor runs): <= 0.1 mm for cells <= 0.4 mm, 0.2-0.3 mm for
+        // 0.63-0.82 mm cells, 0.3-0.4 mm for 0.86-0.87 mm cells and <= 0.3 mm for 1.2-2.2 mm cells;
+        // 1.05 mm lead was clean everywhere. Widen a thinner lead to that floor and say so in the
+        // summary rather than export a failing sheet.
+        final float requestedLead=o.leadMm;
+        final float leadFloor=o.minGapMm>0f?(float)Math.ceil((o.minGapMm+Math.min(.45f,.47f*p.px))*100f)/100f:0f;
+        if(o.leadMm<leadFloor){o=o.copy();o.leadMm=leadFloor;}
         // 586: a few regions split in two by the lead inset used to push the pane count just past
         // maxPieces, and the engine then fell back to <= 96 spatial cells (astronaut 11 in: 942 panes
         // at 8 in, 97 at 11 in). Retry the edge-aware segmentation with a proportionally smaller seed
@@ -1059,7 +1092,9 @@ public final class StainedGlassEngine {
         if(o.leadMode!=LeadMode.NONE)res.layers.add(lead);
         for(StyleKit.Layer layer:glass)if(!layer.loops.isEmpty())res.layers.add(layer);
         res.summary="Edge-aware stained glass: "+panes.size()+" physical panes, "+palette.length+" glass swatches, lead "+o.leadMode+
-            ", detail range "+lv.nMin+".."+lv.nMax+" regions (level "+lv.count+")";
+            ", detail range "+lv.nMin+".."+lv.nMax+" regions (level "+lv.count+")"+
+            (o.leadMm>requestedLead?String.format(java.util.Locale.US,
+                "; lead widened from %.2f to %.2f mm to keep a %.2f mm weed gap at this size",requestedLead,o.leadMm,o.minGapMm):"");
         return res;
     }
 }
