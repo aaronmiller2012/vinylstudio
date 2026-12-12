@@ -88,6 +88,7 @@ final class DeviceRegression {
         cases.put("m8_f3_unsaved_project_label_survives_relaunch",this::f3);
         cases.put("m584_retired_single_line_project_recovers",this::retiredSingleLineProject);
         cases.put("m586_export_panel_follows_render_readiness",this::exportPanelFollowsReadiness);
+        cases.put("m588_glass_pane_detail_every_setting",this::glassPaneDetailEverySetting);
     }
     /** Keys whose value differs between two editor snapshots. */
     private static java.util.Set<String> changedKeys(org.json.JSONObject a,org.json.JSONObject b){
@@ -667,6 +668,48 @@ final class DeviceRegression {
             check(waitSettled(120_000),"redo did not settle");
             SeekBar redone=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
             check(redone!=null&&onMain(redone::getProgress)==target,"Redo after drag-back did not restore the adjustment");
+        }finally{close();}
+    }
+    /** 588: Stained Glass Pane detail at all 21 slider positions on the device, through the real slider
+     * (accessibility set-progress, as TalkBack does). Each final render settles, shows cut-ready geometry
+     * with nothing removed by cut preparation, and the status names its panes. Render-to-settle time and
+     * the app's Java and native heap are logged (tag VinylPerf) for the 588 qualification record. */
+    void glassPaneDetailEverySetting()throws Exception{
+        requireSandbox();launch();
+        try{
+            importPortrait();style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.GLASS));
+            check(waitSettled(120_000),"Stained Glass did not settle");
+            onMain(()->{activity.selectWorkspaceForTest(2);return null;});in.waitForIdleSync();SystemClock.sleep(300);
+            SeekBar first=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+            check(first!=null,"no slider in Adjust");
+            int max=onMain(first::getMax);
+            check(max==20,"Pane detail slider has "+max+" steps, expected 20 (0..100 by 5)");
+            StringBuilder log=new StringBuilder();
+            for(int step=0;step<=max;step++){
+                final int target=step;
+                SeekBar bar=onMain(()->firstSeekBar(activity.getWindow().getDecorView()));
+                check(bar!=null,"slider missing at step "+step);
+                long t0=SystemClock.elapsedRealtime();
+                if(onMain(bar::getProgress)!=target){
+                    boolean accepted=onMain(()->{
+                        Bundle args=new Bundle();
+                        args.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,target);
+                        return bar.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),args);
+                    });
+                    check(accepted,"Pane detail "+5*step+" not accepted");
+                }
+                check(waitSettled(180_000),"Pane detail "+5*step+" did not settle");
+                long ms=SystemClock.elapsedRealtime()-t0;
+                String st=onMain(()->activity.alternateStatusForTest());
+                check(st.contains("physical panes"),"Pane detail "+5*step+": no pane summary: "+st);
+                check(st.contains("Cut-ready geometry shown"),"Pane detail "+5*step+" is not cut-ready as generated: "+st);
+                java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+) physical panes").matcher(st);
+                int panes=m.find()?Integer.parseInt(m.group(1)):-1;
+                Runtime rt=Runtime.getRuntime();
+                long javaMb=(rt.totalMemory()-rt.freeMemory())>>20,nativeMb=android.os.Debug.getNativeHeapAllocatedSize()>>20;
+                log.append(String.format(java.util.Locale.US," d%d:%dpanes/%dms/java%dMB/native%dMB",5*step,panes,ms,javaMb,nativeMb));
+            }
+            android.util.Log.i("VinylPerf","m588 glass pane detail sweep"+log);
         }finally{close();}
     }
     /** 582: a suite-style render that finishes while the user is still dragging must not
