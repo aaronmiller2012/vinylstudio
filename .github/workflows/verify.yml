@@ -321,9 +321,16 @@ jobs:
           PY
           "$SIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/APK-SIGNING.txt"
           if [[ "${VINYL_CI_STABLE_SIGNING:-}" == true ]]; then
-            cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/APK-SIGNING.txt" | head -n 1)"
+            # apksigner versions word the line differently: build-tools 34/35 print
+            # "Signer #1 certificate SHA-256 digest: <hex>", the runner's newer build-tools print
+            # "V2 Signer: certificate SHA-256 digest: <hex>". Accept both; require exactly one certificate.
+            certs="$(sed -n -E -e 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' \
+                               -e 's/^V[0-9.]+ Signer: certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' \
+                               "$RUNNER_TEMP/APK-SIGNING.txt" | sort -u)"
+            cert=""
+            if [[ "$certs" =~ ^[0-9a-f]{64}$ ]]; then cert="$certs"; fi
             if [[ "$cert" != b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0 ]]; then
-              echo "::error::The CI APK is signed by ${cert:-an unknown certificate}, not the persistent development key b997a84c...d2c0."
+              echo "::error::The CI APK is signed by ${certs:-no certificate apksigner reported}, not the persistent development key b997a84c...d2c0."
               exit 1
             fi
           fi
