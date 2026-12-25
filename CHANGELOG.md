@@ -1,3 +1,20 @@
+## Build 589 (3.12.0) — a guided tour on the demo photo, and new tips
+
+Build 589 replaces the first-time guide and every other guide and tip in the app. It changes no style, palette, control, default, cut check or export path. Details: docs/engineering/ENGINEERING-589.md.
+
+- **Guided tour (replaces the five text pages of the New User Guide).** On a fresh install the app opens with a tour that makes a first design from the built-in demo photo, in the real editor.
+  - A spotlight marks the real control, an animated fingertip shows the gesture, and a short card says what it does. The user can use the control, or press the card's button to have the step done for them.
+  - 11 steps: canvas, Prepare, Snip, Size, Styles (Tonal Stencil), the finished render, Adjust, Colors, Layers, Cut Check, and Export.
+  - Nothing is exported, and no other app is opened. Snip is demonstrated without placing points.
+  - Skip, Back and the system Back button work at every step. The tour survives a font-size, theme or display change.
+  - ⋮ → Guided tour replays it. With a project open it offers the demo photo (after the usual save prompt) or "Look around", which tours the open project without changing it.
+  - Existing users are not shown the tour after updating.
+- **Tips & Tricks** is rewritten: 17 short topics, each with an animated illustration, one tip and a button to the workspace it describes. It opens at the topic for the current workspace. Search help covers the same topics.
+- **One-time hints** replace the toasts that covered the controls they described. Each is a small card at the foot of the canvas with "Got it" and "More", shown once, and can be switched off in Tips & Tricks.
+- **Corrected advice.** The Cricut topic describes Send to Cricut and the single upload file `00-ALL-LAYERS-one-upload.svg`. Snip instructions say to choose Keep inside, because the editor starts on Remove inside.
+- All illustrations are drawn in code. With system animations off, each shows a still frame.
+- **Tests:** `run-v3-engineering-589-gate` (tour script, topics, every control name in the guides checked against the app) and `DeviceRegression.guided_tour_589_demo_end_to_end`, which CI now runs on its emulator.
+
 ## Build 588 (3.11.11) — Stained Glass Pane detail; final qualification
 
 Build 588 is the final planned build. It changes one style's geometry, Stained Glass, and the CI signing step. No feature, style, control or default is added or removed, and no cut check is relaxed. Measurements: docs/engineering/ENGINEERING-588.md.

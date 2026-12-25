@@ -209,5 +209,6 @@ run_isolated_case(){
 }
 run_isolated_case crop_rotation_dialog_pixels_and_cancel
 run_isolated_case library_styled_preview_save_reopen_repair
-cat "$LOG_DIR/crop_rotation_dialog_pixels_and_cancel.txt" "$LOG_DIR/library_styled_preview_save_reopen_repair.txt" > "$LOG_DIR/device-result.txt"
-echo 'PASS both isolated Android behavioral cases'
+run_isolated_case guided_tour_589_demo_end_to_end
+cat "$LOG_DIR/crop_rotation_dialog_pixels_and_cancel.txt" "$LOG_DIR/library_styled_preview_save_reopen_repair.txt" "$LOG_DIR/guided_tour_589_demo_end_to_end.txt" > "$LOG_DIR/device-result.txt"
+echo 'PASS all three isolated Android behavioral cases'

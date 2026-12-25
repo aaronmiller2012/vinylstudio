@@ -7,7 +7,7 @@ assert '"Prepare","Styles","Adjust","Colors","Layers","Export"' in s
 assert 'showCompactStylePicker("Styles")' in s
 from xml.etree import ElementTree as ET
 resources = {e.get('name'): e.text or '' for e in ET.fromstring(strings).findall('string')}
-assert 'Open Styles to choose a rendering family.' in resources['guide_body_2']
+assert resources['guide_title_4']=='Pick a style' and 'Tonal Stencil' in resources['guide_tip_4']
 assert 'tonalDisplayedColors()' in s
 assert 'return TonalPaletteMapping.display(rendered,sources,tonalColorOverrides,' in s
 assert 'TonalPaletteMapping.fromPhysical(tonalColorOverrides,physical,sources,hue)' in s

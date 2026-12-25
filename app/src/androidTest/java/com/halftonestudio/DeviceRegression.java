@@ -67,6 +67,7 @@ final class DeviceRegression {
     // ---------------------------------------------------------------- in-process cases
     void inProcess(java.util.Map<String,StageCase> cases){
         cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
+        cases.put("guided_tour_589_demo_end_to_end",this::guidedTour);
         cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
         cases.put("m11_marks_refresh_preserves_panel",this::marksRefresh);
         cases.put("m7_b1_status_follows_style",this::b1);
@@ -262,6 +263,44 @@ final class DeviceRegression {
             SystemClock.sleep(50);
         }
         throw new AssertionError("Crop dialog did not close after "+action+"; "+cropOrientation(dialog));
+    }
+    /** 589: the whole tour with only its main button, on the real editor and the demo photo. */
+    void guidedTour()throws Exception{
+        requireSandbox();launch();
+        onMain(()->{activity.closeProjectForTest();return null;});in.waitForIdleSync();
+        final String exportBefore=onMain(()->activity.exportResultForTest());
+        final GuidedTour tour=onMain(()->activity.startGuidedTourForTest(true));
+        java.util.List<String> seen=new java.util.ArrayList<>();int presses=0;
+        while(onMain(tour::running)){
+            check(++presses<60,"tour did not finish: "+seen);
+            final GuidedTourPlan.Step step=onMain(tour::step);
+            if(!seen.contains(step.name()))seen.add(step.name());
+            android.util.Log.i("VinylTour","step "+step+" press "+presses);
+            if(step==GuidedTourPlan.Step.RESULT){
+                check(waitSettled(120_000),"demo render did not settle");
+                check("TONAL_STENCIL".equals(onMain(()->activity.styleKeyForTest())),"tour picked "+onMain(()->activity.styleKeyForTest()));
+            }
+            if(step!=GuidedTourPlan.Step.WELCOME&&step!=GuidedTourPlan.Step.FINISH){
+                boolean visible=false;long end=SystemClock.elapsedRealtime()+15_000;
+                while(!visible&&SystemClock.elapsedRealtime()<end){visible=onMain(tour::targetVisibleForTest);if(!visible)SystemClock.sleep(100);}
+                check(visible,"nothing to point at in "+step);
+            }
+            onMain(()->{tour.primaryForTest();return null;});SystemClock.sleep(300); // The overlay animates: never wait for idle.
+            if(step==GuidedTourPlan.Step.SNIP)check(onMain(()->activity.workspaceForTest())==0,"Snip demonstration left Prepare");
+        }
+        check(seen.size()==GuidedTourPlan.Step.values().length,"steps seen: "+seen);
+        check(onMain(()->activity.selectedTonalLayerForTest())==-1,"tour left a single sheet showing");
+        check(java.util.Objects.equals(exportBefore,onMain(()->activity.exportResultForTest())),"tour exported something");
+        android.content.SharedPreferences prefs=activity.getPreferences(android.content.Context.MODE_PRIVATE);
+        check(prefs.getBoolean(VinylQuickStartGuide.KEY_SEEN,false),"tour not recorded as seen");
+        // Looking around an open project changes nothing in it.
+        check(waitSettled(120_000),"render before look-around");
+        String before=onMain(()->activity.editorSnapshotForTest());
+        final GuidedTour look=onMain(()->activity.startGuidedTourForTest(false));presses=0;
+        while(onMain(look::running)){check(++presses<60,"look-around did not finish");onMain(()->{look.primaryForTest();return null;});SystemClock.sleep(300);}
+        android.util.Log.i("VinylTour","look-around done");
+        check(before.equals(onMain(()->activity.editorSnapshotForTest())),"look-around edited the project");
+        close();
     }
     void cropRotationDialog()throws Exception{
         requireSandbox();

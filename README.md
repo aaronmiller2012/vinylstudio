@@ -1,6 +1,6 @@
 # VinylStudio
 
-**Current build:** versionName 3.11.11, versionCode 588, APK `VinylHalftoneStudio-v3.11.11-Product588.apk`.
+**Current build:** versionName 3.12.0, versionCode 589, APK `VinylHalftoneStudio-v3.12.0-Product589.apk`.
 
 [![Latest release](https://img.shields.io/github/v/release/aaronmiller2012/vinylstudio?label=latest%20release)](https://github.com/aaronmiller2012/vinylstudio/releases/latest)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84)
@@ -8,14 +8,14 @@
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 588 (3.11.11) is the final planned build. Stained Glass now keeps the photo as Pane detail moves: one image-aware segmentation per photo with nested slider levels, stable glass colours, lead held to an estimated 30 % budget (measured at most 34 %) and cut-ready output at every position (host: 2122 renders over 11 fixtures, 2–11 in, 0 cut findings; SM-T510 tablet: all 21 positions cut-ready). Every other style's geometry is unchanged: the tablet census at 8 in qualifies 104 of 108 styles, as 587 did, with 107 styles' cut files byte-identical to 587. Fishnet, Prismatic Contour Flow, ASCII and TSP remain inspection-only. Galaxy S22 Ultra and physical cutter checks remain separate.
+> **Status:** build 589 (3.12.0) adds a guided tour that makes a first design from the built-in demo photo, and rewrites Tips & Tricks and the one-time hints. Style geometry, cut checks and exports are those of build 588, whose SM-T510 tablet census at 8 in qualified 104 of 108 styles. Fishnet, Prismatic Contour Flow, ASCII and TSP remain inspection-only. Build 589 was tested on an Android 14 emulator, not on a physical device. Physical cutter checks remain separate.
 
 ## Download
 
-- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.11.10 (build 587).
-- **This build directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.11-build588/VinylHalftoneStudio-v3.11.11-Product588.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.11-build588/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.11-build588/VinylStudio-V3-Product588-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.11.11-build588/QUALIFICATION-REPORT.md). These links work once the 588 release is published.
+- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.12.0 (build 589).
+- **This build directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/VinylHalftoneStudio-v3.12.0-Product589.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/VinylStudio-V3-Product589-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/QUALIFICATION-REPORT.md).
 - **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
-  - It updates in place the APKs of releases 565, 569–573 and 584–587, which have the same key.
+  - It updates in place the APKs of releases 565, 569–573 and 584–588, which have the same key.
   - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.
   - Uninstalling deletes the project library, so back up in the app first. The release notes give the details.
 - **Other builds.** Prereleases on the [Releases](https://github.com/aaronmiller2012/vinylstudio/releases) page are development builds; they are never marked Latest.
@@ -23,6 +23,7 @@ VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut s
 ## Features
 
 - Import from the photo picker, Share or "Open with"; crop and Snip (polygon cut-out).
+- A guided tour on a built-in demo photo, illustrated Tips & Tricks and one-time hints.
 - 100+ style tiles, including eight portrait maze styles that generate inside crops, circles and Snips, each a verified perfect maze: CMYK/spot halftones, line art, engraving, linocut, tessellations, layered cells, Prismatic ribbons, organic flow and more.
 - Photo-derived palettes (OKLab analysis) mapped to physical vinyl colors.
 - Cut-safety preflight against the material's minimum cut width and weed gap; unverified sheets need explicit review.

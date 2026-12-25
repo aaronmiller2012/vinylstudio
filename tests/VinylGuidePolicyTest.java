@@ -3,39 +3,39 @@ package com.halftonestudio;
 public final class VinylGuidePolicyTest {
     private static void check(boolean condition,String message){if(!condition)throw new AssertionError(message);}
     public static void main(String[] args){
-        check(VinylGuidePolicy.shouldAutoShow(false,false,false),"First install must show guide");
-        check(!VinylGuidePolicy.shouldAutoShow(true,false,false),"Seen guide must not reopen");
-        check(!VinylGuidePolicy.shouldAutoShow(false,true,false),"Existing local user data must suppress auto guide");
-        check(!VinylGuidePolicy.shouldAutoShow(false,false,true),"Upgrade without prior launch must suppress guide");
-        check(!VinylGuidePolicy.mayShowTip(false,true,false),"No tip before completion");
-        check(!VinylGuidePolicy.mayShowTip(true,false,false),"Disabled tips stay disabled");
-        check(!VinylGuidePolicy.mayShowTip(true,true,true),"Shown tip must not repeat");
-        check(VinylGuidePolicy.mayShowTip(true,true,false),"First enabled contextual tip shows");
-        check(VinylGuidePolicy.suggestedPage(false,-1,0)==0,"No context starts at page 1");
-        check(VinylGuidePolicy.suggestedPage(false,3,0)==3,"Colors opens the colors step");
-        check(VinylGuidePolicy.suggestedPage(false,5,0)==4,"Export opens the export step");
-        check(VinylGuidePolicy.suggestedPage(true,5,OutputDeviceProfile.CRICUT)==7,"Cricut export opens Cricut topic");
-        check(VinylGuidePolicy.suggestedPage(true,5,OutputDeviceProfile.SILHOUETTE_BASIC)==8,"Silhouette export opens Silhouette topic");
-        for(int w=-1;w<7;w++){
-            check(VinylGuidePolicy.suggestedPage(false,w,0)<VinylGuidePolicy.GUIDE_PAGES,"guide page in range");
-            check(VinylGuidePolicy.suggestedPage(true,w,1)<VinylGuidePolicy.TIP_PAGES,"tip page in range");
+        check(VinylGuidePolicy.shouldAutoShow(false,false,false),"First install must show the tour");
+        check(!VinylGuidePolicy.shouldAutoShow(true,false,false),"Seen tour must not reopen");
+        check(!VinylGuidePolicy.shouldAutoShow(false,true,false),"Existing local user data must suppress the tour");
+        check(!VinylGuidePolicy.shouldAutoShow(false,false,true),"Upgrade without prior launch must suppress the tour");
+        check(!VinylGuidePolicy.mayShowTip(false,true,false),"No hint before the tour ended");
+        check(!VinylGuidePolicy.mayShowTip(true,false,false),"Disabled hints stay disabled");
+        check(!VinylGuidePolicy.mayShowTip(true,true,true),"Shown hint must not repeat");
+        check(VinylGuidePolicy.mayShowTip(true,true,false),"First enabled hint shows");
+        check(VinylGuidePolicy.suggestedTopic(-1,0)==VinylGuidePolicy.OVERVIEW,"No context opens the overview");
+        check(VinylGuidePolicy.suggestedTopic(1,0)==VinylGuidePolicy.STYLE,"Styles opens style tips");
+        check(VinylGuidePolicy.suggestedTopic(3,0)==VinylGuidePolicy.COLORS,"Colors opens the colors topic");
+        check(VinylGuidePolicy.suggestedTopic(5,OutputDeviceProfile.CRICUT)==VinylGuidePolicy.CRICUT,"Cricut export opens Cricut topic");
+        check(VinylGuidePolicy.suggestedTopic(5,OutputDeviceProfile.SILHOUETTE_BASIC)==VinylGuidePolicy.OTHER_CUTTERS,"Silhouette export opens its topic");
+        check(VinylGuidePolicy.suggestedTopic(5,-1)==VinylGuidePolicy.CRICUT,"Invalid output uses Cricut fallback");
+        for(int w=-2;w<9;w++)for(int d=-1;d<9;d++){
+            int topic=VinylGuidePolicy.suggestedTopic(w,d);check(topic>=0&&topic<VinylGuidePolicy.TOPICS,"topic in range");
+            int back=VinylGuidePolicy.workspaceForTopic(topic);if(w>=0&&w<6)check(back==w,"suggested topic links back to workspace "+w);
         }
-        for(int p=0;p<VinylGuidePolicy.TIP_PAGES;p++)check(VinylGuidePolicy.workspaceForPage(true,p)<6,"tip shortcut in range");
-        check(VinylGuidePolicy.workspaceForPage(false,0)==-1,"Overview has no shortcut");
-        check(VinylGuidePolicy.workspaceForPage(true,VinylGuidePolicy.TIP_PAGES)==-1,"Out-of-range page has no shortcut");
+        for(int t=0;t<VinylGuidePolicy.TOPICS;t++)check(VinylGuidePolicy.workspaceForTopic(t)>=-1&&VinylGuidePolicy.workspaceForTopic(t)<6,"shortcut in range");
+        check(VinylGuidePolicy.workspaceForTopic(VinylGuidePolicy.TOPICS)==-1&&VinylGuidePolicy.workspaceForTopic(-1)==-1,"Out-of-range topic has no shortcut");
         check(VinylGuidePolicy.mayOfferShortcut(0,false),"Prepare is always reachable");
         check(!VinylGuidePolicy.mayOfferShortcut(3,false),"No Colors shortcut without a photo");
         check(VinylGuidePolicy.mayOfferShortcut(3,true),"Colors shortcut with a photo");
-        check(!VinylGuidePolicy.mayOfferShortcut(-1,true),"No shortcut for -1");
-        check(VinylGuidePolicy.suggestedPage(true,1,0)==5,"Styles opens style tips");
-        check(VinylGuidePolicy.workspaceForPage(true,0)==-1,"Portrait troubleshooting spans workspaces");
-        check(!VinylGuidePolicy.mayOfferShortcut(6,true),"Invalid workspace rejected");
-        check(!VinylGuidePolicy.mayOfferShortcut(Integer.MAX_VALUE,true),"Overflow workspace rejected");
-        check(VinylGuidePolicy.suggestedPage(true,5,-1)==7,"Invalid output uses Cricut fallback");
-        for(int w=0;w<6;w++)for(int d=0;d<8;d++){
-            int page=VinylGuidePolicy.suggestedPage(true,w,d);
-            check(page>=0&&page<VinylGuidePolicy.TIP_PAGES,"Valid contextual page");
+        for(int bad:new int[]{-1,6,Integer.MAX_VALUE})check(!VinylGuidePolicy.mayOfferShortcut(bad,true),"Invalid workspace rejected");
+        java.util.Set<String> keys=new java.util.HashSet<>();
+        for(VinylGuidePolicy.Hint h:VinylGuidePolicy.Hint.values()){
+            check(keys.add(h.key),"hint keys are unique");check(h.topic>=0&&h.topic<VinylGuidePolicy.TOPICS,"hint topic");
+            boolean reachable=false;
+            for(int w=0;w<6;w++)for(int s=0;s<5;s++)if(VinylGuidePolicy.hintFor(w,s)==h){reachable=true;
+                check(VinylGuidePolicy.workspaceForTopic(h.topic)==w,h+" links to a topic about its own workspace");}
+            check(reachable,h+" is reachable");
         }
-        System.out.println("PASS FirstTimeGuidePolicy: fresh installs, upgrades, state, tips, contextual routing");
+        check(!VinylGuidePolicy.Hint.SNIP.taughtByTour&&!VinylGuidePolicy.Hint.CUT_CHECK.taughtByTour,"Watched-only tools keep their hint");
+        System.out.println("PASS guide policy: fresh installs, upgrades, topics, hints, contextual routing");
     }
 }

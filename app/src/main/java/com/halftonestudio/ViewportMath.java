@@ -9,6 +9,10 @@ public final class ViewportMath {
     public static float toContent(float screen,float center,float pan,float zoom){
         return (screen-center-pan)/zoom+center;
     }
+    /** Inverse of {@link #toContent}. */
+    public static float toScreen(float content,float center,float pan,float zoom){
+        return (content-center)*zoom+center+pan;
+    }
     /** Pan needed for a target zoom to keep screen focal point fixed. */
     public static float zoomPan(float oldPan,float center,float focus,float oldZoom,float newZoom){
         float ratio=newZoom/oldZoom;float focusOffset=focus-center;

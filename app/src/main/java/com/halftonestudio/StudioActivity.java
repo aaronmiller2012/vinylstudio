@@ -1453,7 +1453,8 @@ public class StudioActivity extends Activity {
             error->VinylCrashReport.recordLibraryError(getApplicationContext(),error));
         projectThumbnails=new StudioProjectThumbnails(handler);
         final android.content.SharedPreferences guidePrefs=getPreferences(MODE_PRIVATE);
-        final boolean showFirstTimeGuide=VinylQuickStartGuide.isFirstInstall(this,guidePrefs);
+        final String resumeTour=state==null?null:state.getString(STATE_TOUR);
+        final boolean showFirstTimeGuide=resumeTour==null&&VinylQuickStartGuide.isFirstInstall(this,guidePrefs);
         loadUiPreferences();
         outputDeviceId=OutputDeviceProfile.byId(guidePrefs.getInt("outputDeviceId",OutputDeviceProfile.CRICUT)).id;
         for(int i=0;i<workspaceDockDp.length;i++)workspaceDockDp[i]=getPreferences(MODE_PRIVATE)
@@ -1504,8 +1505,10 @@ public class StudioActivity extends Activity {
         if(state==null)postUi(productFlows::maybeOfferCrashReport);
         if(productFlows.hasPendingSharedImage()){
             // A photo shared from another app takes priority over the guide and gallery.
+        }else if(resumeTour!=null){
+            postUi(()->resumeGuidedTour(resumeTour,state.getBoolean(STATE_TOUR_DEMO)));
         }else if(showFirstTimeGuide){
-            postUi(()->showQuickStartGuide(false,false));
+            postUi(()->startGuidedTour(true));
         }else if(photo==null&&!startupRestoring){
             libraryJobs.list(items->{if(!items.isEmpty()&&!isFinishing()&&!isDestroyed())showProjectLibrary();},
                 e->android.util.Log.w("VinylLibrary","Could not index startup projects",e));
@@ -2443,8 +2446,6 @@ public class StudioActivity extends Activity {
         }
         switchWorkspaceState(next);
         if(next!=0&&photo!=null)ensurePreparedPhotoPalette();
-        if(next==4)VinylQuickStartGuide.tip(this,getPreferences(MODE_PRIVATE),"layers",R.string.guide_layers_tip);
-        if(next==5)VinylQuickStartGuide.tip(this,getPreferences(MODE_PRIVATE),"export",R.string.guide_export_tip);
         updateEditorSubtitle();rebuildNavigation();
         if(next==0){
             int step=activeSubtoolPosition>=0&&activeSubtoolPosition<5?activeSubtoolPosition:0;
@@ -2455,6 +2456,7 @@ public class StudioActivity extends Activity {
         else if(next==5){openWorkspaceSubtool(5,0);}
         if(panelOpen&&!landscapeSplit)animateSheet(sheetMaxHeight());
         if(artwork!=null)artwork.invalidate();
+        if(next!=0&&next!=5)showWorkspaceHint(); // Prepare and Export go through openWorkspaceSubtool.
     }
     private void openWorkspaceSubtool(int category,int position){
         if(WORKSPACE_IDS[category].length<=position)return;
@@ -2470,9 +2472,9 @@ public class StudioActivity extends Activity {
                 }else showFinishedSizeDialog();
             }else setWorkflowStep(id);
         }else openDockTool(id);
-        if(category==0&&position==2)VinylQuickStartGuide.tip(this,getPreferences(MODE_PRIVATE),"snip",R.string.guide_snip_tip);
         rebuildNavigation();
         expandToolSheet();
+        showWorkspaceHint();
     }
     private String workspaceName(int index){return WORKSPACE_LABELS[Math.max(0,Math.min(WORKSPACE_LABELS.length-1,index))];}
     private void rebuildNavigation(){
@@ -4196,7 +4198,9 @@ public class StudioActivity extends Activity {
             StyleDiscovery.touch(recent,choice.previewKind,StyleDiscovery.RECENT_LIMIT);
             saveDiscovery("recent",recent);
             choice.activate.run();
+            if(guidedTour!=null)guidedTour.onStylePicked();
         });
+        if(PRACTICE_STYLE.equals(choice.previewKind))practiceStyleTile=tile;
         tile.setOnLongClickListener(v->{
             boolean favorite=favorites.contains(choice.previewKind);
             new android.app.AlertDialog.Builder(this).setTitle(choice.name)
@@ -12765,6 +12769,9 @@ public class StudioActivity extends Activity {
         persistLifecycleEditor();super.onPause();
     }
     @Override protected void onSaveInstanceState(Bundle outState){
+        if(guidedTour!=null&&guidedTour.running()){
+            outState.putString(STATE_TOUR,guidedTour.step().name());outState.putBoolean(STATE_TOUR_DEMO,guidedTour.demo());
+        }
         if(!lifecycleEditorPaused)lifecycleEditorSnapshot.invalidate();
         persistLifecycleEditor();
         outState.putString(STATE_PENDING_LIBRARY_EXPORT,pendingLibraryExport.save());
@@ -13139,13 +13146,102 @@ public class StudioActivity extends Activity {
         if(screen!=null)screen.requestApplyInsets();
         if(canvasFullscreen)setCanvasFullscreen(true);
     }
-    private void showQuickStartGuide(boolean fullHelp){
-        showQuickStartGuide(fullHelp,true);
+    /** Tips & Tricks, opened on a topic; a negative topic opens the one for the current workspace. */
+    private void showTips(int topic){
+        boolean contextual=topic<0&&photo!=null;
+        VinylQuickStartGuide.show(this,getPreferences(MODE_PRIVATE),contextual?VinylGuidePolicy.suggestedTopic(activeWorkspace,outputDeviceId):Math.max(0,topic),
+            contextual?workspaceName(activeWorkspace):null,photo!=null,WORKSPACE_LABELS,this::selectWorkspace);
     }
-    /** Menu launches open on the page for the current workspace; the first-run tour always starts at page 1. */
-    private void showQuickStartGuide(boolean fullHelp,boolean fromMenu){
-        VinylQuickStartGuide.show(this,getPreferences(MODE_PRIVATE),photo==null?this::loadTutorialSample:null,fullHelp,
-            fromMenu&&photo!=null?activeWorkspace:-1,outputDeviceId,photo!=null,WORKSPACE_LABELS,this::selectWorkspace);
+    /** One-time hint for the tool that was just opened; never during the tour, which explains it itself. */
+    private void showWorkspaceHint(){
+        if(canvasStage==null)return;
+        boolean quiet=photo==null||guidedTour!=null&&guidedTour.running();
+        VinylQuickStartGuide.hint(this,getPreferences(MODE_PRIVATE),canvasStage,
+            quiet?null:VinylGuidePolicy.hintFor(activeWorkspace,activeSubtoolPosition),this::showTips);
+    }
+    private GuidedTour guidedTour;
+    /** The practice style's tile in the open picker (guided tour). */
+    private View practiceStyleTile;
+    private static final String PRACTICE_STYLE="multilayer.tonal";
+    /** Menu entry. An open project is only toured, or saved/discarded by the user's own choice first. */
+    private void chooseGuidedTour(){
+        if(photo==null){startGuidedTour(true);return;}
+        if(hasPendingSnip()){toast(getString(R.string.ui_apply_or_discard_the_current_snip_2d21cc));return;}
+        new AlertDialog.Builder(this).setTitle(R.string.tour_replay_title).setMessage(R.string.tour_replay_message)
+            .setPositiveButton(R.string.tour_replay_demo,(d,w)->requestProjectSwitch(()->{closeCurrentProject();if(photo==null)startGuidedTour(true);},"the demo photo"))
+            .setNeutralButton(R.string.tour_replay_look,(d,w)->startGuidedTour(false))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private static final String STATE_TOUR="guidedTourStep",STATE_TOUR_DEMO="guidedTourDemo";
+    /** The saved photo is restored in the background; the tour waits for it. */
+    private void resumeGuidedTour(String name,boolean demo){
+        GuidedTourPlan.Step step=GuidedTourPlan.Step.valueOf(name);
+        if(step!=GuidedTourPlan.Step.WELCOME&&photo==null){
+            if(startupRestoring)handler.postDelayed(()->{if(!isFinishing()&&!isDestroyed())resumeGuidedTour(name,demo);},120);
+            else VinylQuickStartGuide.markTourSeen(getPreferences(MODE_PRIVATE),false);
+            return;
+        }
+        guidedTour=new GuidedTour(this,guidedTourHost,demo);guidedTour.resume(step);
+    }
+    private void startGuidedTour(boolean demo){
+        if(guidedTour!=null&&guidedTour.running())return;
+        if(canvasFullscreen)setCanvasFullscreen(false);
+        guidedTour=new GuidedTour(this,guidedTourHost,demo);
+        showWorkspaceHint(); // removes a hint card left on the canvas
+        guidedTour.start();
+        showWorkspaceHint();
+    }
+    private final GuidedTour.Host guidedTourHost=new GuidedTour.Host(){
+        @Override public int workspace(){return activeWorkspace;}
+        @Override public boolean hasPhoto(){return photo!=null;}
+        @Override public boolean finalReady(){return photo!=null&&(alternateActive()?specialtyFinalReady():standardFinalReady());}
+        @Override public android.app.Dialog stylePicker(){return openStyleDialogs.isEmpty()?null:openStyleDialogs.get(openStyleDialogs.size()-1);}
+        @Override public String workspaceLabel(int workspace){return workspaceName(workspace);}
+        @Override public void open(int workspace,int subtool){
+            if(subtool>=0)openWorkspaceSubtool(workspace,subtool);else selectWorkspace(workspace);
+        }
+        @Override public void pickPracticeStyle(){if(practiceStyleTile!=null&&practiceStyleTile.isAttachedToWindow())practiceStyleTile.performClick();}
+        @Override public void showAllLayers(){if(tonalSelectedLayer>=0||tessSelectedLayer>=0||newStyleSelectedLayer>=0||chosen>=0)selectUnifiedLayer(-1);}
+        @Override public void loadPracticePhoto(){loadTutorialSample();}
+        @Override public void importOwnPhoto(){requestNewProject();}
+        @Override public void ended(boolean completed){VinylQuickStartGuide.markTourSeen(getPreferences(MODE_PRIVATE),completed);}
+        @Override public android.graphics.RectF artworkBounds(){return artwork==null||photo==null?null:artwork.artworkBoundsInWindow();}
+        @Override public View[] views(GuidedTourPlan.Target target,int tab){
+            switch(target){
+                case CANVAS:return new View[]{canvasStage};
+                case PREPARE_TOOLS:case CHECK_TOOLS:return new View[]{subtoolRow};
+                case SIZE_TOOL:return new View[]{activeWorkspace==0&&workspaceToolButtons.size()>4?workspaceToolButtons.get(4):null};
+                case TAB:return new View[]{tab>=0&&tab<dockPillBackgrounds.size()?dockPillBackgrounds.get(tab):null};
+                case STYLE_TILE:return new View[]{practiceStyleTile};
+                case SLIDER:{View bar=findPanelView(sheetContent,v->v instanceof SeekBar);if(bar==null)return new View[]{sheetScroll};
+                    // The row above the bar holds its name, help button and value.
+                    ViewGroup host=(ViewGroup)bar.getParent();return new View[]{host.getChildAt(host.indexOfChild(bar)-1),bar};}
+                case COLOR_PANEL:return new View[]{sheetScroll};
+                case LAYER_TILE:{View tile=findPanelView(sheetContent,v->v instanceof TextView&&"L2".contentEquals(((TextView)v).getText()));return new View[]{tile==null?sheetScroll:tile};}
+                case EXPORT_ACTION:{
+                    OutputDeviceProfile.Profile output=OutputDeviceProfile.byId(outputDeviceId);
+                    String label=getString(output.id==OutputDeviceProfile.CRICUT?R.string.export_send_to_cricut:
+                        output.format==OutputDeviceProfile.CutFormat.DXF_R13?R.string.export_save_dxfs:R.string.export_save_svgs);
+                    View button=findPanelView(sheetContent,v->v instanceof TextView&&label.contentEquals(((TextView)v).getText()));
+                    if(button==null)return new View[]{sheetScroll};
+                    // The button sits below the review text: bring it into the panel.
+                    android.graphics.Rect seen=new android.graphics.Rect();
+                    if(!button.getGlobalVisibleRect(seen)||seen.height()<button.getHeight())
+                        button.requestRectangleOnScreen(new android.graphics.Rect(0,-dp(8),button.getWidth(),button.getHeight()+dp(12)),true);
+                    return new View[]{button};}
+                default:return new View[0];
+            }
+        }
+    };
+    void closeProjectForTest(){if(!getPackageName().endsWith(".perf"))throw new IllegalStateException("Test sandbox required");if(photo!=null)closeCurrentProject();}
+    GuidedTour startGuidedTourForTest(boolean demo){startGuidedTour(demo);return guidedTour;}
+    int selectedTonalLayerForTest(){return tonalSelectedLayer;}
+    private static View findPanelView(View root,java.util.function.Predicate<View> wanted){
+        if(root==null||root.getVisibility()!=View.VISIBLE)return null;
+        if(wanted.test(root))return root;
+        if(root instanceof ViewGroup)for(int i=0;i<((ViewGroup)root).getChildCount();i++){
+            View hit=findPanelView(((ViewGroup)root).getChildAt(i),wanted);if(hit!=null)return hit;}
+        return null;
     }
     private void loadTutorialSample(){
         if(ProjectSaveGate.busy()){toast(getString(R.string.ui_finish_the_current_project_save_first));return;}
@@ -13167,7 +13263,7 @@ public class StudioActivity extends Activity {
         android.widget.EditText query=new android.widget.EditText(this); query.setSingleLine(true); query.setHint(getString(R.string.ui_search_help_e_g_marks)); content.addView(query);
         ScrollView scroll=new ScrollView(this); LinearLayout results=new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); scroll.addView(results); content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(320)));
         Runnable refresh=()->{results.removeAllViews(); String q=query.getText().toString(); int count=0;
-            int[] titles={R.string.guide_title_1,R.string.guide_title_2,R.string.guide_title_3,R.string.guide_title_4,R.string.guide_title_5,R.string.guide_title_6,R.string.guide_title_7,R.string.guide_title_8,R.string.guide_title_9,R.string.guide_title_10,R.string.guide_title_11,R.string.guide_title_12,R.string.guide_title_13,R.string.guide_title_14,R.string.guide_title_15}, bodies={R.string.guide_body_1,R.string.guide_body_2,R.string.guide_body_3,R.string.guide_body_4,R.string.guide_body_5,R.string.guide_body_6,R.string.guide_body_7,R.string.guide_body_8,R.string.guide_body_9,R.string.guide_body_10,R.string.guide_body_11,R.string.guide_body_12,R.string.guide_body_13,R.string.guide_body_14,R.string.guide_body_15}, tips={R.string.guide_tip_1,R.string.guide_tip_2,R.string.guide_tip_3,R.string.guide_tip_4,R.string.guide_tip_5,R.string.guide_tip_6,R.string.guide_tip_7,R.string.guide_tip_8,R.string.guide_tip_9,R.string.guide_tip_10,R.string.guide_tip_11,R.string.guide_tip_12,R.string.guide_tip_13,R.string.guide_tip_14,R.string.guide_tip_15};
+            int[] titles=VinylQuickStartGuide.TITLES,bodies=VinylQuickStartGuide.BODIES,tips=VinylQuickStartGuide.TIPS;
             for(int i=0;i<titles.length;i++){int t=titles[i],b=bodies[i],tip=tips[i]; String title=getString(t),body=getString(b)+"\n"+getString(tip);
                 if(!ContextualLearning.matches(q,title+" "+body))continue;count++;results.addView(text(title,15,TEXT,true));results.addView(text(body,13,TEXT,false));}
             if(count==0)results.addView(text(getString(R.string.ui_no_matching_help_try_a_shorter),13,TEXT,false));};
@@ -13233,8 +13329,8 @@ public class StudioActivity extends Activity {
                 if(report==null)toast(getString(R.string.ui_no_recorded_java_crash_on_this));
                 else productFlows.showCrashReportActions(report,false);
             }
-            else if(name.equals(getString(R.string.guide_user_menu)))showQuickStartGuide(false);
-            else if(name.equals(getString(R.string.guide_menu)))showQuickStartGuide(true);
+            else if(name.equals(getString(R.string.guide_user_menu)))chooseGuidedTour();
+            else if(name.equals(getString(R.string.guide_menu)))showTips(-1);
             else if(name.equals(getString(R.string.guide_tip_toggle_on))||name.equals(getString(R.string.guide_tip_toggle_off))){
                 android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
                 VinylQuickStartGuide.setTips(prefs,!VinylQuickStartGuide.tipsEnabled(prefs));
@@ -13359,6 +13455,7 @@ public class StudioActivity extends Activity {
         screen.requestLayout();
     }
     private void handleEditorBack(){
+        if(guidedTour!=null&&guidedTour.running()){guidedTour.back();return;}
         if(canvasFullscreen){setCanvasFullscreen(false);return;}
         if(panelOpen){collapseToolSheet();return;}
         confirmExitProject();
@@ -13643,6 +13740,12 @@ public class StudioActivity extends Activity {
             float yy=ViewportMath.toContent(screenY,getHeight()/2f,panY,zoom);
             return new float[]{(xx-originX)/Math.max(.0001f,scale)-viewedPad,
                 (yy-originY)/Math.max(.0001f,scale)-viewedPad};
+        }
+        /** The displayed artwork in window coordinates, for the guided tour's demonstrations. */
+        private RectF artworkBoundsInWindow(){
+            int[] at=new int[2];getLocationInWindow(at);
+            float left=ViewportMath.toScreen(originX+viewedPad*scale,getWidth()/2f,panX,zoom),top=ViewportMath.toScreen(originY+viewedPad*scale,getHeight()/2f,panY,zoom);
+            return new RectF(at[0]+left,at[1]+top,at[0]+left+gestureWidth()*scale*zoom,at[1]+top+gestureHeight()*scale*zoom);
         }
         private float gestureWidth(){return activeWorkspace==0?prepareWidth():viewedArtW>0?viewedArtW:settings.widthMm;}
         private float gestureHeight(){return activeWorkspace==0?prepareHeight():viewedArtH>0?viewedArtH:prepareHeight();}
@@ -14640,6 +14743,7 @@ public class StudioActivity extends Activity {
         getPreferences(MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(libraryHandoffListener);
         discardPreparedStandardCutZip();discardPreparedSpecialtyCutZip(); // M5: staged specialty ZIP temp file
         activityDestroyed=true;
+        if(guidedTour!=null){if(isFinishing())guidedTour.stop(false);else guidedTour.suspend();}
         prepareLightingDebounce.cancel();
         lifecycleUi.close();
         for(ProjectLoadOwnership pending:pendingProjectLoads)pending.cancel();
