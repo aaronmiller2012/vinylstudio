@@ -88,6 +88,36 @@ final class SignatureStyleNotes {
             case VinylStyleSuite.EYE_DAZZLER:return "Serrated diamonds that vibrate";
             case VinylStyleSuite.STAR_QUILT:return "One great star of diamond patches";
             case VinylStyleSuite.PATCHWORK_BANDS:return "Rows of small pieced patterns";
+            case VinylStyleSuite.ZELLIGE:return "Interlocking stars of glazed tile";
+            case VinylStyleSuite.STAR_CROSS_TILE:return "Eight-point stars set between crosses";
+            case VinylStyleSuite.IZNIK_TILE:return "Blue, turquoise and red tile flowers";
+            case VinylStyleSuite.SASHIKO:return "White running stitch over interlocked circles";
+            case VinylStyleSuite.SEIGAIHA:return "Overlapping fans of ocean waves";
+            case VinylStyleSuite.KUMIKO:return "Star lattice of fine wooden strips";
+            case VinylStyleSuite.LOG_CABIN:return "Strips built around a square, light and dark";
+            case VinylStyleSuite.WEDDING_RING:return "Linked rings pieced from small patches";
+            case VinylStyleSuite.FLYING_GEESE:return "Columns of triangles flying past";
+            case VinylStyleSuite.HERRINGBONE:return "Slanted planks of inlaid wood";
+            case VinylStyleSuite.CUBE_PARQUET:return "Wooden cubes that seem to stand out";
+            case VinylStyleSuite.STONE_INLAY:return "Marble roundels ringed with small triangles";
+            case VinylStyleSuite.COILED_BASKET:return "Coils of grass with stepped blades";
+            case VinylStyleSuite.TWILL_BASKET:return "Split cane woven into diamonds";
+            case VinylStyleSuite.BEADWORK:return "Rows of glass beads in bright bands";
+            case VinylStyleSuite.PEBBLE_MOSAIC:return "River stones laid in swirling bands";
+            case VinylStyleSuite.BROKEN_TILE:return "Shards of bright glazed plates";
+            case VinylStyleSuite.MICRO_MOSAIC:return "Tiny six-sided tiles in counted stars";
+            case VinylStyleSuite.DOT_RINGS:return "Rings of dots around many centres";
+            case VinylStyleSuite.DOT_RIVERS:return "Streams of dots between flowing lines";
+            case VinylStyleSuite.DOT_HILLS:return "Rolling hills built from dots";
+            case VinylStyleSuite.MELTING_POSTER:return "Hot colors that drip and melt";
+            case VinylStyleSuite.LIQUID_SWIRL:return "Bands of color stirred into whirlpools";
+            case VinylStyleSuite.ACID_BLOOM:return "Flower-shaped rings that ripple outward";
+            case VinylStyleSuite.CELTIC_PLAIT:return "Cords plaited over and under";
+            case VinylStyleSuite.CELTIC_RINGS:return "Rings linked over and under";
+            case VinylStyleSuite.CELTIC_WAVES:return "Waving cords that cross in rows";
+            case VinylStyleSuite.ABALONE:return "Flowing bands of pearly shell color";
+            case VinylStyleSuite.MERMAID_SCALES:return "Pointed scales that shift in color";
+            case VinylStyleSuite.DRAGONFLY_WING:return "Fine veins around shimmering panes";
             default:throw new IllegalArgumentException("Not a signature style: "+style);
         }
     }

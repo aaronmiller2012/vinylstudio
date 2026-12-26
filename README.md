@@ -1,6 +1,6 @@
 # VinylStudio
 
-**Current build:** versionName 3.17.0, versionCode 594, APK `VinylHalftoneStudio-v3.17.0-Product594.apk`.
+**Current build:** versionName 3.18.0, versionCode 595, APK `VinylHalftoneStudio-v3.18.0-Product595.apk`.
 
 [![Latest release](https://img.shields.io/github/v/release/aaronmiller2012/vinylstudio?label=latest%20release)](https://github.com/aaronmiller2012/vinylstudio/releases/latest)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84)
@@ -8,14 +8,14 @@
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 594 (3.17.0) adds 45 styles: optical illusions, mandalas, Bauhaus and textiles from ten traditions. Build 593 added next and previous style buttons in full screen, retired nine of the 592 styles and took the drawn animals and game icons out of the others. Build 592 added thirty styles, redrew Stained Glass, sharpened the tessellations (22 layouts remain) and opens every multilayer style with all of its layers, high Detail and its own color theme. It is checked on the host and on an Android emulator, not on a physical device or cutter. The last physical tablet census (SM-T510, build 588, 8 in) qualified 104 of 108 styles. Fishnet, the Text Portrait and the Prismatic styles can leave cut findings at full Detail; Cut Check lists them before export.
+> **Status:** build 595 (3.18.0) adds 30 pattern styles in ten groups, from tile and quilts to Celtic knotwork. Build 594 added 45 styles: optical illusions, mandalas, Bauhaus and textiles from ten traditions. Build 593 added next and previous style buttons in full screen, retired nine of the 592 styles and took the drawn animals and game icons out of the others. Build 592 added thirty styles, redrew Stained Glass, sharpened the tessellations (22 layouts remain) and opens every multilayer style with all of its layers, high Detail and its own color theme. It is checked on the host and on an Android emulator, not on a physical device or cutter. The last physical tablet census (SM-T510, build 588, 8 in) qualified 104 of 108 styles. Fishnet, the Text Portrait and the Prismatic styles can leave cut findings at full Detail; Cut Check lists them before export.
 
 ## Download
 
-- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.17.0 (build 594).
-- **Build 594 directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.17.0-build594/VinylHalftoneStudio-v3.17.0-Product594.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.17.0-build594/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.17.0-build594/VinylStudio-V3-Product593-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.17.0-build594/QUALIFICATION-REPORT.md).
+- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.18.0 (build 595).
+- **Build 595 directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.18.0-build595/VinylHalftoneStudio-v3.18.0-Product595.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.18.0-build595/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.18.0-build595/VinylStudio-V3-Product593-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.18.0-build595/QUALIFICATION-REPORT.md).
 - **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
-  - It updates in place the APKs of releases 565, 569–573 and 584–594, which have the same key.
+  - It updates in place the APKs of releases 565, 569–573 and 584–595, which have the same key.
   - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.
   - Uninstalling deletes the project library, so back up in the app first. The release notes give the details.
 - **Other builds.** Prereleases on the [Releases](https://github.com/aaronmiller2012/vinylstudio/releases) page are development builds; they are never marked Latest.
@@ -31,6 +31,7 @@ VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut s
 - Dragon Scale, Leopard, Snakeskin, Sea Turtle, Honeycomb, Macaw, Hummingbird, Jewel Beetle, Coral Reef, Water Ripples, Sunflower Spiral, Tree Rings, Byzantine Mosaic, Talavera Tile, Mandala, Paisley, Bauhaus Blocks, Op Art Bulge, Wildfire, Lava Flow and Pixel Arcade.
 - Optical: Twisted Cord, Moire Rings, Whirling Squares, Impossible Triangles, Billowing Folds. Mandala: Lotus Mandala, Star Lattice, Temple Mandala, Whirl Mandala, Dream Web. Bauhaus: Circle Overlap, Half Circles, Diagonal Beams, Textile Blocks, Bauhaus Poster.
 - Textiles: Kente, Kente Diamonds, Kente Zigzag, Ikat, Ikat Bands, Patola, Andean Steps, Andean Stripes, Andean Waves, Suzani Rounds, Suzani Vines, Suzani Moons, Persian Carpet, Turkish Kilim, Garden Carpet, Batik Clouds, Batik Crackle, Batik Dots, Kuba Cloth, Kuba Maze, Kuba Patches, Phulkari, Phulkari Stars, Phulkari Waves, Tartan, Bias Plaid, Argyle, Eye Dazzler, Star Quilt, Patchwork Bands.
+- Tile: Zellige, Star Cross Tile, Iznik Tile. Japanese pattern: Sashiko, Seigaiha, Kumiko. Quilts: Log Cabin, Wedding Ring, Flying Geese. Inlay: Herringbone, Cube Parquet, Stone Inlay. Baskets and beads: Coiled Basket, Twill Basket, Beadwork. Mosaics: Pebble Mosaic, Broken Tile, Micro Mosaic. Dots: Dot Rings, Dot Rivers, Dot Hills. Psychedelic: Melting Poster, Liquid Swirl, Acid Bloom. Celtic knotwork: Celtic Plait, Celtic Rings, Celtic Waves. Iridescent nature: Abalone, Mermaid Scales, Dragonfly Wing.
 - Photo-derived palettes (OKLab analysis) mapped to physical vinyl colors.
 - Cut-safety preflight against the material's minimum cut width and weed gap; unverified sheets need explicit review.
 - One verified export bundle: Send to Cricut, Save SVGs / Save DXFs (one file per layer, read back and checksum-checked), cut ZIP (SVG and DXF R13) and Share, all from the same bytes; registration marks, and mat-fit checks that refuse exports that do not fit.

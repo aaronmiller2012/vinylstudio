@@ -1,3 +1,18 @@
+## Build 595 (3.18.0) — 30 new pattern styles in ten groups
+
+- **Tile:** Zellige, Star Cross Tile, Iznik Tile.
+- **Japanese pattern:** Sashiko, Seigaiha, Kumiko.
+- **Quilts:** Log Cabin, Wedding Ring, Flying Geese.
+- **Inlay:** Herringbone, Cube Parquet, Stone Inlay.
+- **Baskets and beads:** Coiled Basket, Twill Basket, Beadwork.
+- **Mosaics:** Pebble Mosaic, Broken Tile, Micro Mosaic.
+- **Dots:** Dot Rings, Dot Rivers, Dot Hills.
+- **Psychedelic:** Melting Poster, Liquid Swirl, Acid Bloom.
+- **Celtic knotwork:** Celtic Plait, Celtic Rings, Celtic Waves.
+- **Iridescent nature:** Abalone, Mermaid Scales, Dragonfly Wing.
+- Every new style has eight layers, its own color theme and a picker picture. The patterns are original drawings; older styles cut exactly as before.
+- The device test that opens and exports every style has more time on GitHub, where slow machines ran out of it.
+
 ## Build 594 (3.17.0) — 45 new styles: optical illusions, mandalas, Bauhaus and world textiles
 
 - **Optical illusions:** Twisted Cord, Moire Rings, Whirling Squares, Impossible Triangles, Billowing Folds.

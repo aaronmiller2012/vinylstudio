@@ -205,6 +205,36 @@ newstyle:157:0,Argyle variant 0
 newstyle:158:0,Eye Dazzler variant 0
 newstyle:159:0,Star Quilt variant 0
 newstyle:160:0,Patchwork Bands variant 0
+newstyle:161:0,Zellige variant 0
+newstyle:162:0,Star Cross Tile variant 0
+newstyle:163:0,Iznik Tile variant 0
+newstyle:164:0,Sashiko variant 0
+newstyle:165:0,Seigaiha variant 0
+newstyle:166:0,Kumiko variant 0
+newstyle:167:0,Log Cabin variant 0
+newstyle:168:0,Wedding Ring variant 0
+newstyle:169:0,Flying Geese variant 0
+newstyle:170:0,Herringbone variant 0
+newstyle:171:0,Cube Parquet variant 0
+newstyle:172:0,Stone Inlay variant 0
+newstyle:173:0,Coiled Basket variant 0
+newstyle:174:0,Twill Basket variant 0
+newstyle:175:0,Beadwork variant 0
+newstyle:176:0,Pebble Mosaic variant 0
+newstyle:177:0,Broken Tile variant 0
+newstyle:178:0,Micro Mosaic variant 0
+newstyle:179:0,Dot Rings variant 0
+newstyle:180:0,Dot Rivers variant 0
+newstyle:181:0,Dot Hills variant 0
+newstyle:182:0,Melting Poster variant 0
+newstyle:183:0,Liquid Swirl variant 0
+newstyle:184:0,Acid Bloom variant 0
+newstyle:185:0,Celtic Plait variant 0
+newstyle:186:0,Celtic Rings variant 0
+newstyle:187:0,Celtic Waves variant 0
+newstyle:188:0,Abalone variant 0
+newstyle:189:0,Mermaid Scales variant 0
+newstyle:190:0,Dragonfly Wing variant 0
 tonal,Tonal Stencil
 mosaic:0,Voronoi Mosaic
 mosaic:1,Grid Mosaic

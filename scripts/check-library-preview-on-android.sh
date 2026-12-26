@@ -203,7 +203,7 @@ run_isolated_case(){
         echo 'Recovering Nexus Launcher ANR before starting isolated test.'
         timeout 15 "$ADB" -s "$SERIAL" shell am force-stop com.google.android.apps.nexuslauncher
     fi
-    timeout 650 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only "$case_name" "$INSTRUMENT" | tee "$LOG_DIR/$case_name.txt"
+    timeout 2100 "$ADB" -s "$SERIAL" shell am instrument -w -r -e only "$case_name" "$INSTRUMENT" | tee "$LOG_DIR/$case_name.txt"
     grep -Fq "case.$case_name=PASS" "$LOG_DIR/$case_name.txt"
     grep -Fq 'stage1=PASS: 1 on-device cases' "$LOG_DIR/$case_name.txt"
 }
