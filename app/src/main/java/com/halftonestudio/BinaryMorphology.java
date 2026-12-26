@@ -52,8 +52,37 @@ final class BinaryMorphology {
         }
     }
 
+    // ------------------------------------------------------------ small disk (590)
+    static final int SMALL_RADIUS=6;
+    /** Tests only: compare against the distance-transform path. */
+    static volatile boolean forceDistanceTransform=false;
+    /** Same result as the exact distance transform, bit for bit, for the 1..6 cell radii of cut conditioning:
+     *  a cell is covered when some row dy holds a source cell within floor(sqrt(r^2-dy^2)) columns. */
+    private static void smallDisk(boolean[] in,boolean[] out,int w,int h,int r,boolean dilation){
+        final byte[] near=new byte[w*h];final int cap=r+1;
+        ParallelGeometry.forRange(h,2L*w,(from,to)->{for(int y=from;y<to;y++){
+            if((y&31)==0)StyleKit.checkCancelled();
+            // Dilation looks for set cells; erosion for unset ones, and everything outside the grid is unset.
+            int b=y*w,d=dilation?cap:0;
+            for(int x=0;x<w;x++){d=in[b+x]==dilation?0:Math.min(cap,d+1);near[b+x]=(byte)d;}
+            d=dilation?cap:0;
+            for(int x=w-1;x>=0;x--){d=in[b+x]==dilation?0:Math.min(cap,d+1);if(d<near[b+x])near[b+x]=(byte)d;}
+        }});
+        final int[] reach=new int[2*r+1];for(int dy=-r;dy<=r;dy++)reach[dy+r]=(int)Math.floor(Math.sqrt(r*r-dy*dy));
+        ParallelGeometry.forRange(h,(2L*r+1)*w,(from,to)->{
+            for(int y=from;y<to;y++){
+                if((y&31)==0)StyleKit.checkCancelled();
+                int b=y*w;
+                if(!dilation&&(y<r||y>=h-r)){java.util.Arrays.fill(out,b,b+w,false);continue;}
+                java.util.Arrays.fill(out,b,b+w,!dilation);
+                for(int dy=Math.max(-r,-y);dy<=Math.min(r,h-1-y);dy++){int s=(y+dy)*w,k=reach[dy+r];for(int x=0;x<w;x++)if(near[s+x]<=k)out[b+x]=dilation;}
+            }
+        });
+    }
+
     // ------------------------------------------------------------ disk (exact EDT)
     private static void disk(boolean[] in,boolean[] out,int w,int h,int r,boolean dilation){
+        if(r<=SMALL_RADIUS&&!forceDistanceTransform){smallDisk(in,out,w,h,r,dilation);return;}
         long r2=(long)r*r;
         if(dilation){
             int[] d=edt(w,h,i->in[i]);

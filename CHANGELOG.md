@@ -1,3 +1,14 @@
+## Build 590 (3.13.0) — seven new styles and new style pictures
+
+Build 590 appends seven styles and redraws every picture in the style picker. Existing styles keep their exact cut geometry. Details: docs/engineering/ENGINEERING-590.md.
+
+- **Comic & paint:** Comic Ink, Pop Art Comic, Brush Strokes, Palette Knife, Swirl Strokes.
+- **Botanical:** Meadow Botanical, Blossom Botanical.
+- The style picker has two new filters: Comic & paint and Botanical.
+- **Style pictures:** every tile now shows what the style's own engine makes from the same cat photo, in vivid colors on black. The pictures keep their shape and grow with the tile on tablets.
+- **Faster:** cut conditioning uses a quicker, bit-identical method for small radii.
+- **Tests:** `run-v3-signature-styles-gate` (also checks that every offered style has its own picture).
+
 ## Build 589 (3.12.0) — a guided tour on the demo photo, and new tips
 
 Build 589 replaces the first-time guide and every other guide and tip in the app. It changes no style, palette, control, default, cut check or export path. Details: docs/engineering/ENGINEERING-589.md.

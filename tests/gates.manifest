@@ -107,3 +107,4 @@ tests/run-v3-registration-gate.sh
 tests/run-v3-beta9-tonal-gate.sh
 tests/run-v3-host-gate.sh
 tests/run-v3-golden-gate.sh
+tests/run-v3-signature-styles-gate.sh

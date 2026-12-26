@@ -3,7 +3,7 @@ import java.util.*;
 import java.util.concurrent.CancellationException;
 
 /** Build 570 maze engines: graph topology at every qualification size, determinism, difficulty,
- * cancellation, settings validation and thumbnail mode (Android-free, synthetic portrait). */
+ * cancellation, and settings validation (Android-free, synthetic portrait). */
 public final class PerfectPortraitMazeTest {
     static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
     static int[] portrait(int w,int h){int[] p=new int[w*h];
@@ -67,11 +67,6 @@ public final class PerfectPortraitMazeTest {
         Thread.currentThread().interrupt();
         try{PerfectPortraitMaze.generate(p,w,h,null,new PerfectPortraitMaze.Options());check(false,"ignored cancellation");}catch(CancellationException expected){}
         finally{Thread.interrupted();}
-        // Thumbnail mode is small and fast (picker tiles are built on the UI thread once per process).
-        for(PerfectPortraitMaze.Mode mode:PerfectPortraitMaze.Mode.values()){
-            PerfectPortraitMaze.Options o=new PerfectPortraitMaze.Options();o.mode=mode;o.widthMm=100;o.thumbnail=true;o.minWallMm=.6;o.minPassageMm=1.4;
-            long t=System.nanoTime();PerfectPortraitMaze.Result r=PerfectPortraitMaze.generate(MazeThumbnails.reference(),MazeThumbnails.W,MazeThumbnails.H,null,o);
-            check(r.nodeCount()<=400,mode+": thumbnail too complex "+r.nodeCount());check((System.nanoTime()-t)/1e6<2000,mode+": thumbnail too slow");}
-        System.out.println("PASS "+runs+" maze cases (8 styles x 2/4/6/8/11 in): spanning forest, routes, markers, floors; determinism; difficulty; validation; cancellation; thumbnails");
+        System.out.println("PASS "+runs+" maze cases (8 styles x 2/4/6/8/11 in): spanning forest, routes, markers, floors; determinism; difficulty; validation; cancellation");
     }
 }

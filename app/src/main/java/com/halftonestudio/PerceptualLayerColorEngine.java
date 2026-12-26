@@ -3,7 +3,8 @@ package com.halftonestudio;
 final class PerceptualLayerColorEngine {
     private PerceptualLayerColorEngine() {}
     static int[] finishPreset(int style,int[] full,int count,boolean reverse){
-        boolean nested=style==VinylStyleSuite.POSTER_STENCIL||style==VinylStyleSuite.TOPOGRAPHIC||style==VinylStyleSuite.REDUCTION_WOODCUT;
+        boolean nested=style==VinylStyleSuite.POSTER_STENCIL||style==VinylStyleSuite.TOPOGRAPHIC||style==VinylStyleSuite.REDUCTION_WOODCUT||
+            style>=VinylStyleSuite.COMIC_INK&&style<=VinylStyleSuite.PAINT_SWIRL;
         if(!nested)return PaletteOrientation.reverseActive(full,count,reverse,NewStyleLayerPolicy.isStructuralLayer(style,0));
         int[] out=full.clone();
         // Rank only active slots. Nested tonal masks place darkest vinyl uppermost.

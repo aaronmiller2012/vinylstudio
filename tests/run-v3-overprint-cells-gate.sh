@@ -9,12 +9,11 @@ from pathlib import Path
 base=Path('app/src/main/java/com/halftonestudio')
 activity=(base/'StudioActivity.java').read_text()
 reg=(base/'StudioThumbnailRegistry.java').read_text()
-thumb=(base/'StudioStylePreview.java').read_text()
 for i,name in enumerate(['Orbits','Lozenge','Diamonds','Mixed Marks'],22):
     assert f'case {i}:' in reg
     assert f'Overprint {name}' in activity
 assert 'cells.overprintKind=overprintMode' in activity
 assert '"overprintCellKind"' in activity
-for n in range(33,37):assert f'case {n}:' in thumb
+for n in ('orbits','lozenge','diamonds','mixed'):assert Path(f'app/src/main/assets/style-thumbs/multilayer.overprint_{n}.png').is_file()
 print('PASS style picker, thumbnail identities, persistence and render path')
 PY

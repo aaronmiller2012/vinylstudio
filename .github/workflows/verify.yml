@@ -236,6 +236,8 @@ jobs:
         run: bash tests/run-v3-host-gate.sh
       - name: Gate run-v3-golden-gate
         run: bash tests/run-v3-golden-gate.sh
+      - name: Gate run-v3-signature-styles-gate
+        run: bash tests/run-v3-signature-styles-gate.sh
       # <<< end synced gates
       - name: Android platform 36
         run: |
@@ -281,7 +283,7 @@ jobs:
       - name: Archive compiled debug APK (candidate, not a qualified release)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: vinylstudio-build589-debug-candidate
+          name: vinylstudio-build590-debug-candidate
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -298,7 +300,7 @@ jobs:
         if: ${{ vars.VINYL_PRIVACY_URL != '' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: vinylstudio-v3-code589-r8-mapping
+          name: vinylstudio-v3-code590-r8-mapping
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90

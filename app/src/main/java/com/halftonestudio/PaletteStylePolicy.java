@@ -24,6 +24,8 @@ public final class PaletteStylePolicy {
     public static final int DARK_OVER_LIGHT = 11;
 
     public static int familyForNewStyle(int style) {
+        // 590: nested sheets run light to dark; botanical motifs lie on a dark base.
+        if(VinylStyleSuite.isSignature(style))return style>=VinylStyleSuite.BOTANICAL_MEADOW?CONFETTI_STACK:DARK_OVER_LIGHT;
         if(style == VinylStyleSuite.GLASS) return GLASS;
         if(style == VinylStyleSuite.TOPOGRAPHIC) return TOPOGRAPHIC;
         if(style == VinylStyleSuite.POSTER_STENCIL) return DARK_OVER_LIGHT;

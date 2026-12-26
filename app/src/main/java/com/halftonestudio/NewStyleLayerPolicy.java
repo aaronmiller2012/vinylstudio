@@ -9,7 +9,8 @@ public final class NewStyleLayerPolicy {
             style==VinylStyleSuite.TEXT||style==VinylStyleSuite.TESSELLATION_MOTIF||
             VinylStyleSuite.isPrismaticFamily(style)||VinylStyleSuite.isConfetti(style)||
             style==VinylStyleSuite.CHAINMAIL||VinylStyleSuite.isCraft(style)||
-            VinylStyleSuite.isOrganicFlow(style)||style==VinylStyleSuite.POSTER_STENCIL);
+            VinylStyleSuite.isOrganicFlow(style)||style==VinylStyleSuite.POSTER_STENCIL||
+            VinylStyleSuite.isSignature(style));
     }
     public static boolean canDelete(int style,int slot,int count) {
         return NewStyleColorSlots.multi(style)&&

@@ -4,6 +4,7 @@ package com.halftonestudio;
 public final class NewStyleColorSlots {
     private NewStyleColorSlots() {}
     public static boolean multi(int style) {
+        if(VinylStyleSuite.isSignature(style))return true;
         return style == VinylStyleSuite.MULTILAYER_MAZE || style == VinylStyleSuite.LOW_POLY || style == VinylStyleSuite.GLASS ||
             style == VinylStyleSuite.TEXT || style == VinylStyleSuite.TOPOGRAPHIC ||
             style == VinylStyleSuite.TESSELLATION_MOTIF ||
@@ -15,6 +16,7 @@ public final class NewStyleColorSlots {
             VinylStyleSuite.isCraft(style);
     }
     public static int slotCount(int style, int variant, int requested) {
+        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.sheets(requested);
         if(VinylStyleSuite.isMaze(style))return style==VinylStyleSuite.MULTILAYER_MAZE?2:1;
         if (style == VinylStyleSuite.LINOCUT && variant != 0) return 2;
         if (style == VinylStyleSuite.BANKNOTE &&
@@ -28,12 +30,14 @@ public final class NewStyleColorSlots {
         return Math.max(style == VinylStyleSuite.GLASS ? 3 : 2, Math.min(8, requested));
     }
     public static int minimumSelectable(int style) {
+        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.MIN_SHEETS;
         if(VinylStyleSuite.isMaze(style))return style==VinylStyleSuite.MULTILAYER_MAZE?2:1;
         if (style==VinylStyleSuite.POP_PANELS) return 4;
         if (style==VinylStyleSuite.GLASS) return 3;
         return multi(style)?2:1;
     }
     public static int maximumSelectable(int style) {
+        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.MAX_SHEETS;
         if(VinylStyleSuite.isMaze(style))return style==VinylStyleSuite.MULTILAYER_MAZE?2:1;
         if (style==VinylStyleSuite.POP_PANELS) return 4;
         if (style==VinylStyleSuite.POSTER_STENCIL) return 9;

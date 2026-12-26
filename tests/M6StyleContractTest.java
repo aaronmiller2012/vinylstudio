@@ -9,7 +9,7 @@ public final class M6StyleContractTest {
     static Object different(Field f,Object v)throws Exception{
         Class<?> t=f.getType();
         if(t==int.class)return ((Integer)v)+1;
-        if(t==float.class)return ((Float)v)+.123f;
+        if(t==float.class)return Float.isNaN((Float)v)?.25f:((Float)v)+.123f; // NaN = automatic (clear area)
         if(t==double.class)return Double.isNaN((Double)v)?.25:((Double)v)+.123; // NaN = automatic (maze endpoints)
         if(t==boolean.class)return !(Boolean)v;
         if(t==String.class)return v+" different";

@@ -52,11 +52,13 @@ public final class StudioThumbnailRegistry {
         "art.woven_ribbon", "art.woodgrain", "art.torn_collage"
     };
     public static final String[] MAZE={"maze.portrait","maze.organic","maze.hidden","maze.geometric","maze.contour","maze.voronoi","maze.vortex","maze.multilayer"};
-    public static final int TOP_LEVEL_COUNT = 83, TESSELLATION_COUNT = 28;
+    /** 590: Comic, Painted Strokes and Botanical looks, in VinylStyleSuite.SIGNATURE_STYLES order. */
+    public static final String[] SIGNATURE={"signature.comic_ink","signature.pop_art","signature.brush","signature.knife","signature.swirl","signature.meadow","signature.blossom"};
+    public static final int TOP_LEVEL_COUNT = 90, TESSELLATION_COUNT = 28;
     private static final Set<String> KEYS;
     static {
         HashSet<String> keys = new HashSet<>();
-        for (String[] family : new String[][]{MULTILAYER, SHAPES, LINES, SINGLE, ART, MAZE}) {
+        for (String[] family : new String[][]{MULTILAYER, SHAPES, LINES, SINGLE, ART, MAZE, SIGNATURE}) {
             for (String key : family) {
                 if (RETIRED_SINGLE.contains(key)) throw new IllegalStateException("Retired thumbnail key: " + key);
                 if (!keys.add(key)) throw new IllegalStateException("Duplicate thumbnail key: " + key);
@@ -93,6 +95,7 @@ public final class StudioThumbnailRegistry {
         }
     }
     public static String newStyle(int id) {
+        for(int i=0;i<SIGNATURE.length;i++)if(VinylStyleSuite.SIGNATURE_STYLES[i]==id)return SIGNATURE[i];
         if(VinylStyleSuite.isMaze(id))return MAZE[id-VinylStyleSuite.PORTRAIT_MAZE];
         switch (id) {
             case VinylStyleSuite.LOW_POLY:return MULTILAYER[8];

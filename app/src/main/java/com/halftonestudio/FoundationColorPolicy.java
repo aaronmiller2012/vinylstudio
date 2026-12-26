@@ -15,6 +15,7 @@ public final class FoundationColorPolicy {
 
     /** Describes CURRENT engines, not a request to add another physical sheet. */
     public static int newStylePolicy(int style){
+        if(VinylStyleSuite.isSignature(style))return STRUCTURAL;
         if(style==VinylStyleSuite.TEXT || style==VinylStyleSuite.GLASS ||
            style==VinylStyleSuite.POSTER_STENCIL ||
            VinylStyleSuite.isPrismaticFamily(style) ||

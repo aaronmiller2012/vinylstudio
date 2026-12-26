@@ -3138,6 +3138,11 @@ public class StudioActivity extends Activity {
             newStyleColorCount=Math.max(NewStyleColorSlots.minimumSelectable(id),
                 Math.min(NewStyleColorSlots.maximumSelectable(id),preferred));
             newStyleMatchVinyl=useCamoDefaults;
+            if(VinylStyleSuite.isSignature(id)){
+                final int kind=VinylStyleSuite.signatureKind(id);newStyleColorCount=SignatureStylesEngine.preferredSheets(kind);
+                int[] design=SignatureStylesEngine.designPalette(kind,newStyleColorCount);
+                if(design!=null){System.arraycopy(design,0,newStyleColors,0,design.length);newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;}
+            }
             if(VinylStyleSuite.isMaze(id)){
                 newStyleColors[0]=id==VinylStyleSuite.MULTILAYER_MAZE?0xfff2dfb8:0xff161616;
                 if(id==VinylStyleSuite.MULTILAYER_MAZE)newStyleColors[1]=0xff161616;
@@ -3391,6 +3396,7 @@ public class StudioActivity extends Activity {
             newStyleDetail=Math.round(v);requestAlternate();
         });
         if(VinylStyleSuite.isMaze(newStyleId))mazeControls(host);
+        if(VinylStyleSuite.isSignature(newStyleId))host.addView(text(SignatureStyleNotes.note(newStyleId),12,MUTED,false));
         if(VinylStyleSuite.isPopPoster(newStyleId)){popPosterControls(host);return;}
         if(VinylStyleSuite.isPrismaticFamily(newStyleId)){
             slider(host,"Tonal balance · dark / light",prismaticTone,0,100,5,v->{
@@ -4093,6 +4099,11 @@ public class StudioActivity extends Activity {
                 StudioThumbnailRegistry.newStyle(id),newStyleActive()&&newStyleId==style,
                 ()->{dialog.dismiss();activateNewStyle(style);});
         }
+        for(int id:VinylStyleSuite.SIGNATURE_STYLES){
+            final int style=id;
+            addPickerChoice(out,multi,VinylStyleSuite.NAMES[id],SignatureStyleNotes.picker(id),
+                StudioThumbnailRegistry.newStyle(id),newStyleActive()&&newStyleId==style,()->{dialog.dismiss();activateNewStyle(style);});
+        }
         for(int id=VinylStyleSuite.PORTRAIT_MAZE;id<=VinylStyleSuite.MULTILAYER_MAZE;id++){
             final int style=id;
             addPickerChoice(out,arts,VinylStyleSuite.NAMES[id],MazeStyleNotes.picker(id),StudioThumbnailRegistry.newStyle(id),
@@ -4115,6 +4126,15 @@ public class StudioActivity extends Activity {
         mazeEndpointControls(host);
         host.addView(text(MazeStyleNotes.note(newStyleId),12,MUTED,false));
         host.addView(text("Follows the crop, circle and Snips · entrance and exit open to the outer edge · each separate Snip region gets its own maze · solution is preview / reference only, never cut",12,MUTED,false));
+    }
+    /** The area a designed backdrop may cover, beyond the Snip. */
+    private static void prepareSignature(VinylStyleSuite.Config config,int w,int h,boolean circular,float marginMm){
+        if(!VinylStyleSuite.isSignature(config.style)||!SignatureStylesEngine.usesFrame(VinylStyleSuite.signatureKind(config.style)))return;
+        float height=config.widthMm*h/(float)w;config.frame=new boolean[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            float mx=(x+.5f)*config.widthMm/w,my=(y+.5f)*height/h;double dx=(x+.5)/w*2-1,dy=(y+.5)/h*2-1;
+            config.frame[y*w+x]=mx>=marginMm&&my>=marginMm&&mx<=config.widthMm-marginMm&&my<=height-marginMm&&(!circular||dx*dx+dy*dy<=1);
+        }
     }
     static final String[] MAZE_MARKERS={"Plain openings","Small","Standard","Large"};
     /** Saved manual endpoint coordinate in 0..1, or NaN (absent, malformed or out of range = automatic). */
@@ -4172,11 +4192,17 @@ public class StudioActivity extends Activity {
         tile.setPadding(dp(7),dp(7),dp(7),dp(5));tile.setMinimumHeight(dp(114));
         tile.setBackground(ripple(outlined(choice.selected?StudioTheme.ACCENT_SOFT:StudioTheme.SURFACE_HIGH,
             choice.selected?StudioTheme.ACCENT:StudioTheme.OUTLINE,StudioTheme.R_CARD),StudioTheme.R_CARD));
-        FrameLayout thumb=new FrameLayout(this);
-        thumb.setBackground(shape(StudioTheme.SURFACE,dp(9)));
+        // The picture keeps its 16:9 shape at every column width; very wide tiles stop growing at 120 dp.
+        FrameLayout thumb=new FrameLayout(this){
+            @Override protected void onMeasure(int width,int height){
+                int h=Math.max(dp(54),Math.min(dp(120),MeasureSpec.getSize(width)*9/16));
+                super.onMeasure(width,MeasureSpec.makeMeasureSpec(h,MeasureSpec.EXACTLY));
+            }
+        };
+        thumb.setBackground(shape(StudioStylePreview.BACKGROUND,9));thumb.setClipToOutline(true);
         StudioStylePreview preview=new StudioStylePreview(this,choice.previewKind);
         thumb.addView(preview,new FrameLayout.LayoutParams(-1,-1));
-        tile.addView(thumb,new LinearLayout.LayoutParams(-1,dp(54)));
+        tile.addView(thumb,new LinearLayout.LayoutParams(-1,-2));
         if(choice.selected){
             TextView check=text("✓",14,StudioTheme.ACCENT_INK,true);
             check.setGravity(Gravity.CENTER);check.setBackground(shape(StudioTheme.ACCENT_SOFT,dp(10)));
@@ -4192,7 +4218,7 @@ public class StudioActivity extends Activity {
         TextView subtitle=new TextView(this);subtitle.setText(choice.description);subtitle.setTextSize(10.5f);
         subtitle.setTextColor(MUTED);subtitle.setSingleLine(true);
         subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tile.addView(subtitle,new LinearLayout.LayoutParams(-1,dp(17)));
+        subtitle.setMinHeight(dp(17));tile.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
         tile.setOnClickListener(v->{
             List<String> recent=readDiscovery("recent",StyleDiscovery.RECENT_LIMIT);
             StyleDiscovery.touch(recent,choice.previewKind,StyleDiscovery.RECENT_LIMIT);
@@ -4242,8 +4268,7 @@ public class StudioActivity extends Activity {
             grid.addView(row,rowLp);
             for(int col=0;col<columns;col++){
                 View tile=index+col<matches.size()?compactPickerTile(matches.get(index+col),favorites,refresh):new View(this);
-                int tileHeight=getResources().getConfiguration().fontScale>1.20f?dp(149):dp(122);
-                LinearLayout.LayoutParams itemLp=new LinearLayout.LayoutParams(0,tileHeight,1f);
+                LinearLayout.LayoutParams itemLp=new LinearLayout.LayoutParams(0,-2,1f);
                 if(col>0)itemLp.leftMargin=dp(8);
                 row.addView(tile,itemLp);
             }
@@ -5516,6 +5541,7 @@ public class StudioActivity extends Activity {
         // resurrect removed pixels as a solid underlay.
         final int fillMode=(newStyleId==VinylStyleSuite.TEXT||
             newStyleId==VinylStyleSuite.TESSELLATION_MOTIF||
+            VinylStyleSuite.isSignature(newStyleId)&&SignatureStylesEngine.usesFrame(VinylStyleSuite.signatureKind(newStyleId))||
             AutoSilhouetteUnderlay.specialtyEligible(newStyleId,newStyleVariant,false))?0:settings.snipFillMode;
         final boolean circular=settings.circleCrop;
         final VinylEngine.Settings adjustments=CutWidthPolicy.snapshot(settings);
@@ -5569,7 +5595,7 @@ public class StudioActivity extends Activity {
         final boolean usableOrganicPreview=newStyleResult!=null&&!newStyleResult.layers.isEmpty()&&newStyleVectors!=null&&
             newStyleVectors.source==newStyleResult&&specialtyVisibleRevision==revision&&
             specialtyVisibleStyle==config.style&&specialtyVisibleVariant==config.variant;
-        final boolean firstOrganicPreview=!draft&&VinylStyleSuite.isOrganicFlow(config.style)&&!usableOrganicPreview;
+        final boolean firstOrganicPreview=!draft&&(VinylStyleSuite.isOrganicFlow(config.style)||VinylStyleSuite.isSignature(config.style))&&!usableOrganicPreview;
         renderController.cancel(StudioRenderController.Lane.SPECIALTY);
         renderController.submit(StudioRenderController.Lane.SPECIALTY,()->{
             final long renderStart=android.os.SystemClock.elapsedRealtime();
@@ -5597,6 +5623,7 @@ public class StudioActivity extends Activity {
                                     my<=dHeight-adjustments.marginMm;
                             }
                         }
+                        prepareSignature(light,dw,dh,circular,adjustments.marginMm);
                         StyleKit.Result provisional=VinylStyleSuite.generate(quick.pixels,dw,dh,light);
                         NewStyleVectorCache quickVectors=new NewStyleVectorCache(provisional);
                         if(token!=alternateGeneration||Thread.currentThread().isInterrupted())return;
@@ -5640,6 +5667,7 @@ public class StudioActivity extends Activity {
                     config.allowed[i]=MazeInputPolicy.allowsPixel(portraitMaze,rgb[i])&&
                         mx>=margin&&my>=margin&&mx<=config.widthMm-margin&&my<=hm-margin;
                 }
+                prepareSignature(config,w,h,circular,adjustments.marginMm);
                 final AutoSilhouetteUnderlay.Output generatedBase=
                     AutoSilhouetteUnderlay.specialtyEligible(config.style,config.variant,false)
                     &&snips!=null&&!snips.isEmpty()&&underlayPixels!=null?

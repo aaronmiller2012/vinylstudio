@@ -16,7 +16,6 @@ base=Path('app/src/main/java/com/halftonestudio')
 a=(base/'StudioActivity.java').read_text()
 c=(base/'ContinuousLineModes.java').read_text()
 f=(base/'SpaceFillingCurves.java').read_text()
-v=(base/'StudioStylePreview.java').read_text()
 r=(base/'StudioThumbnailRegistry.java').read_text()
 strings=Path('app/src/main/res/values/strings.xml').read_text()
 dev=Path('app/src/androidTest/java/com/halftonestudio/DeviceRegression.java').read_text()
@@ -35,7 +34,7 @@ assert re.search(r'PRIMARY_SINGLE_LINES=\{\s*ContinuousLineModes\.LineStyle\.SPI
 assert 'SINGLE_LINE_NAMES={"Spiral"};' in a
 assert 'if(idx==26)return;' in a and 'if(idx==4||idx==5)return;' in a
 assert 'SingleLineSample' not in a and 'LineStyle.MOORE' not in a and 'SpaceFillingCurves.MOORE' not in a
-assert 'case 1:' not in v[v.index('private void single(Canvas c,int type)'):v.index('private void art(Canvas c,int type)')]
+assert [f.name for f in Path('app/src/main/assets/style-thumbs').glob('single.*')]==['single.spiral.png']
 assert 'RETIRED_SINGLE = StyleDiscovery.RETIRED_KEYS' in r
 assert 'StyleDiscovery.withoutRetired(' in a
 # Legacy projects: recognized, never rendered, never silently converted, notice shown.

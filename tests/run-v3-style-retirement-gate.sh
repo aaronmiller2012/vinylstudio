@@ -12,8 +12,6 @@ import re
 base=Path('app/src/main/java/com/halftonestudio')
 a=(base/'StudioActivity.java').read_text()
 r=(base/'StudioThumbnailRegistry.java').read_text()
-p=(base/'StudioThumbnailPalette.java').read_text()
-t=(base/'StudioStylePreview.java').read_text()
 assert '"Painterly Cell Weave"' not in a
 assert '"Ridge Lines"' not in a
 assert '"multilayer.painterly_cell_weave"' not in r
@@ -24,12 +22,10 @@ assert 'if(savedLayered&&StyleSelection.isRetiredOverprint(savedOverprintKind)){
 assert re.search(r'isRetiredOverprint\(savedOverprintKind\)\)\{\s*savedLayered=false;',a)
 assert 'projectSourceJson.remove("layeredCellMode")' in a
 # +8 maze styles; build 584 retired six Single Line styles (89 -> 83, see the 584 retirement gate).
-assert 'TOP_LEVEL_COUNT = 83, TESSELLATION_COUNT = 28' in r
+assert 'TOP_LEVEL_COUNT = 90, TESSELLATION_COUNT = 28' in r
 assert 'case VinylStyleSuite.RIDGE:return ART[' not in r
 assert 'case 26:return MULTILAYER[35]' not in r
 assert 'VinylStyleSuite.isRetiredStyleId(storedStyleId)' in a
-assert 'art(output,i>=3?i+1:i)' in t
-assert 'MULTI.length!=StudioThumbnailRegistry.MULTILAYER.length' in p
 assert 'VinylStyleSuite.RIDGE,VinylStyleSuite.BANKNOTE' not in a
 print('PASS no picker/thumbnail/art palette regressions; historic project fallback is explicit')
 PYTEST

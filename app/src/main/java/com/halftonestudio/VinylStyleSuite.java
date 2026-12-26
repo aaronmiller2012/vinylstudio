@@ -28,7 +28,15 @@ public final class VinylStyleSuite {
         PRISMATIC_CONTOUR_FLOW=48, PRISMATIC_TWILL=49, PRISMATIC_SILK=50,
         PRISMATIC_BRAIDED_FLOW=51, PRISMATIC_CHEVRON=52,
         PORTRAIT_MAZE=53, ORGANIC_MAZE=54, HIDDEN_MAZE=55, GEOMETRIC_MAZE=56,
-        CONTOUR_MAZE=57, VORONOI_MAZE=58, VORTEX_MAZE=59, MULTILAYER_MAZE=60;
+        CONTOUR_MAZE=57, VORONOI_MAZE=58, VORTEX_MAZE=59, MULTILAYER_MAZE=60,
+        // 590: appended Comic, Painted Strokes and Botanical looks. Never reorder.
+        // 63, 64, 68-71, 73 and 75 were development-only looks: their IDs stay reserved.
+        COMIC_INK=61, COMIC_POP_ART=62, PAINT_BRUSH=65, PAINT_KNIFE=66, PAINT_SWIRL=67,
+        BOTANICAL_MEADOW=72, BOTANICAL_BLOSSOM=74;
+    /** The seven looks of build 590 (SignatureStylesEngine; kind = ID - 61), in ID order. */
+    static final int[] SIGNATURE_STYLES={COMIC_INK,COMIC_POP_ART,PAINT_BRUSH,PAINT_KNIFE,PAINT_SWIRL,BOTANICAL_MEADOW,BOTANICAL_BLOSSOM};
+    public static boolean isSignature(int style){for(int id:SIGNATURE_STYLES)if(id==style)return true;return false;}
+    static int signatureKind(int style){if(!isSignature(style))throw new IllegalArgumentException("Not a signature style: "+style);return style-COMIC_INK;}
     public static boolean isMaze(int style){return style>=PORTRAIT_MAZE&&style<=MULTILAYER_MAZE;}
     // Reserved historical IDs. Never reuse them for another style.
     public static final int RETIRED_STYLE_ID=8;
@@ -51,12 +59,17 @@ public final class VinylStyleSuite {
         "Prismatic Contour Flow","Prismatic Twill","Prismatic Silk",
         "Prismatic Braided Flow","Prismatic Chevron",
         "Portrait Maze","Organic Maze","Hidden Portrait Maze","Geometric Maze",
-        "Contour Maze","Voronoi-inspired Maze","Vortex Maze","Multilayer Maze"};
+        "Contour Maze","Voronoi-inspired Maze","Vortex Maze","Multilayer Maze",
+        "Comic Ink","Pop Art Comic","(retired style 63)","(retired style 64)",
+        "Brush Strokes","Palette Knife","Swirl Strokes",
+        "(retired style 68)","(retired style 69)","(retired style 70)","(retired style 71)",
+        "Meadow Botanical","(retired style 73)","Blossom Botanical","(retired style 75)"};
     public static boolean isRetiredStyleId(int id){
         switch(id){
             case RIDGE:case 8:case CONNECTED_LACE:case SCRATCHBOARD:case DELAUNAY_WIREFRAME:
             case CONTINUOUS_SCRIBBLE:case STRING_ART:case KINTSUGI:case CIRCUIT_TRACE:
             case CELTIC_BRAID:case ARCHITECTURAL:case SPIDER_WEB:
+            case 63:case 64:case 68:case 69:case 70:case 71:case 73:case 75:
             case LEAF_VEIN:case LACE:case POP_PANELS:return true;
             default:return false;
         }
@@ -119,6 +132,8 @@ public final class VinylStyleSuite {
         /** M10: manual maze start / finish in normalised artwork coordinates; NaN = automatic (default). */
         public double mazeStartX=Double.NaN,mazeStartY=Double.NaN,mazeFinishX=Double.NaN,mazeFinishY=Double.NaN;
         public PopPosterEngine.Options popPoster=null;
+        /** 590: area a designed backdrop may cover (crop shape); null = the subject only. */
+        public boolean[] frame=null;
         public Config copy(){Config c=new Config(); c.style=style;c.variant=variant;c.detail=detail;
             c.colorCount=colorCount;c.motifFamily=motifFamily;c.draft=draft;c.widthMm=widthMm;c.leadMm=leadMm;c.weightMm=weightMm;
             c.minimumMm=minimumMm;c.gapMm=gapMm;c.prismaticGapMm=prismaticGapMm;
@@ -129,6 +144,7 @@ public final class VinylStyleSuite {
             c.leadColor=leadColor;c.paper=paper;c.words=words;c.allowed=allowed==null?null:allowed.clone();
             c.popPoster=popPoster==null?null:popPoster.copy();c.mazeContrast=mazeContrast;c.mazeMarkers=mazeMarkers;
             c.mazeStartX=mazeStartX;c.mazeStartY=mazeStartY;c.mazeFinishX=mazeFinishX;c.mazeFinishY=mazeFinishY;
+            c.frame=frame==null?null:frame.clone();
             return c;}
     }
     public static StyleKit.Result generate(int[] pixels,int width,int height,Config c){
@@ -148,7 +164,13 @@ public final class VinylStyleSuite {
             Float.isFinite(c.minimumMm)?c.minimumMm:VinylEngine.MINIMUM_CUT_WIDTH_MM);
         final StyleKit.Result result;
         if(isMaze(c.style))return PortraitMazeSuiteAdapter.generate(pixels,width,height,c,min);
-        if(isPopPoster(c.style)){
+        if(isSignature(c.style)){
+            SignatureStylesEngine.Options o=new SignatureStylesEngine.Options();
+            o.kind=signatureKind(c.style);o.detail=d;o.colorCount=c.colorCount;o.widthMm=w;o.minCutMm=min;
+            o.gapMm=StyleCutGeometryPreflight.exportGapMm(c.gapMm,min);o.draft=c.draft;o.palette=colors;
+            o.paperArgb=c.paper;o.allowed=c.allowed;o.frame=c.frame;
+            result=SignatureStylesEngine.generate(pixels,width,height,o);
+        }else if(isPopPoster(c.style)){
             PopPosterEngine.Options options=c.popPoster==null?new PopPosterEngine.Options():c.popPoster.copy();
             options.style=c.style==POP_PANELS?PopPosterEngine.POP:PopPosterEngine.POSTER;
             options.widthMm=w;options.minCutMm=min;

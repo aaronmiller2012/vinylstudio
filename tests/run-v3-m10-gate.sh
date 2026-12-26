@@ -7,8 +7,7 @@
 #     Camo x4, Text, Banknote, Truchet, Low Poly, Glass: zero final findings at 4/6 in; Quilling, Marbled,
 #     Quilled Marbling, Poster: a handful at most; Tessellation layouts: no overlapping tiles at 6/11 in;
 #     Chainmail: narrow holes filled; never a contact/crossing/overlap; deterministic.
-#  3. MazeThumbnailTest: embedded picker thumbnails equal the real engines' output; individual; fallback
-#     never cached.
+#  3. (Maze picker thumbnails: since 590 every picker picture is checked by run-v3-signature-styles-gate.)
 #  4. MazeEndpointTest: optional manual start/finish on every maze style, rectangle and circle crop; exported
 #     cut geometry still solved by flood fill; Vortex centre finish; Hidden unchanged; persistence values.
 #  5. MazeCertificationTest: retries ranked by complete inspection (no 64-cap ties); explicit status.
@@ -25,14 +24,13 @@ if [[ -z "$JAR" ]]; then JAR="$T/jts-core-1.20.0.jar";curl -fL --retry 2 --conne
 printf '%s  %s\n' '6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf' "$JAR" | sha256sum -c - >/dev/null
 javac -J-Xmx900m -nowarn -cp "$JAR" -sourcepath app/src/main/java:tests:tests/m10:tests/maze -d "$T" \
   tests/vector-android-stubs/android/graphics/{Path,Matrix}.java \
-  tests/m10/{CutMaskConditionerTest,M10OrganicGeometryTest,MazeThumbnailTest,M10MeasurementBudgetTest,M10MatLayoutTest}.java \
+  tests/m10/{CutMaskConditionerTest,M10OrganicGeometryTest,M10MeasurementBudgetTest,M10MatLayoutTest}.java \
   tests/maze/{MazeEndpointTest,MazeCertificationTest,MazeEngineGateTest,MazeRender}.java tests/M4ArtBench.java \
   app/src/main/java/com/halftonestudio/JtsVectorBooleanBackend.java 2>&1 | { grep -v '^Note:' || true; }
 java -ea -Xmx900m -cp "$T" com.halftonestudio.CutMaskConditionerTest
 java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T:$JAR" com.halftonestudio.M10OrganicGeometryTest
-java -ea -Xmx900m -cp "$T" com.halftonestudio.MazeThumbnailTest
 java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T:$JAR" com.halftonestudio.MazeEndpointTest tests/m4/photos
 java -ea -Xmx1200m -Djava.awt.headless=true -cp "$T" com.halftonestudio.MazeCertificationTest tests/m4/photos
 java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T:$JAR" com.halftonestudio.M10MeasurementBudgetTest
 java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T:$JAR" com.halftonestudio.M10MatLayoutTest
-printf 'PASS M10 (build 571) gate: cut conditioning, organic geometry, maze thumbnails/endpoints/certification, measurement budget, mat layout\n'
+printf 'PASS M10 (build 571) gate: cut conditioning, organic geometry, maze endpoints/certification, measurement budget, mat layout\n'

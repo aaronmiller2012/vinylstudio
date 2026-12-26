@@ -45,8 +45,6 @@ public final class PerfectPortraitMaze {
         /** Certification retry level 0..2 (set by the suite adapter when the shared cut inspector flags the
          * first result): extra wall/passage margin, plain markers (≥1) and no corridor fillet (2). */
         public int safety=0;
-        /** Coarse lattice for picker thumbnails (never used for cut export). */
-        public boolean thumbnail=false;
         /** M10 manual endpoints: requested start / finish positions in normalised artwork coordinates
          * (0..1 across width and height), or NaN for automatic placement (the default). Each request is
          * snapped to the nearest eligible exit of the largest maze region (a clear corridor to the outer
@@ -202,9 +200,8 @@ public final class PerfectPortraitMaze {
         double scale=o.mode==Mode.VORONOI_INSPIRED?1.0:o.mode==Mode.ORGANIC||o.mode==Mode.CONTOUR?1.05:1;
         double pmin=Math.max(1.85*(p.wall+p.pass),1.9),pmax=Math.max(2.6*pmin,6);
         double pitch=(pmin+(pmax-pmin)*Math.pow(1-o.detail/100.0,1.15))*scale;
-        int budget=o.thumbnail?260:MAX_NODES;
+        int budget=MAX_NODES;
         pitch=Math.max(pitch,Math.sqrt(o.widthMm*height/budget)*(scale>1?1.0:1));
-        if(o.thumbnail)pitch=Math.max(pitch,Math.min(o.widthMm,height)/(o.mode==Mode.VORTEX?17:13));
         p.pitch=pitch;
         Prof pf=new Prof();
         p.field=new MazeImageField(img,w,h,allowed,o.widthMm,pitch,1.3*o.contrast/100.0,p.wall,p.pass);
@@ -302,7 +299,7 @@ public final class PerfectPortraitMaze {
         }
         if(n<MIN_COMPONENT)throw new IllegalArgumentException("Artwork area too small for a maze at these wall and passage widths");
         // Weighted Lloyd relaxation on the analysis grid (density ∝ 1/spacing²).
-        for(int it=0;it<(p.o.thumbnail?2:3);it++){cancel();
+        for(int it=0;it<3;it++){cancel();
             double[] sx=new double[n],sy=new double[n],sw=new double[n];
             int[] lab=nearestLabels(f,px,py,n,smax);
             for(int i=0;i<lab.length;i++){int q=lab[i];if(q<0)continue;double x=(i%f.tw+.5)*f.tpx,y=(i/f.tw+.5)*f.tpx;double s=spacing(p,x,y,smin,smax);double wgt=1/(s*s);sx[q]+=wgt*x;sy[q]+=wgt*y;sw[q]+=wgt;}
@@ -614,7 +611,7 @@ public final class PerfectPortraitMaze {
         ArrayList<int[]> routes=new ArrayList<>();ArrayList<float[]> marks=new ArrayList<>();int[] finalComp=new int[g.n];Arrays.fill(finalComp,-1);
         boolean[] keepNode=new boolean[g.n];
         for(int oi:order){int[] mem=members.get(oi);
-            int needed=p.o.thumbnail?3:MIN_COMPONENT;
+            int needed=MIN_COMPONENT;
             if(mem.length<needed||routes.size()>=64){p.dropC++;p.dropN+=mem.length;continue;}
             int[] ends=endpoints(p,mem,comp,oi);
             if(ends==null){p.dropC++;p.dropN+=mem.length;continue;}
@@ -1030,8 +1027,7 @@ public final class PerfectPortraitMaze {
         final Prims pr=primitives(p);final Graph g=p.g;
         final MazeImageField f=p.field;
         double res=Math.max(.03,Math.min(.2,Math.min(p.wall,p.pass)/2.5));
-        res=Math.max(res,Math.sqrt(f.widthMm*f.heightMm/(p.o.thumbnail?2.5e5:6e6)));
-        if(p.o.thumbnail)res=Math.max(res,p.pitch/12);
+        res=Math.max(res,Math.sqrt(f.widthMm*f.heightMm/6e6));
         p.res=res;
         final double band=3*res+p.fillet+(p.rooms?1.2*p.pass:0);
         final double reach=pr.maxR+band;

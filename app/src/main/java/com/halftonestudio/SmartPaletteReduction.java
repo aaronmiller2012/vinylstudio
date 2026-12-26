@@ -64,6 +64,7 @@ public final class SmartPaletteReduction {
     }
     public static int policyForStyle(int style,int variant){
         if(style==VinylStyleSuite.GLASS)return PANE;
+        if(style>=VinylStyleSuite.COMIC_INK&&style<=VinylStyleSuite.PAINT_SWIRL&&VinylStyleSuite.isSignature(style))return TONAL_STRUCTURE;
         if(style==VinylStyleSuite.REDUCTION_WOODCUT||style==VinylStyleSuite.POSTER_STENCIL)return TONAL_STRUCTURE;
         if(style==VinylStyleSuite.TOPOGRAPHIC)return variant==0?TONAL_STRUCTURE:TONAL;
         if(style==VinylStyleSuite.MARQUETRY||style==VinylStyleSuite.TORN_COLLAGE||

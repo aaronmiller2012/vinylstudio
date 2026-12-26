@@ -138,6 +138,7 @@ bash tests/run-v3-registration-gate.sh
 bash tests/run-v3-beta9-tonal-gate.sh
 bash tests/run-v3-host-gate.sh
 bash tests/run-v3-golden-gate.sh
+bash tests/run-v3-signature-styles-gate.sh
 # <<< end synced gates
 bash tests/run-rc125-palette-offset-gate.sh
 printf '\n===== TEST, LINT, R8 AND SIGN RELEASE =====\n'

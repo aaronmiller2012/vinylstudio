@@ -20,7 +20,7 @@ final class NewStyleGeometryMemo {
     final java.util.concurrent.atomic.AtomicInteger hits=new java.util.concurrent.atomic.AtomicInteger(),
         misses=new java.util.concurrent.atomic.AtomicInteger();
     StyleKit.Result generate(int[] rgb,int w,int h,VinylStyleSuite.Config c,Supplier<StyleKit.Result> work){
-        long sourceBytes=4L*rgb.length+(c.allowed==null?0:c.allowed.length);
+        long sourceBytes=4L*rgb.length+(c.allowed==null?0:c.allowed.length)+(c.frame==null?0:c.frame.length);
         // Maze results carry a separate immutable topology certificate and geometry;
         // do not cache an incomplete snapshot or underestimate its memory.
         if(c.draft||VinylStyleSuite.isMaze(c.style)||VinylStyleSuite.isPopPoster(c.style)||c.popPoster!=null||sourceBytes>LIMIT)return work.get();
@@ -47,6 +47,7 @@ final class NewStyleGeometryMemo {
             a.prismaticAdaptivePhotoDetail==b.prismaticAdaptivePhotoDetail&&
             a.leadColor==b.leadColor&&a.paper==b.paper&&Objects.equals(a.words,b.words)&&Arrays.equals(a.palette,b.palette)&&Arrays.equals(a.allowed,b.allowed)&&
             a.mazeContrast==b.mazeContrast&&a.mazeMarkers==b.mazeMarkers&&a.popPoster==null&&b.popPoster==null&&
+            Arrays.equals(a.frame,b.frame)&&
             // M10: manual maze endpoints change the cut geometry (NaN == NaN here: both automatic).
             Double.compare(a.mazeStartX,b.mazeStartX)==0&&Double.compare(a.mazeStartY,b.mazeStartY)==0&&
             Double.compare(a.mazeFinishX,b.mazeFinishX)==0&&Double.compare(a.mazeFinishY,b.mazeFinishY)==0;

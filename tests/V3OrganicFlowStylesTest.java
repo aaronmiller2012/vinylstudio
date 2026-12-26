@@ -81,10 +81,10 @@ public final class V3OrganicFlowStylesTest {
         // added four independent picker thumbnails. Two retired
         // entries are now excluded; cardinality still matches remaining identities.
         // The Prismatic ribbon milestone appended five more (Contour Flow, Twill,
-        // Silk, Braided Flow, Chevron). Build 584 retired six Single Line styles (117 -> 111).
+        // Silk, Braided Flow, Chevron). Build 584 retired six Single Line styles (117 -> 111); 590 appended seven.
         int expectedThumbnailCount = StudioThumbnailRegistry.TOP_LEVEL_COUNT
                 + StudioThumbnailRegistry.TESSELLATION_COUNT;
-        ok(expectedThumbnailCount == 111,
+        ok(expectedThumbnailCount == 118,
                 "Unexpected thumbnail identity baseline: " + expectedThumbnailCount);
         ok(StudioThumbnailRegistry.allKeys().size() == expectedThumbnailCount,
                 "Missing or duplicate thumbnail identities");

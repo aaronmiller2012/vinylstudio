@@ -68,6 +68,7 @@ final class DeviceRegression {
     void inProcess(java.util.Map<String,StageCase> cases){
         cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
         cases.put("guided_tour_589_demo_end_to_end",this::guidedTour);
+        cases.put("m590_signature_styles_render_export_reopen",this::signatureStyles);
         cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
         cases.put("m11_marks_refresh_preserves_panel",this::marksRefresh);
         cases.put("m7_b1_status_follows_style",this::b1);
@@ -90,6 +91,41 @@ final class DeviceRegression {
         cases.put("m584_retired_single_line_project_recovers",this::retiredSingleLineProject);
         cases.put("m586_export_panel_follows_render_readiness",this::exportPanelFollowsReadiness);
         cases.put("m588_glass_pane_detail_every_setting",this::glassPaneDetailEverySetting);
+    }
+    /** 590: every new style, chosen in the picker, reaches cut-ready artwork and prepares a qualified export from a
+     * real portrait; the last one is still selected after a relaunch. */
+    void signatureStyles()throws Exception{
+        requireSandbox();launch();
+        try{
+            Bitmap photo;
+            try(java.io.InputStream file=in.getContext().getAssets().open("astronaut-590.jpg")){photo=android.graphics.BitmapFactory.decodeStream(file);}
+            check(photo!=null,"fixture photo");
+            onMain(()->{activity.importPhotoForTest(photo,false);activity.selectWorkspaceForTest(2);return null;});
+            check(waitSettled(90_000),"import did not settle");
+            java.io.File dir=new java.io.File(activity.getExternalFilesDir(null),"m590");dir.mkdirs();
+            for(int id:VinylStyleSuite.SIGNATURE_STYLES){
+                final String name=VinylStyleSuite.NAMES[id];long t0=SystemClock.elapsedRealtime();
+                style(StudioThumbnailRegistry.newStyle(id));check(waitSettled(120_000),name+" did not settle");
+                long ms=SystemClock.elapsedRealtime()-t0;String st=onMain(()->activity.alternateStatusForTest());
+                check(onMain(()->activity.specialtyFinalReadyForTest()),name+" has no final artwork: "+st);
+                byte[] art=onMain(()->activity.captureVisibleArtworkForTest());
+                try(java.io.OutputStream o=new java.io.FileOutputStream(new java.io.File(dir,id+".png"))){o.write(art);}
+                final String folder="m590/export-"+id;
+                onMain(()->{activity.privateExportFolderForTest(folder);activity.exportToForTest(StudioActivity.DEST_PRIVATE_FOR_TEST);return null;});
+                long end=SystemClock.elapsedRealtime()+120_000;
+                while(SystemClock.elapsedRealtime()<end&&(onMain(()->activity.exportBusyForTest())||onMain(()->activity.exportResultForTest()).isEmpty()))SystemClock.sleep(80);
+                String result=onMain(()->activity.exportResultForTest());
+                onMain(()->{activity.discardExportForTest();return null;});
+                Runtime rt=Runtime.getRuntime();
+                android.util.Log.i("VinylPerf","m590 "+id+" "+name+" "+ms+"ms java"+((rt.totalMemory()-rt.freeMemory())>>20)+"MB "+result+" | "+st.replace('\n',' '));
+                check(result.startsWith("PRIVATE qualified=true critical=0 narrow=0"),name+" export: "+result);
+            }
+        }finally{close();}
+        launch();
+        try{
+            check(waitSettled(120_000),"relaunched project did not settle");
+            check(onMain(()->activity.currentStyleNameForTest()).contains("Blossom Botanical"),"style lost on relaunch");
+        }finally{close();}
     }
     /** Keys whose value differs between two editor snapshots. */
     private static java.util.Set<String> changedKeys(org.json.JSONObject a,org.json.JSONObject b){
