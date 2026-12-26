@@ -3,15 +3,15 @@ package com.halftonestudio;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-/** Build 592: Macaw, Hummingbird, Jewel Beetle, Coral Reef, Ammonite, Water Ripples. */
+/** Build 592: Macaw, Hummingbird, Jewel Beetle, Coral Reef, Water Ripples. */
 final class WaterLooks extends SignatureLooks {
-    /** Colour of each role, bottom to top; the last is the ink. */
+    /** Colour of each role, bottom to top; the last is the ink. A null row is a look retired in 593. */
     static final int[][] COLORS={
         {0xfff2c2,0xffce1f,0x45c4e6,0x35a845,0xee3322,0x1b57c9,0x8c1230,0x0f1230},
         {0xffe3ee,0xf2d64a,0x25c995,0xf5459f,0xd3123f,0x087060,0x681060,0x160a22},
         {0xfbf0cf,0xe9c64e,0x9ccf3f,0xe8752c,0x12a07c,0x7a35b5,0x0f4a7a,0x0c1a1e},
         {0xfff0dc,0x8fe0d6,0xffc04d,0xff7f6b,0x1fa7b0,0xd93a7c,0x1b4f86,0x141b3d},
-        {0xf8ecd9,0xf2c79c,0x9cc7a4,0xd27f62,0x468a8e,0x9e3f50,0x52304a,0x1c1319},
+        null,
         {0xf6fff6,0xa9f0e6,0xffc9a6,0x3fd0d4,0xf5846a,0x1497bd,0x1360a0,0x0b2350}};
     /** Merges {role, into} for each sheet removed below the full count, in order. */
     static final int[][][] MERGE={
@@ -19,7 +19,7 @@ final class WaterLooks extends SignatureLooks {
         {{1,0},{5,6},{4,3},{2,3},{6,7}},
         {{2,1},{6,5},{3,4},{1,0},{5,7}},
         {{2,1},{6,7},{3,5},{1,0},{4,5}},
-        {{2,1},{6,7},{4,5},{1,0},{3,5}},
+        null,
         {{2,1},{6,7},{4,3},{1,0},{3,5}}};
     WaterLooks(int[] src,int sw,int sh,SignatureStylesEngine.Options o){super(src,sw,sh,o);}
     /** Local detail 0..1 of every cell, and the direction (radians) that marks should follow. */
@@ -33,7 +33,6 @@ final class WaterLooks extends SignatureLooks {
             case 1:hummingbird();break;
             case 2:beetles();break;
             case 3:reef();break;
-            case 4:ammonites();break;
             default:ripples();
         }
     }
@@ -108,25 +107,6 @@ final class WaterLooks extends SignatureLooks {
                     inkStroke(X[i]-side*Math.sin(A[i])*o1,Y[i]+side*Math.cos(A[i])*o1,X[j]-side*Math.sin(A[j])*v,Y[j]+side*Math.cos(A[j])*v,line);}}
         }
         features(.8,.42,.5);
-        double L=Math.max(66*S,46*line);z=0;for(double[] q:calm(2,L*.9,L*.42))if(q[2]<.42)parrot(q[0],q[1],L*(z==0?1:.86),q[0]<W/2?1:-1,z++);
-    }
-    static final double[] TORSO=curve(-.10,-.36,-.10,-.50,.10,-.54,.16,-.40,.19,-.30,.16,-.22,.15,-.14,.16,0,.10,.14,0,.20,-.10,.18,-.16,.06,-.17,-.06,-.17,-.18,-.10,-.26,-.10,-.36),
-        PINION=curve(-.13,-.18,0,-.20,.07,-.08,.05,.04,.02,.18,-.10,.34,-.20,.46,-.24,.30,-.27,-.02,-.13,-.18),
-        TRAIN=curve(.05,.14,.03,.36,-.04,.52,-.14,.60,-.18,.48,-.16,.30,-.10,.12,-.05,.11,0,.11,.05,.14),
-        CHEEK=curve(.02,-.42,.08,-.48,.15,-.42,.15,-.36,.14,-.28,.06,-.28,.04,-.32,.02,-.35,.01,-.39,.02,-.42),
-        BEAK=curve(.12,-.46,.25,-.49,.34,-.36,.27,-.20,.26,-.28,.21,-.32,.14,-.32,.12,-.36,.12,-.42,.12,-.46),
-        JAW=curve(.13,-.33,.19,-.33,.22,-.28,.19,-.22,.15,-.21,.12,-.26,.13,-.33);
-    /** A perched macaw in profile. */
-    void parrot(double x,double y,double L,int face,int k){
-        double a=face*.12,sx=L*face;double[][] part={TRAIN,TORSO,JAW,PINION,CHEEK,BEAK};int[] id={k==0?4:5,k==0?4:5,7,k==0?5:3,0,k==0?0:1};
-        for(double[] p:part)thick(place(p,x,y,a,sx,L),line+slit*.5);
-        for(int e=0;e<part.length;e++){float[] p=place(part[e],x,y,a,sx,L);if(e!=2)thick(p,line);if(e==2){inked(p);continue;}paint(p,id[e]);
-            if(e==0){inkLine(x,y,a,sx,L,line,-.03,.22,-.12,.50);inkLine(x,y,a,sx,L,line,.01,.26,-.05,.46);}
-            if(e==1&&k==1)fill(place(curve(.16,-.22,.16,-.18,.15,-.16,.15,-.14,.16,0,.10,.14,0,.20,-.02,.1,.02,-.16,.16,-.22),x,y,a,sx,L),role,1);
-            if(e==3){fill(place(curve(-.13,-.18,0,-.20,.07,-.08,.05,.04,.04,.10,.02,.15,-.01,.20,-.08,.14,-.16,.12,-.235,.14,-.24,.02,-.22,-.10,-.13,-.18),x,y,a,sx,L),role,k==0?3:2);
-                fill(place(curve(-.13,-.18,0,-.20,.07,-.08,.05,.04,-.02,-.02,-.12,-.02,-.215,.0,-.21,-.08,-.18,-.14,-.13,-.18),x,y,a,sx,L),role,k==0?1:4);
-                for(int f=0;f<3;f++)inkLine(x,y,a,sx,L,line,-.17+.065*f,.09-.005*f,-.20+.045*f,.34-.07*f);}}
-        double c=Math.cos(a),s=Math.sin(a),ex=.085*sx,ey=-.39*L;inkDisc((x+ex*c-ey*s)/px,(y+ex*s+ey*c)/px,Math.max(line*.7,L*.019)/px);
     }
     byte[] zone;
     int macawRole(int cell,double t){return MACAW[zone[cell]][5-step(t,6)];}
@@ -137,12 +117,7 @@ final class WaterLooks extends SignatureLooks {
     }
 
     // ------------------------------------------------------------ hummingbird
-    static final double[] SCALE=curve(0,-.5,.16,-.46,.5,-.24,.5,.06,.5,.36,.24,.5,0,.5,-.24,.5,-.5,.36,-.5,.06,-.5,-.24,-.16,-.46,0,-.5),
-        BODY=curve(.10,-.23,.20,-.28,.29,-.22,.28,-.14,.27,-.04,.20,.03,.15,.10,.09,.19,-.02,.27,-.13,.31,-.13,.20,-.10,.10,-.04,.02,.01,-.06,.02,-.18,.10,-.23),
-        WING=curve(.12,-.05,.02,-.24,-.20,-.42,-.56,-.50,-.50,-.30,-.32,-.05,-.04,.08,.03,.08,.10,.03,.12,-.05),
-        FAR=curve(.05,-.10,-.02,-.30,.02,-.52,.16,-.74,.26,-.54,.25,-.30,.15,-.12,.12,-.08,.08,-.08,.05,-.10),
-        TAIL=curve(-.05,.20,-.12,.28,-.26,.40,-.42,.50,-.34,.56,-.28,.58,-.22,.58,-.12,.54,-.04,.44,.02,.26,0,.23,-.03,.20,-.05,.20),
-        THROAT=curve(.285,-.15,.29,-.05,.21,.03,.145,.09,.09,.02,.12,-.08,.20,-.12,.23,-.14,.26,-.155,.285,-.15);
+    static final double[] SCALE=curve(0,-.5,.16,-.46,.5,-.24,.5,.06,.5,.36,.24,.5,0,.5,-.24,.5,-.5,.36,-.5,.06,-.5,-.24,-.16,-.46,0,-.5);
     /** {bright, dark} facet by hue (emerald, magenta, ruby) and tone, light to dark. */
     static final int[][][] FACET={{{0,2},{1,2},{2,5},{2,5},{5,7}},{{0,3},{0,3},{3,6},{3,6},{6,7}},{{0,1},{1,4},{3,4},{4,6},{6,7}}};
     static final int[][] ONE={{0,1,2,2,5,7},{0,1,3,3,6,7},{0,1,3,4,6,7}};
@@ -160,30 +135,15 @@ final class WaterLooks extends SignatureLooks {
                 float[] p=place(half,q[0],q[1],a,sx,sy);if(c[1]==7)inked(p);else fill(p,role,c[1]);}
         }
         features(.8,.40,.45);
-        double L=Math.max(50*S,34*line);z=0;for(double[] q:calm(4,L*1.15,L*.60))if(q[2]<.45&&(z<2||q[2]<.3))bird(q[0],q[1],L*(z==0?1.1:.8+.2*rnd.nextDouble()),q[0]<W/2?1:-1,z++);
     }
     /** Hue of the throat at this place; it turns with the direction of the scales. */
     int gorget(double x,double y,int i){double g=70*S,v=(x/W+y/H)*.75+.12*Math.sin(2*dir[i])+.8*(fbm(x/g,y/g,12)-.5);return (int)Math.floor((v-Math.floor(v))*3);}
-    /** One hovering bird: far wing, tail, body, throat, near wing; the bill points away from the wing. */
-    void bird(double x,double y,double L,int face,int k){
-        double a=face*(-.08+.2*(rnd.nextDouble()-.5)),sx=L*face;boolean dark=T[at(x,y)]<.45;int wing=dark?1:0;
-        double[][] part={FAR,TAIL,BODY,THROAT,WING};int[] id={dark?2:1,k%2==0?6:5,k%2==0?5:6,k%2==0?4:3,wing};
-        double c=Math.cos(a),s=Math.sin(a);double[] all={.24,-.20,.70,-.30};
-        for(double[] p:part)thick(place(p,x,y,a,sx,L),slit*.7+line);
-        for(int e=0;e<part.length;e++){float[] p=place(part[e],x,y,a,sx,L);if(e!=3)thick(p,line);paint(p,id[e]);
-            if(e==2){float[] cap=place(curve(.10,-.23,.20,-.28,.29,-.22,.285,-.15,.22,-.14,.12,-.10,.02,.02,.01,-.06,.02,-.18,.10,-.23),x,y,a,sx,L);fill(cap,role,2);}
-            if(e==0)for(int f=1;f<4;f++){double v=f/4.;inkLine(x,y,a,sx,L,line,.10,-.18-.05*f,.05+.19*v,-.60+.12*Math.abs(f-1.5));}
-            if(e==1)for(int f=0;f<3;f++)inkLine(x,y,a,sx,L,line,-.09+.03*f,.32,-.31+.09*f,.53);
-            if(e==4){fill(place(curve(.12,-.05,.04,-.20,-.10,-.32,-.24,-.40,-.16,-.24,-.10,-.10,-.02,.075,.05,.07,.10,.03,.12,-.05),x,y,a,sx,L),role,2);
-                for(int f=0;f<5;f++)inkLine(x,y,a,sx,L,line,-.02-.04*f,-.04-.052*f,-.13-.085*f,.03-.093*f);}}
-        double bw=Math.max(L*.022,slit*.62);double[] bill={.27,-.185-bw/L,.72,-.31,.725,-.29,.27,-.185+bw/L};float[] b=place(bill,x,y,a,sx,L);thick(b,line);paint(b,dark?0:4);
-double X=x+.205*sx*c+.19*L*s,Y=y+.205*sx*s-.19*L*c;inkDisc(X/px,Y/px,Math.max(line*.75,L*.018)/px);
-    }
     /** Ink band of width {@code wd} around an outline, over everything below. */
     void thick(float[] p,double wd){inked(p);for(int i=0,j=p.length-2;i<p.length;j=i,i+=2)inkStroke(p[j]*px,p[j+1]*px,p[i]*px,p[i+1]*px,2*wd);}
 
-    // ------------------------------------------------------------ jewel beetles
-    static final double[] SHELL=curve(0,-.5,.3,-.5,.5,-.32,.5,-.02,.5,.3,.24,.5,0,.5,-.24,.5,-.5,.3,-.5,-.02,-.5,-.32,-.3,-.5,0,-.5);
+    // ------------------------------------------------------------ jewel beetle
+    /** One polished wing case, as sewn on beetle-wing embroidery: blunt top, pointed tip. */
+    static final double[] SHELL=curve(0,-.5,.3,-.5,.5,-.32,.5,-.06,.5,.2,.22,.42,.04,.5,-.24,.42,-.5,.2,-.5,-.08,-.5,-.34,-.28,-.5,0,-.5);
     void beetles(){
         sweep(-1.2,.9);float[] t=blur(T,.7*u),wide=crowd(4*M);boolean[] used=new boolean[n];
         int[] ground={0,1,3,4,6,7};for(int i=0;i<n;i++){int k=5-step(t[i],6);role[i]=ground[k];if(k==5)ink[i]=true;}
@@ -192,7 +152,7 @@ double X=x+.205*sx*c+.19*L*s,Y=y+.205*sx*s-.19*L*c;inkDisc(X/px,Y/px,Math.max(li
             double lim=pass==0?.17:pass==1?.27:pass==2?.36:pass==3?.40:.42;
             for(int k=0;k<tries&&total<1100;k++){if((k&255)==0)StyleKit.checkCancelled();
                 int i=rnd.nextInt(n);double L=s0*(.92+.16*rnd.nextDouble()),j=rnd.nextGaussian()*(pass<3?.22:.1);int kind=rnd.nextInt(4);if(used[i]||wide[i]>lim)continue;
-                double x=(i%w+.5)*px,y=(i/w+.5)*px,a=dir[i]+Math.PI/2+j;float[] halo=place(SHELL,x,y,a,L*.62+gap,L+gap);final float t0=t[i];final double most=tol[pass]*(1-.5*busy[i]);
+                double x=(i%w+.5)*px,y=(i/w+.5)*px,a=dir[i]+Math.PI/2+j;float[] halo=place(SHELL,x,y,a,L*WIDE+gap,L+gap);final float t0=t[i];final double most=tol[pass]*(1-.5*busy[i]);
                 if(!scan(halo,(yy,p,q)->{for(int c=yy*w+p;c<yy*w+q;c++)if(used[c]||Math.abs(t[c]-t0)>most)return false;return true;}))continue;
                 fillMask(halo,used);beetle(x,y,a,L,kind,t[i]);total++;
             }}
@@ -200,26 +160,18 @@ double X=x+.205*sx*c+.19*L*s,Y=y+.205*sx*s-.19*L*c;inkDisc(X/px,Y/px,Math.max(li
     }
     /** {wing, second colour, highlight} by hue and tone. */
     static final int[][][] SHEEN={{{1,3,0},{2,4,0},{4,6,2},{6,5,4},{6,4,2}},{{1,2,0},{3,5,1},{3,5,1},{5,6,3},{5,6,3}}};
+    static final double WIDE=.50;
     void beetle(double x,double y,double a,double L,int kind,double tone){
-        double sx=L*.60,g=60*S;int k=4-step(tone,5);int[] c=SHEEN[fbm(x/g,y/g,77)+.25*(hash((int)(x*9),(int)(y*9),3)-.5)>.5?1:0][k];
-        boolean rich=sx*.5>line+1.2*slit;
-        if(L>9*Math.max(M,.6))for(int side=-1;side<=1;side+=2){
-            inkLine(x,y,a,L,L,line,side*.2,-.18,side*.40,-.26,side*.43,-.38);inkLine(x,y,a,L,L,line,side*.25,.02,side*.43,.03,side*.49,.13);inkLine(x,y,a,L,L,line,side*.22,.2,side*.38,.28,side*.40,.42);
-            inkLine(x,y,a,L,L,line,side*.05,-.44,side*.12,-.55,side*.22,-.58);}
-        inked(place(SHELL,x,y,a,sx+2*net*.8,L+2*net*.8));paint(place(SHELL,x,y,a,sx,L),c[0]);
-        // The shield behind the head and the head itself.
-        float[] shell=place(SHELL,x,y,a,sx,L);double cs=Math.cos(a),sn=Math.sin(a);
+        double sx=L*WIDE,g=60*S;int[] c=SHEEN[fbm(x/g,y/g,77)+.25*(hash((int)(x*9),(int)(y*9),3)-.5)>.5?1:0][4-step(tone,5)];
+        boolean rich=sx>2*line+3*slit;
+        inked(place(SHELL,x,y,a,sx+2*net*.8,L+2*net*.8));float[] shell=place(SHELL,x,y,a,sx,L);paint(shell,c[0]);
+        double cs=Math.cos(a),sn=Math.sin(a);
         scan(shell,(yy,p,q)->{for(int e=p;e<q;e++){double X=(e+.5)*px-x,Y=(yy+.5)*px-y,r=(X*cs+Y*sn)/sx,v=(-X*sn+Y*cs)/L;int i=yy*w+e;
-            double shield=-.17+.10*(r*r*4-.5)*-1;double m=(v-shield)*L,hd=(v+.37-.12*r*r)*L;
-            if(!rich){if(v<-.22)role[i]=c[1];if(Math.abs(m)<line*.5&&L>5*line)ink[i]=true;else if(v>-.2&&Math.abs(r)*sx<line*.5)ink[i]=true;continue;}
-            if(hd<0){ink[i]=true;continue;}
-            if(Math.abs(m)<line*.52){ink[i]=true;continue;}
-            if(m<0){role[i]=c[1];if(Math.hypot((r+.17)/.13,(v+.27)/.035)<1)role[i]=c[2];continue;}
-            if(Math.abs(r)*sx<line*.52){ink[i]=true;continue;}
-            double R=Math.abs(r);
-            boolean second=kind==0?Math.hypot((R-.25)*sx,(v-.02)*L)<L*.075||Math.hypot((R-.24)*sx,(v-.24)*L)<L*.07:kind==1?R>.30:kind==2?Math.abs(v-.06-.25*R)<.045||Math.abs(v-.26-.2*R)<.045:false;
-            if(second)role[i]=c[1];
-            if(kind!=2&&Math.hypot((r+(kind==1?.19:.38))/.055,(v-(kind==0?.13:.07))/.13)<1)role[i]=c[2];
+            // The sheen changes colour across the case; larger ones also get a ridge and a highlight.
+            if(kind==0?v>.10+.5*r*r:kind==1?v<-.20+.5*r*r:kind==2?r>.10+.25*v:v>.24-.4*r)role[i]=c[1];
+            if(!rich)continue;
+            if(Math.hypot((r+.23+.12*v)/.075,(v+.10)/.24)<1)role[i]=c[2];
+            if(v>-.36&&v<.30&&Math.abs(r-.20*(1-.9*(v+.36)))*sx<line*.5)ink[i]=true;
         }return true;});
     }
 
@@ -276,42 +228,6 @@ double X=x+.205*sx*c+.19*L*s,Y=y+.205*sx*s-.19*L*c;inkDisc(X/px,Y/px,Math.max(li
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){float v=a[y*w+x]*k[0];for(int i=1;i<=r;i++)v+=k[i]*(a[y*w+Math.max(0,x-i)]+a[y*w+Math.min(w-1,x+i)]);t[y*w+x]=v;}
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){float v=t[y*w+x]*k[0];for(int i=1;i<=r;i++)v+=k[i]*(t[Math.max(0,y-i)*w+x]+t[Math.min(h-1,y+i)*w+x]);o[y*w+x]=v;}
         return o;
-    }
-
-    // ------------------------------------------------------------ ammonites
-    void ammonites(){
-        sweep(.4,.8);float[] t=blur(T,.7*u),wide=crowd(4*M);boolean[] used=new boolean[n];
-        for(int i=0;i<n;i++){int k=5-step(t[i],6);role[i]=shellRole(i%w*px,i/w*px,k);if(k==5)ink[i]=true;}
-        double[] size={27,18,12.5,8.8,6.8,5.4};double least=1.75*(line+slit);
-        for(int pass=0;pass<size.length;pass++){double r0=Math.max(size[pass]*M,least+.25*(size.length-1-pass));int tries=(int)Math.min(60000,n*(double)px*px/(r0*r0)*18);double lim=pass==0?.2:pass==1?.3:pass==2?.36:pass==3?.40:.42,most=.36+.05*pass;
-            for(int q=0;q<tries;q++){if((q&255)==0)StyleKit.checkCancelled();
-                int i=rnd.nextInt(n);double r=r0*(.92+.16*rnd.nextDouble()),a=rnd.nextDouble()*6.283;boolean flip=rnd.nextBoolean();if(used[i]||wide[i]>lim)continue;double x=(i%w+.5)*px,y=(i/w+.5)*px;
-                float[] halo=place(CIRCLE,x,y,0,r*2.0,r*2.0);final float t0=t[i];if(!scan(halo,(yy,p,e)->{for(int c=yy*w+p;c<yy*w+e;c++)if(used[c]||Math.abs(t[c]-t0)>most)return false;return true;}))continue;
-                ammonite(x,y,r,a,flip,t,used);
-            }}
-        features(.8,.38,.4);
-    }
-    static final int[][] SHELLS={{0,1,3,5,6,6},{0,2,4,4,6,6},{0,1,2,4,6,6}};
-    int shellRole(double x,double y,int k){double g=46*S,z=fbm(x/g,y/g,61);return SHELLS[z<.48?0:z<.56?2:1][Math.max(0,Math.min(5,k))];}
-    /** Logarithmic spiral of radius {@code r}: growing whorls, swept ribs, an open mouth. */
-    void ammonite(double x,double y,double r,double turn,boolean flip,float[] t,boolean[] used){
-        double grow=r>4*(line+slit)?.50:.42,two=2*Math.PI,b=-Math.log(grow)/two,q=(r+net)/px+2,least=line+slit;
-        int whorls=1;while(r*Math.pow(grow,whorls)*(1-grow)>least)whorls++;double core=r*Math.pow(grow,whorls);
-        for(int Y=Math.max(0,(int)(y/px-q));Y<=Math.min(h-1,(int)(y/px+q));Y++)for(int X=Math.max(0,(int)(x/px-q));X<=Math.min(w-1,(int)(x/px+q));X++){
-            double dx=(X+.5)*px-x,dy=(Y+.5)*px-y,d=Math.hypot(dx,dy),th=Math.atan2(dy,dx)-turn;if(flip)th=-th;th-=two*Math.floor(th/two);
-            // Outer radius of the last whorl at this angle: r at the mouth, shrinking backwards.
-            double outer=r*Math.exp(-b*th);int i=Y*w+X;if(d>outer+net)continue;used[i]=true;
-            if(d>outer){ink[i]=true;continue;}
-            ink[i]=false;double lg=Math.log(outer/Math.max(1e-3,d))/(two*b);int no=(int)lg;double f=lg-no,in=outer*Math.pow(grow,no);
-            if(no>0&&in-d<line&&in*(1/grow-1)>least*1.03&&in>line+slit*.7){ink[i]=true;continue;}
-            if(no>=whorls){role[i]=shellRole(x,y,5-step(t[at(x,y)],6)+1);continue;}
-            // Ribs: colour on colour, bent forward toward the back of the whorl; each keeps the photo's tone.
-            double rm=in*(1-(1-grow)*.45);int ribs=(int)Math.max(5,Math.min(30,Math.round(two*r*Math.pow(grow,no)*.62/(least*(r>12*M?1.15:1)))));
-            double phase=th/two*ribs+1.1*Math.pow(f,1.6)+ribs,cell=Math.floor(phase),fr=phase-cell,a0=(cell+.5-ribs-.35)/ribs*two;if(flip)a0=-a0;a0+=turn;
-            double tone=.5*t[at(x+rm*Math.cos(a0),y+rm*Math.sin(a0))]+.5*t[i];int k=5-step(tone,6);double arc=two*rm/ribs;
-            role[i]=shellRole(x,y,fr<Math.max(.42,line/arc)?k+1:k-(k>3?1:0));
-            if(r>10.5*M&&no==0&&arc>least*1.12&&fr*arc<line&&f>.16&&f<.74)ink[i]=true;
-        }
     }
 
     // ------------------------------------------------------------ water ripples

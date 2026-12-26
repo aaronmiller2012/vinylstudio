@@ -57,8 +57,8 @@ public final class PrismaticRibbonStylesTest {
             check(StudioThumbnailRegistry.isKnown(key)&&keys.add(key),"unique thumbnail "+key);
         }
         check(!VinylStyleSuite.isPrismaticRibbon(VinylStyleSuite.PRISMATIC_DIAGONAL),"Diagonal keeps its own dispatch");
-        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities); build 590 appended seven (90), build 591 ten (100), build 592 thirty (130).
-        check(StudioThumbnailRegistry.allKeys().size()==130+22,"130 top-level + 22 tessellation thumbnails");
+        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities); build 590 appended seven (90), build 591 ten (100), build 592 thirty (130); 593 retired nine (121).
+        check(StudioThumbnailRegistry.allKeys().size()==121+22,"121 top-level + 22 tessellation thumbnails");
         boolean rejected=false;
         try{VinylStyleSuite.ribbonMode(VinylStyleSuite.PRISMATIC_DIAGONAL);}catch(IllegalArgumentException e){rejected=true;}
         check(rejected,"ribbonMode rejects non-ribbon IDs");

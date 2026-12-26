@@ -12,13 +12,13 @@ final class StylePickerFamilies {
         if(key.startsWith("signature."))switch(key){
             case "signature.meadow":case "signature.blossom":case "signature.sunflower_spiral":case "signature.tree_rings":return BOTANICAL;
             case "signature.stripes":case "signature.echo":case "signature.sunburst":case "signature.drip":case "signature.stencil":
-            case "signature.memphis_party":case "signature.pixel_arcade":return RETRO;
+            case "signature.pixel_arcade":return RETRO;
             case "signature.plumage":case "signature.peacock":case "signature.papel":
-            case "signature.byzantine_mosaic":case "signature.talavera_tile":case "signature.mandala":case "signature.paisley":case "signature.mola":return FOLK;
-            case "signature.dragon_scale":case "signature.leopard":case "signature.snakeskin":case "signature.sea_turtle":case "signature.tiger_stripe":case "signature.honeycomb":
-            case "signature.macaw":case "signature.hummingbird":case "signature.jewel_beetle":case "signature.coral_reef":case "signature.ammonite":case "signature.water_ripples":return WILD;
-            case "signature.art_deco_fans":case "signature.cubist_shards":case "signature.bauhaus_blocks":case "signature.op_art_bulge":case "signature.paper_cutouts":return MODERN;
-            case "signature.wildfire":case "signature.agate_slice":case "signature.lava_flow":case "signature.gemstone":return EARTH;
+            case "signature.byzantine_mosaic":case "signature.talavera_tile":case "signature.mandala":case "signature.paisley":return FOLK;
+            case "signature.dragon_scale":case "signature.leopard":case "signature.snakeskin":case "signature.sea_turtle":case "signature.honeycomb":
+            case "signature.macaw":case "signature.hummingbird":case "signature.jewel_beetle":case "signature.coral_reef":case "signature.water_ripples":return WILD;
+            case "signature.bauhaus_blocks":case "signature.op_art_bulge":return MODERN;
+            case "signature.wildfire":case "signature.lava_flow":return EARTH;
             default:return COMIC;
         }
         if(key.startsWith("multilayer.prismatic_"))return PRISMATIC;

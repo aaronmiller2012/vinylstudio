@@ -220,6 +220,9 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="ui_l1_solid_snip_vinyl_color">L1 · Solid Snip vinyl · Color</string>
     <string name="ui_could_not_apply_the_selected_vinyl">Could not apply the selected vinyl color</string>
     <string name="ui_filled_vinyl_silhouette">Filled vinyl silhouette</string>
+    <string name="ui_previous_style">Previous style</string>
+    <string name="ui_next_style">Next style</string>
+    <string name="ui_style_position">%1$s · %2$d of %3$d</string>
     <string name="ui_show_controls">"↑  Show controls"</string>
     <string name="ui_import_a_photograph_to_start">Import a photograph to start</string>
     <string name="ui_remove_the_solid_background_before_changing">Remove the solid background before changing total layers; the CMYK channels and swatches will be preserved</string>

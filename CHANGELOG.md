@@ -1,3 +1,11 @@
+## Build 593 (3.16.0) — style buttons in full screen, cleaner new styles
+
+- **Full screen:** a left and a right button at the bottom move to the previous or next style without opening the style drawer. The style name and its place in the list show between them. Order is the drawer's All tab, and the ends meet. Tapping quickly passes styles without rendering them; only the one you stop on is drawn. On wide screens the canvas now also fills the space of the hidden side panel.
+- **Retired:** Tiger Stripe, Ammonite, Mola, Art Deco Fans, Cubist Shards, Memphis Party, Paper Cutouts, Agate Slice and Gemstone. A project saved with one opens in photo mode with its photo and Snip.
+- **No more characters:** the bees in Honeycomb, the parrots in Macaw, the birds in Hummingbird and the icons in Pixel Arcade are gone. Jewel Beetle is made of polished wing cases instead of whole beetles. Pixel Arcade draws its ground strip only under a whole picture, not across a Snip.
+- **Paisley** covers the whole cloth: more drop sizes, beaded edges, echo lines around every drop, and florets and dots in the gaps. Pupils stay plain.
+- **Style pictures:** the 592 styles are shown cut out on solid black like all others.
+
 ## Build 592 (3.15.0) — thirty new styles, real Stained Glass, full-detail themes
 
 Details: docs/engineering/ENGINEERING-592.md.

@@ -18,11 +18,15 @@ final class StyleDiscovery {
      * Wunderlich, Moore, Coil). Never offered again and never reused for another style. */
     static final Set<String> RETIRED_KEYS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "single.hilbert","single.gosper","single.peano","single.wunderlich","single.moore","single.coil")));
+    /** Build 593: nine looks of build 592, likewise never offered again. */
+    static final Set<String> RETIRED_LOOKS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "signature.tiger_stripe","signature.ammonite","signature.mola","signature.art_deco_fans","signature.cubist_shards",
+        "signature.memphis_party","signature.paper_cutouts","signature.agate_slice","signature.gemstone")));
     /** 584: retired styles never reappear as favorites or recents, and never use up a slot. */
     static List<String> withoutRetired(List<String> keys,int limit){
         ArrayList<String> kept=new ArrayList<>();
         for(String key:keys){
-            if(RETIRED_KEYS.contains(key))continue;
+            if(RETIRED_KEYS.contains(key)||RETIRED_LOOKS.contains(key))continue;
             kept.add(key);
             if(kept.size()>=limit)break;
         }

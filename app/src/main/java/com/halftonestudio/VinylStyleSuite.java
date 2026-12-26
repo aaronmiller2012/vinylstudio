@@ -36,12 +36,12 @@ public final class VinylStyleSuite {
         // 591: appended Watercolor, Feather, Retro, Graffiti and Folk Art looks (SignatureLooks).
         WASH_BLOOM=76, RAINBOW_SPLASH=77, PLUMAGE=78, PEACOCK=79, SUNSHINE_STRIPES=80, GROOVY_ECHO=81,
         SUPERGRAPHIC_SUNBURST=82, DRIP_PIECE=83, STENCIL_SPRAY=84, PAPEL_PICADO=85,
-        // 592: appended looks (WildLooks, WaterLooks, PlantLooks, CraftLooks, ArtLooks, ElementLooks).
-        DRAGON_SCALE=86, LEOPARD=87, SNAKESKIN=88, SEA_TURTLE=89, TIGER_STRIPE=90, HONEYCOMB=91, MACAW=92, HUMMINGBIRD=93, JEWEL_BEETLE=94, CORAL_REEF=95, AMMONITE=96, WATER_RIPPLES=97, SUNFLOWER_SPIRAL=98, TREE_RINGS=99, BYZANTINE_MOSAIC=100, TALAVERA_TILE=101, MANDALA=102, PAISLEY=103, MOLA=104, ART_DECO_FANS=105, CUBIST_SHARDS=106, BAUHAUS_BLOCKS=107, OP_ART_BULGE=108, MEMPHIS_PARTY=109, PAPER_CUTOUTS=110, WILDFIRE=111, AGATE_SLICE=112, LAVA_FLOW=113, GEMSTONE=114, PIXEL_ARCADE=115;
+        // 592: appended looks (WildLooks, WaterLooks, PlantLooks, CraftLooks, ArtLooks, ElementLooks). Nine were retired in 593.
+        DRAGON_SCALE=86, LEOPARD=87, SNAKESKIN=88, SEA_TURTLE=89, HONEYCOMB=91, MACAW=92, HUMMINGBIRD=93, JEWEL_BEETLE=94, CORAL_REEF=95, WATER_RIPPLES=97, SUNFLOWER_SPIRAL=98, TREE_RINGS=99, BYZANTINE_MOSAIC=100, TALAVERA_TILE=101, MANDALA=102, PAISLEY=103, BAUHAUS_BLOCKS=107, OP_ART_BULGE=108, WILDFIRE=111, LAVA_FLOW=113, PIXEL_ARCADE=115;
     /** The looks of builds 590 and 591 (SignatureStylesEngine, SignatureLooks; kind = ID - 61), in ID order. */
     static final int[] SIGNATURE_STYLES={COMIC_INK,COMIC_POP_ART,PAINT_BRUSH,PAINT_KNIFE,PAINT_SWIRL,BOTANICAL_MEADOW,BOTANICAL_BLOSSOM,
         WASH_BLOOM,RAINBOW_SPLASH,PLUMAGE,PEACOCK,SUNSHINE_STRIPES,GROOVY_ECHO,SUPERGRAPHIC_SUNBURST,DRIP_PIECE,STENCIL_SPRAY,PAPEL_PICADO,
-        DRAGON_SCALE,LEOPARD,SNAKESKIN,SEA_TURTLE,TIGER_STRIPE,HONEYCOMB,MACAW,HUMMINGBIRD,JEWEL_BEETLE,CORAL_REEF,AMMONITE,WATER_RIPPLES,SUNFLOWER_SPIRAL,TREE_RINGS,BYZANTINE_MOSAIC,TALAVERA_TILE,MANDALA,PAISLEY,MOLA,ART_DECO_FANS,CUBIST_SHARDS,BAUHAUS_BLOCKS,OP_ART_BULGE,MEMPHIS_PARTY,PAPER_CUTOUTS,WILDFIRE,AGATE_SLICE,LAVA_FLOW,GEMSTONE,PIXEL_ARCADE};
+        DRAGON_SCALE,LEOPARD,SNAKESKIN,SEA_TURTLE,HONEYCOMB,MACAW,HUMMINGBIRD,JEWEL_BEETLE,CORAL_REEF,WATER_RIPPLES,SUNFLOWER_SPIRAL,TREE_RINGS,BYZANTINE_MOSAIC,TALAVERA_TILE,MANDALA,PAISLEY,BAUHAUS_BLOCKS,OP_ART_BULGE,WILDFIRE,LAVA_FLOW,PIXEL_ARCADE};
     /** Signature looks whose sheets overlap from the lowest to the topmost (dark) vinyl; the rest are separate motifs. */
     static boolean isNestedSignature(int style){return isSignature(style)&&!SignatureStylesEngine.botanical(style-COMIC_INK);}
     public static boolean isSignature(int style){for(int id:SIGNATURE_STYLES)if(id==style)return true;return false;}
@@ -75,13 +75,14 @@ public final class VinylStyleSuite {
         "Meadow Botanical","(retired style 73)","Blossom Botanical","(retired style 75)",
         "Wash & Bloom","Rainbow Splash","Plumage","Peacock","Sunshine Stripes","Groovy Echo",
         "Supergraphic Sunburst","Drip Piece","Stencil & Spray","Papel Picado",
-        "Dragon Scale","Leopard","Snakeskin","Sea Turtle","Tiger Stripe","Honeycomb","Macaw","Hummingbird","Jewel Beetle","Coral Reef","Ammonite","Water Ripples","Sunflower Spiral","Tree Rings","Byzantine Mosaic","Talavera Tile","Mandala","Paisley","Mola","Art Deco Fans","Cubist Shards","Bauhaus Blocks","Op Art Bulge","Memphis Party","Paper Cutouts","Wildfire","Agate Slice","Lava Flow","Gemstone","Pixel Arcade"};
+        "Dragon Scale","Leopard","Snakeskin","Sea Turtle","(retired style 90)","Honeycomb","Macaw","Hummingbird","Jewel Beetle","Coral Reef","(retired style 96)","Water Ripples","Sunflower Spiral","Tree Rings","Byzantine Mosaic","Talavera Tile","Mandala","Paisley","(retired style 104)","(retired style 105)","(retired style 106)","Bauhaus Blocks","Op Art Bulge","(retired style 109)","(retired style 110)","Wildfire","(retired style 112)","Lava Flow","(retired style 114)","Pixel Arcade"};
     public static boolean isRetiredStyleId(int id){
         switch(id){
             case RIDGE:case 8:case CONNECTED_LACE:case SCRATCHBOARD:case DELAUNAY_WIREFRAME:
             case CONTINUOUS_SCRIBBLE:case STRING_ART:case KINTSUGI:case CIRCUIT_TRACE:
             case CELTIC_BRAID:case ARCHITECTURAL:case SPIDER_WEB:
             case 63:case 64:case 68:case 69:case 70:case 71:case 73:case 75:
+            case 90:case 96:case 104:case 105:case 106:case 109:case 110:case 112:case 114: // 593
             case LEAF_VEIN:case LACE:case POP_PANELS:return true;
             default:return false;
         }

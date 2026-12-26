@@ -103,17 +103,14 @@ public final class StyleThumbnailGen {
     static void suite(String key,int style,int theme,float mm,int detail,int count,int[] recolor,Tune t){
         ALL.put(key,()->{VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=style;c.widthMm=mm;c.detail=detail;c.colorCount=count;c.minimumMm=.3f;c.gapMm=.4f;c.allowed=cat.clone();c.paper=0xff000000;c.leadColor=0xff000000;if(t!=null)t.on(c);
             return paint(VinylStyleSuite.generate(themed(THEMES[theme],false),SW,SH,c),recolor,mm);});}
+    /** The 592 looks keep their motifs off busy fur: it is smoothed by {@code calm} pixels, except around the eyes and nose. */
+    static void look(String key,int style,float mm,int detail,int calm){
+        ALL.put(key,()->{float[] was=light,soft=blur(was,calm),near=new float[was.length];for(int i=0;i<near.length;i++){double x=(i%SW+.5-px(252))/(34*K),y=(i/SW+.5-py(226))/(26*K);near[i]=eye[i]||x*x+y*y<1?1:0;}near=blur(near,5);
+            light=new float[was.length];for(int i=0;i<was.length;i++)light[i]=soft[i]+(was[i]-soft[i])*Math.min(1,near[i]*1.3f);int[] p=themed(THEMES[1],false);light=was;
+            VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=style;c.widthMm=mm;c.detail=detail;c.colorCount=8;c.minimumMm=.3f;c.gapMm=.4f;c.allowed=cat.clone();c.paper=0xff000000;
+            return paint(VinylStyleSuite.generate(p,SW,SH,c),null,mm);});}
     static BufferedImage paint(StyleKit.Result r,int[] recolor,double mm){Art a=art(mm);int i=0;
         for(StyleKit.Layer l:r.layers){int v=recolor==null?0:recolor[Math.min(i,recolor.length-1)];a.add(v==0?l.color:v,l.loops,null,l.lines,l.strokeMm,0);i++;}return a.draw(0);}
-    /** The 592 looks draw much of their pattern around the subject: a smaller head on a plain light ground, in a round-cornered panel. */
-    static void panel(String key,int style,float mm,int detail){
-        ALL.put(key,()->{final double k=.76,cx=SW/2.,cy=SH*.545;int[] p=themed(THEMES[1],false),q=new int[p.length];boolean[] in=new boolean[p.length];
-            double hw=SH*.60,hh=SH*.485,R=SH*.07;
-            for(int y=0;y<SH;y++)for(int x=0;x<SW;x++){int i=y*SW+x;double a=Math.max(0,Math.abs(x+.5-cx)-hw+R),b=Math.max(0,Math.abs(y+.5-SH/2.)-hh+R);in[i]=a*a+b*b<R*R;
-                int X=(int)Math.round(cx+(x-cx)/k),Y=(int)Math.round(SH/2.+(y-cy)/k),j=Y*SW+X;boolean on=X>=0&&Y>=0&&X<SW&&Y<SH&&cat[j];
-                q[i]=on?p[j]:mix(0xff9fe6dc,0xffe8f7e4,(float)y/SH);}
-            VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=style;c.widthMm=mm;c.detail=detail;c.colorCount=8;c.minimumMm=.3f;c.gapMm=.4f;c.allowed=in;c.paper=0xff000000;
-            return paint(VinylStyleSuite.generate(q,SW,SH,c),null,mm);});}
     /** One colour: light parts of the picture are vinyl. */
     static void ink(String key,int style,int color,float mm,int detail,float gamma,Tune t){
         ALL.put(key,()->{VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=style;c.widthMm=mm;c.detail=detail;c.colorCount=2;c.minimumMm=.3f;c.gapMm=.4f;c.allowed=cat.clone();if(t!=null)t.on(c);
@@ -211,7 +208,8 @@ public final class StyleThumbnailGen {
         for(int i=0;i<7;i++)suite("signature."+sg[i],VinylStyleSuite.SIGNATURE_STYLES[i],st[i],i<5?150:165,i<5?50:70,sc[i],i<5?null:BASE,none);
         String[] lk={"wash","splash","plumage","peacock","stripes","echo","sunburst","drip","stencil","papel"};int[] lm={170,170,140,190,130,170,140,260,180,170},ld={60,60,50,65,60,70,60,70,60,60};
         for(int i=0;i<10;i++){final int id=VinylStyleSuite.WASH_BLOOM+i;suite("signature."+lk[i],id,1,lm[i],ld[i],SignatureStylesEngine.preferredSheets(VinylStyleSuite.signatureKind(id)),null,none);}
-        for(int id=VinylStyleSuite.DRAGON_SCALE;id<=VinylStyleSuite.PIXEL_ARCADE;id++)panel("signature."+VinylStyleSuite.NAMES[id].toLowerCase(Locale.ROOT).replace(' ','_'),id,190,60);
+        for(int id=VinylStyleSuite.DRAGON_SCALE;id<=VinylStyleSuite.PIXEL_ARCADE;id++)if(!VinylStyleSuite.isRetiredStyleId(id))
+            look("signature."+VinylStyleSuite.NAMES[id].toLowerCase(Locale.ROOT).replace(' ','_'),id,200,60,14);
         for(int v=0;v<TessellationMotifEngine.PATTERN_SLOT_COUNT;v++){if(!TessellationMotifEngine.selectablePattern(v))continue;final int id=v,th=v%6;final float mm=v==1||v==11||v==12||v==14||v==15?80:100;
             suite("tess.variant."+(v<10?"0":"")+v,VinylStyleSuite.TESSELLATION_MOTIF,th,mm,45,8,null,c->{c.variant=id;c.palette=eight(th);});}
     }

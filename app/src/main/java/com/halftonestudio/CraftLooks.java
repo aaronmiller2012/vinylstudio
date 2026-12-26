@@ -2,22 +2,22 @@ package com.halftonestudio;
 
 import java.util.Arrays;
 
-/** Build 592: Byzantine Mosaic, Talavera Tile, Mandala, Paisley, Mola. */
+/** Build 592: Byzantine Mosaic, Talavera Tile, Mandala, Paisley. */
 final class CraftLooks extends SignatureLooks {
-    /** Colour of each role, bottom to top; the last is the ink. */
+    /** Colour of each role, bottom to top; the last is the ink. A null row is a look retired in 593. */
     static final int[][] COLORS={
         {0xf8edd0,0xf4c63c,0xc98a1c,0xdd6b3f,0x2f9a7c,0xa3202c,0x2050aa,0x1c1420},
         {0xfffaf0,0xffcf33,0x86c8ee,0xf28a22,0x2f9e62,0xc8402c,0x2b62cf,0x12256e},
         {0xfff3dc,0xffc23d,0xff7f5c,0x2bb5a8,0xd12c80,0x3b66d6,0x5b2a9c,0x1a0f3c},
         {0xf8e9cc,0xe6b04a,0xec9a94,0xd5653a,0x1f8c86,0xa3213b,0x5a1a45,0x14142e},
-        {0xfff1d8,0xffd23f,0xff8f2a,0xff74a8,0x16b3a6,0xe3223a,0x7d1a6c,0x160c14}};
+        null};
     /** Merges {role, into} for each sheet removed below the full count, in order. */
     static final int[][][] MERGE={
         {{2,1},{3,5},{4,6},{0,1},{6,7}},
         {{5,3},{2,0},{4,6},{3,1},{1,0}},
         {{5,6},{2,4},{3,6},{0,1},{6,7}},
         {{2,3},{6,7},{3,5},{0,1},{4,5}},
-        {{6,7},{2,1},{3,5},{0,1},{4,5}}};
+        null};
     /** Motif scale: reacts half as much to Detail as the photo's own lines ({@link #u}). */
     final double P;
     CraftLooks(int[] src,int sw,int sh,SignatureStylesEngine.Options o){super(src,sw,sh,o);P=Math.sqrt(u*Math.sqrt(S));}
@@ -26,8 +26,7 @@ final class CraftLooks extends SignatureLooks {
             case 0:mosaic();break;
             case 1:talavera();break;
             case 2:mandala();break;
-            case 3:paisley();break;
-            default:mola();
+            default:paisley();
         }
     }
     /** Feature lines of the photo go on the ink sheet; large shadows keep only an outline, so the pattern runs on inside. */
@@ -160,47 +159,60 @@ final class CraftLooks extends SignatureLooks {
     static final double[] HOTEB=flip(BOTEH),
         COMMA=curve(.40,-.52, .36,-.60,.24,-.60,.14,-.54, -.10,-.42,-.38,-.10,-.38,.16, -.38,.38,-.20,.52,0,.52, .22,.52,.38,.36,.38,.16, .38,-.08,.20,-.12,.22,-.30, .23,-.40,.42,-.42,.40,-.52),AMMOC=flip(COMMA);
     static double[] inner(double[] p,double k){double[] q=p.clone();for(int i=0;i<q.length;i+=2){q[i]=p[i]*k;q[i+1]=.16+(p[i+1]-.16)*k;}return q;}
+    /** Drops of every size packed over the whole cloth, beaded and veined, with florets and dots in the gaps. */
     void paisley(){
         int[] l=tones(5,1.1,0,12);int[] ground={7,6,5,3,1};for(int i=0;i<n;i++)role[i]=ground[l[i]];
         int[][] sets={{1,5,7,4},{2,5,1,4},{0,4,1,5},{0,5,4,1},{4,0,5,1}, {2,6,1,5},{0,4,6,2},{2,4,0,6},{0,6,2,1},{5,2,0,4}};
         boolean[] used=new boolean[n];for(int i=0;i<n;i++)used[i]=!valid[i];
         // no motif crosses an eye, a mouth or another feature line
-        features(.85,.42,5);float[] away=mmTo(ink);boolean any=false;for(boolean v:ink)any|=v;if(any)for(int i=0;i<n;i++)used[i]|=away[i]<.5*u;away=null;
-        float[][] fl=flow(.8*u,3.5*u);double[] size={40,28,19,13,9.5};double least=5.5;double sep=Math.max(.5*u,.45);
-        for(int pass=0;pass<size.length;pass++){double s0=Math.max(size[pass]*P,least+.6*(size.length-1-pass));int tries=(int)(n*(double)px*px/(s0*s0)*(pass<2?40:60));double odd=pass<2?.22:.16;
-            for(int t=0;t<tries;t++){if((t&255)==0)StyleKit.checkCancelled();
-                int i=rnd.nextInt(n);double s=s0*(.92+.16*rnd.nextDouble()),turn=fl[0][i]+Math.PI/2+rnd.nextGaussian()*.2+(rnd.nextBoolean()?Math.PI:0);boolean left=rnd.nextBoolean(),tiny=s<15.5;double[] b=tiny?left?COMMA:AMMOC:left?BOTEH:HOTEB;if(used[i])continue;
-                double x=(i%w+.5)*px,y=(i/w+.5)*px;float[] halo=place(inner(b,1+2.6*sep/s),x,y,turn,s,s);int tone=l[i];int[] c={0,0};
+        features(.85,.42,5);float[] away=mmTo(ink);boolean any=false;for(boolean v:ink)any|=v;if(any)for(int i=0;i<n;i++)used[i]|=away[i]<.35*u;away=null;
+        float[][] fl=flow(.8*u,3.5*u);float[] dir=fl[0],busy=blur(fl[1],2.2*u);fl=null;float hi=Math.max(1e-6f,rank(busy,.95));
+        // Pupils and nostrils stay plain: small dark areas amid detail.
+        for(int i=0;i<n;i++)if(busy[i]>.5f*hi&&l[i]<2)used[i]=true;busy=null;boolean[] cloth=used.clone();
+        double[] size={42,30,21,15,11,8,6};double least=Math.max(4.6,(2*line+slit)*1.9),sep=Math.max(.42*u,slit*.55);
+        int[] order=new int[n];for(int i=0;i<n;i++)order[i]=i;for(int i=n-1;i>0;i--){int j=rnd.nextInt(i+1),t=order[i];order[i]=order[j];order[j]=t;}
+        double before=1e9;
+        for(int pass=0;pass<size.length;pass++){double s0=Math.max(size[pass]*P,least);if(s0>before*.93)break;before=s0;
+            int step=Math.max(1,(int)(n/(n*(double)px*px/(s0*s0)*160)));double odd=pass<2?.30:pass<4?.24:.20;
+            for(int t=pass%step;t<n;t+=step){if((t/step&255)==0)StyleKit.checkCancelled();
+                int i=order[t];if(used[i])continue;double s=s0*(.94+.12*rnd.nextDouble()),turn=dir[i]+Math.PI/2+rnd.nextGaussian()*.25+(rnd.nextBoolean()?Math.PI:0);
+                boolean left=rnd.nextBoolean(),tiny=s<Math.max(12,8*line);double[] b=tiny?left?COMMA:AMMOC:left?BOTEH:HOTEB;
+                double x=(i%w+.5)*px,y=(i/w+.5)*px,bead=Math.max(line,.026*s)/2,ring=s>Math.max(25,20*line)?2*bead+1.5*sep:0;
+                float[] halo=place(inner(b,1+2.5*(sep+ring)/s),x,y,turn,s,s);int tone=l[i];int[] c={0,0};
                 if(!scan(halo,(yy,p,q)->{for(int j=yy*w+p;j<yy*w+q;j++){if(used[j])return false;c[0]++;int e=Math.abs(l[j]-tone);if(e>0)c[1]+=e>1?3:1;}return true;})||c[1]>odd*c[0])continue;
-                int[] v=sets[tone+(rnd.nextInt(2)*5)];fill(place(b,x,y,turn,s,s),role,v[0]);double m=Math.max(line,.075*s)/(.4*s);
-                if(!tiny)fill(place(inner(b,1-m),x,y,turn,s,s),role,v[1]);
-                double cx=x-Math.sin(turn)*.14*s,cy=y+Math.cos(turn)*.14*s;
-                if(s>21){double rd=Math.max(.7,.03*s);int N=(int)(2*Math.PI*.275*s/(3.1*rd));for(int e=0;e<N;e++){double a=e*2*Math.PI/N;dot(cx+.275*s*Math.cos(a),cy+.275*s*Math.sin(a),rd,v[0]);}}
-                if(tiny)dot(cx,cy,Math.max(.8,.17*s),v[1]);else{dot(cx,cy,.2*s,v[2]);
-                    if(s>17){for(int e=0;e<8;e++){double a=turn+e*Math.PI/4;stroke(cx,cy,cx+.135*s*Math.cos(a),cy+.135*s*Math.sin(a),Math.max(line,.045*s),v[0]);}}
-                    dot(cx,cy,Math.max(.75,s*.065),v[3]);}
+                int[] v=sets[tone+rnd.nextInt(2)*5];drop(b,x,y,turn,s,tiny,v);
+                if(ring>0)beads(inner(b,1+2.5*(sep+bead)/s),x,y,turn,s,bead,slit*1.15,v[0]);
                 fillMask(halo,used);
             }}
+        // An echo line follows every drop through the ground; florets and dots close what is left.
+        boolean[] motif=new boolean[n];for(int i=0;i<n;i++)motif[i]=used[i]&&!cloth[i];float[] d=mmTo(motif);motif=null;int[] echo={6,5,3,1,2};double from=sep*.35+slit*.35,to=from+Math.max(line,.55*P);
+        for(int i=0;i<n;i++)if(!used[i]&&d[i]>=from&&d[i]<to)role[i]=echo[l[i]];
+        for(int i=0;i<n;i++)used[i]|=d[i]<to+slit*.6;
+        double petal=Math.max(line*.62,.62*P),floret=petal*1.9;
+        for(int pass=0;pass<2;pass++){double r=pass==0?floret+petal:Math.max(line*.62,.70*P),room=r+slit*.35;
+            for(int t=0;t<n;t++){if((t&4095)==0)StyleKit.checkCancelled();int i=order[t];if(used[i])continue;double x=(i%w+.5)*px,y=(i/w+.5)*px;float[] halo=place(CIRCLE,x,y,0,room/.42,room/.42);final int tone=l[i];
+                if(!scan(halo,(yy,p,q)->{for(int j=yy*w+p;j<yy*w+q;j++)if(used[j]||l[j]!=tone)return false;return true;}))continue;
+                int[] v=sets[tone+rnd.nextInt(2)*5];
+                if(pass==0){for(int e=0;e<5;e++){double a=e*Math.PI*.4+x;dot(x+floret*Math.cos(a),y+floret*Math.sin(a),petal*1.12,v[0]);}dot(x,y,petal*.95,v[1]);}else dot(x,y,r,v[0]);
+                fillMask(place(CIRCLE,x,y,0,(room+slit*.9)/.42,(room+slit*.9)/.42),used);}}
     }
-
-    // ------------------------------------------------------------ mola
-    /** Outer and inner colour of the slots, by cloth (dark to light), two sets each. */
-    static final int[][] SLOT={{5,1,4,0,3,1},{1,4,0,6,3,0},{5,0,6,3,4,0},{5,4,4,0,6,3}};
-    void mola(){
-        // cloth follows the tones; the nested outlines only follow the large shapes
-        int[] l=tones(5,2.2,0,40);float[] t=blur(T,2.4*u);int[] big=new int[n];for(int i=0;i<n;i++)big[i]=t[i]<.40f?0:1;t=null;
-        big=clean(big,2,170*u*u,Math.max(1.2*u,.5));float[] d=blur(edgeDistance(big),.5*u);double b=Math.max(1.6*P,Math.max(line,slit)+.1);
-        int[] cloth={7,6,5,2,1},outer={7,4,0,5},in={1,3};boolean[] taken=new boolean[n];
-        features(.9,.36,7);float[] away=mmTo(ink);
-        for(int i=0;i<n;i++){int v=l[i],k=(int)(d[i]/b);role[i]=cloth[v];boolean light=big[i]==1;
-            if(light?k<4:k<2){role[i]=light?outer[k]:in[k];taken[i]=true;}else if(light&&v==0)role[i]=6;else if(!light&&v>2)role[i]=5;}
-        float[] free;{int[] z=new int[n];for(int i=0;i<n;i++)z[i]=taken[i]?-1:role[i];free=edgeDistance(z);}
-        double pw=5.4*b,ph=Math.max(17*P,10*b);
-        for(int c=0;c*pw<o.widthMm;c++){StyleKit.checkCancelled();for(int r=-1;r*ph<heightMm+ph;r++){
-            double x=(c+.5)*pw,y=(r+(c&1)*.5)*ph+ph/2,half=ph/2-b*2.5;int from=0,to=0,X=(int)(x/px);if(X>=w)break;
-            int k=(int)(2*half/px),run=0;for(int e=0;e<=k;e++){int Y=(int)((y-half)/px)+e;if(Y>=0&&Y<h&&valid[Y*w+X]&&!taken[Y*w+X]&&free[Y*w+X]>2.7*b&&away[Y*w+X]>1.8*b){run++;if(run>to-from){to=Y+1;from=to-run;}}else run=0;}
-            if((to-from)*px<1.6*b)continue;int id=role[from*w+X],v=id>=6?0:id==5?1:id==2?2:3,z=2*rnd.nextInt(3);
-            stroke(x,from*px,x,to*px,b*3.4,SLOT[v][z]);stroke(x,from*px,x,to*px,b*1.25,SLOT[v][z+1]);
-        }}
+    /** One paisley: rim, field, a seeded eye with rays, and a veined tail. */
+    void drop(double[] b,double x,double y,double turn,double s,boolean tiny,int[] v){
+        fill(place(b,x,y,turn,s,s),role,v[0]);double rim=Math.max(line,.06*s),cx=x-Math.sin(turn)*.14*s,cy=y+Math.cos(turn)*.14*s,ca=Math.cos(turn),sa=Math.sin(turn);
+        if(tiny){dot(cx,cy,Math.max(line*.6,.17*s),v[1]);return;}
+        fill(place(inner(b,1-rim/(.4*s)),x,y,turn,s,s),role,v[1]);
+        double rd=Math.max(line*.55,.024*s),R=.285*s;int N=(int)(2*Math.PI*R/(2*rd+slit*1.1));
+        if(R-rd>.2*s+slit*.8)for(int e=0;e<N;e++){double a=e*2*Math.PI/N;dot(cx+R*Math.cos(a),cy+R*Math.sin(a),rd,v[0]);}
+        if(s>18*line){double side=b==BOTEH?1:-1;double[] tail={-.17,-.27,-.03,-.33,.07,-.45};
+            for(int e=0;e<6;e+=2){double X=tail[e]*side*s,Y=tail[e+1]*s;dot(x+X*ca-Y*sa,y+X*sa+Y*ca,Math.max(line*.62,.034*s)*(e==4?.9:1),v[2]);}}
+        dot(cx,cy,.2*s,v[2]);double wd=Math.max(line,.04*s);
+        if(.135*s>1.6*(wd+slit))for(int e=0;e<8;e++){double a=turn+e*Math.PI/4;stroke(cx,cy,cx+.14*s*Math.cos(a),cy+.14*s*Math.sin(a),wd,v[0]);}
+        dot(cx,cy,Math.max(line*.6,s*.065),v[3]);
+    }
+    /** Round beads at even steps along an outline. */
+    void beads(double[] p,double x,double y,double turn,double s,double r,double space,int id){
+        float[] q=place(p,x,y,turn,s,s);int m=q.length/2;double all=0;for(int i=0;i<m;i++){int j=(i+1)%m;all+=Math.hypot(q[2*j]-q[2*i],q[2*j+1]-q[2*i+1])*px;}
+        int k=Math.max(3,(int)(all/(2*r+space)));double gapAt=all/k,next=0,run=0;
+        for(int i=0;i<m;i++){int j=(i+1)%m;double d=Math.hypot(q[2*j]-q[2*i],q[2*j+1]-q[2*i+1])*px;while(next<run+d&&next<all-gapAt*.5){double f=(next-run)/d;dot((q[2*i]+(q[2*j]-q[2*i])*f)*px,(q[2*i+1]+(q[2*j+1]-q[2*i+1])*f)*px,r,id);next+=gapAt;}run+=d;}
     }
 }

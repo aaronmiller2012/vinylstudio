@@ -4,15 +4,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Build 592: Dragon Scale, Leopard, Snakeskin, Sea Turtle, Tiger Stripe, Honeycomb. */
+/** Build 592: Dragon Scale, Leopard, Snakeskin, Sea Turtle, Honeycomb. */
 final class WildLooks extends SignatureLooks {
-    /** Colour of each role, bottom to top; the last is the ink. */
+    /** Colour of each role, bottom to top; the last is the ink. A null row is a look retired in 593. */
     static final int[][] COLORS={
         {0xffeeb0,0xffb52e,0x7fdc9e,0xee5429,0x12986a,0x9a1c34,0x0b4d42,0x140c12},
         {0xfff0d0,0xffc94f,0xf59a3c,0xf4709a,0xb8433c,0xa81f5c,0x54204a,0x1a0d1a},
         {0xf6ecd2,0xf2c84b,0x35c1b4,0xef5a47,0x137a86,0xa01f3f,0x12405a,0x0d1218},
         {0xf4f0cf,0x9fe0cd,0xe3b04a,0x35a7a4,0xa8692a,0x176a7c,0x173f6b,0x0a1c2c},
-        {0xfff6e4,0xffd592,0xc9b8f0,0xff9a2e,0x7d5bc4,0xe8551c,0x7a1c3e,0x130d16},
+        null,
         {0xfff3c4,0xa9dcec,0xffd23c,0xffa51a,0xdc6d0c,0x9a4710,0x5c2608,0x1f0e06}};
     /** Merges {role, into} for each sheet removed below the full count, in order. */
     static final int[][][] MERGE={
@@ -20,7 +20,7 @@ final class WildLooks extends SignatureLooks {
         {{5,6},{3,2},{1,0},{4,6},{2,6}},
         {{1,0},{5,6},{4,6},{2,3},{3,6}},
         {{1,0},{4,5},{6,5},{2,3},{3,5}},
-        {{1,0},{5,3},{6,4},{2,0},{4,3}},
+        null,
         {{1,0},{5,6},{4,3},{2,0},{3,6}}};
     WildLooks(int[] src,int sw,int sh,SignatureStylesEngine.Options o){super(src,sw,sh,o);}
     @Override void draw(){
@@ -31,7 +31,6 @@ final class WildLooks extends SignatureLooks {
             case 1:leopard();break;
             case 2:snake();break;
             case 3:turtle();break;
-            case 4:tiger();break;
             default:honey();
         }
     }
@@ -167,36 +166,6 @@ final class WildLooks extends SignatureLooks {
         }
     }
 
-    // ------------------------------------------------------------ tiger stripe
-    void tiger(){
-        // The animal is orange; cool parts of the photo turn to dusk.
-        float[] warm=blur(lab[1],7*u),b=blur(lab[2],7*u);for(int i=0;i<n;i++)warm[i]=Math.max(0,warm[i]+.8f*b[i]+100);float cool=Math.max(rank(warm,.12),Math.min(107,rank(warm,.45)));b=null;
-        float[] f=stripes(14.5*Math.sqrt(u),Math.max(4.6*u,3.7)),fur=fur(9*u,1.1*u),t=blur(T,.7*u);boolean[] k=lines(.8,.42,4);
-        for(int i=0;i<n;i++){double v=t[i]+.24*fur[i];boolean dusk=warm[i]<cool;role[i]=dusk?v>.72?2:v>.2?4:6:v>.8?t[i]>.8&&fur[i]<-.05?2:0:v>.62?1:v>.4?3:v>.19?5:v>.09?6:4;
-            double x=i%w*px,y=i/w*px,th=Math.max(-.55,1.25*(Math.min(t[i],.8)-.42)+.8*(vn(x/(15*u),y/(15*u),31)-.5));ink[i]=f[i]+.2*fur[i]>th||k[i]&&f[i]>-.6;}
-    }
-    /** Turing-type stripes that run along the photo, fork and end by themselves; about -1 .. 1. */
-    float[] stripes(double calm,double busy){
-        double c=Math.max(calm/9,.5);int W=(int)Math.ceil(o.widthMm/c)+1,H=(int)Math.ceil(heightMm/c)+1,R=9,D=32;
-        float[][] ker=new float[D][(2*R+1)*(2*R+1)];double la=calm/c;
-        for(int d=0;d<D;d++){double a=d*Math.PI/D,ca=Math.cos(a),sa=Math.sin(a),sum=0,abs=0;int e=0;
-            for(int y=-R;y<=R;y++)for(int x=-R;x<=R;x++){double l=x*ca+y*sa,q=-x*sa+y*ca;double g=Math.exp(-l*l/(2*.2*la*la)-q*q/(2*.13*la*la));ker[d][e++]=(float)(g*Math.cos(2*Math.PI*q/la));}
-            float mean=0;for(float z:ker[d])mean+=z;mean/=e;for(int j=0;j<e;j++){ker[d][j]-=mean;abs+=Math.abs(ker[d][j]);}for(int j=0;j<e;j++)ker[d][j]/=abs;}
-        float[][] wide=flow(1.2*u,6*u);int[] dd=new int[W*H];
-        // Calm backgrounds have no direction of their own: there the stripes sweep around the centre.
-        double calmMag=Math.max(1e-6,.22*rank(wide[1],.95));float[] sc=new float[W*H];float[][] z={new float[W*H],new float[W*H]};
-        for(int y=0;y<H;y++)for(int x=0;x<W;x++){int i=at(x*c,y*c),j=y*W+x;
-            double g=wide[1][i],to=Math.atan2(y*c-heightMm*.45,x*c-o.widthMm*.5)+Math.PI/2+1.1*(vn(x*c/(45*S),y*c/(45*S),6)-.5),keep=calmMag*Math.max(0,1-g/(2*calmMag));
-            double a0=.5*Math.atan2(g*Math.sin(2*wide[0][i])+keep*Math.sin(2*to),g*Math.cos(2*wide[0][i])+keep*Math.cos(2*to));dd[j]=((int)Math.round(a0/Math.PI*D)%D+D)%D;sc[j]=(float)(1+(busy/calm-1)*ramp(.15,.8,det[i]));z[0][j]=(float)(hash(x,y,5)*2-1);}
-        for(int it=0;it<14;it++){StyleKit.checkCancelled();final float[] a=z[it&1],b=z[1-(it&1)];final boolean last=it==13;
-            ParallelGeometry.forRange(H,W*361L,(from,to)->{for(int y=from;y<to;y++)for(int x=0;x<W;x++){int j=y*W+x;float[] q=ker[dd[j]];float s=sc[j];double v=0;int e=0;
-                for(int dy=-R;dy<=R;dy++){int row=clamp(Math.round(y+dy*s),H)*W;for(int dx=-R;dx<=R;dx++)v+=q[e++]*a[row+clamp(Math.round(x+dx*s),W)];}
-                b[j]=(float)(last?v*1.5:Math.tanh(v*6));}});}
-        float[] g=z[0],r=new float[n];
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++){double X=x*px/c,Y=y*px/c;int i=Math.min(W-2,(int)X),j=Math.min(H-2,(int)Y);double p=X-i,q=Y-j;r[y*w+x]=(float)((g[j*W+i]*(1-p)+g[j*W+i+1]*p)*(1-q)+(g[j*W+W+i]*(1-p)+g[j*W+W+i+1]*p)*q);}
-        return r;
-    }
-
     // ------------------------------------------------------------ honeycomb
     void honey(){
         double D=Math.max(9.8*Math.sqrt(u),line+2*slit+2.2),R=D/Math.sqrt(3);float[] f=blur(T,.8*u),soft=blur(T,2.4*u);boolean[] k=strokes(.8,.4,8),zone=zone(.4);
@@ -214,7 +183,7 @@ final class WildLooks extends SignatureLooks {
             else{role[i]=sky?1:hon;if(hon>0&&hon<6&&!face&&dy/R<fillTo)role[i]=hon+1;}
             if(t<.045&&!rim||k[i])ink[i]=true;
         }
-        drips();bees();for(int i=0;i<n;i++)if(role[i]>7)role[i]=role[i]==9?3:0;
+        drips();for(int i=0;i<n;i++)if(role[i]>7)role[i]=role[i]==9?3:0;
     }
     /** Glossy honey running down from the top edge; it stops above the detail of the photo. */
     void drips(){
@@ -229,18 +198,4 @@ final class WildLooks extends SignatureLooks {
                 double half=r*(.62+1.6*Math.exp(-Y/(4*S)));boolean in=Y<y&&Math.abs(X)<half+e||Math.hypot(X,(Y-y)*.9)<r+e;if(!in)continue;int i=yy*w+xx;
                 if(pass==0){if(role[i]!=9)ink[i]=true;}else{ink[i]=false;role[i]=9;}}}
     }
-    void bees(){
-        double z=21*S;float[] e=blur(det,z*.4);List<double[]> done=new ArrayList<>();
-        for(int t=0;t<400&&done.size()<3;t++){double x=z*.8+rnd.nextDouble()*(o.widthMm-1.6*z),y=z*.8+rnd.nextDouble()*(heightMm-1.6*z),a=rnd.nextDouble()*6.283;int i=at(x,y);
-            if(!valid[i]||e[i]>.16||T[i]<.3||y<z*2.2)continue;boolean ok=true;for(double[] q:done)ok&=Math.hypot(x-q[0],y-q[1])>z*2.4;for(int c=0;c<12;c++)ok&=role[at(x+z*.75*Math.cos(c*.5236),y+z*.75*Math.sin(c*.5236))]<8;if(!ok)continue;done.add(new double[]{x,y});bee(x,y,a,z);}
-    }
-    void bee(double x,double y,double a,double z){
-        double g=line/z;double[][] wing={ellipse(.30,-.02,.30,.14),ellipse(-.30,-.02,.30,.14)};
-        for(double[] q:wing)fillMask(place(grown(q,g),x,y,a,z,z),ink);for(double[] q:wing)smudge(q,x,y,a,z,z,1);
-        fillMask(place(ellipse(0,.14,.17+g,.36+g),x,y,a,z,z),ink);smudge(ellipse(0,.14,.17,.36),x,y,a,z,z,2);
-        for(int s=0;s<3;s++)inkPoly(x,y,a,z,z,-.17,.12+s*.14,.17,.12+s*.14,.17,.19+s*.14,-.17,.19+s*.14);
-        fillMask(place(ellipse(0,-.30,.12,.1),x,y,a,z,z),ink);
-        double c=Math.cos(a),q=Math.sin(a);for(int s=-1;s<=1;s+=2){double x0=s*.05*z,y0=-.34*z,x1=s*.13*z,y1=-.5*z;inkStroke(x+x0*c-y0*q,y+x0*q+y0*c,x+x1*c-y1*q,y+x1*q+y1*c,line);}
-    }
-    static double[] grown(double[] e,double g){double cx=0,cy=0;for(int i=0;i<e.length;i+=2){cx+=e[i];cy+=e[i+1];}cx/=e.length/2;cy/=e.length/2;double[] p=new double[e.length];for(int i=0;i<e.length;i+=2){double dx=e[i]-cx,dy=e[i+1]-cy,l=Math.hypot(dx,dy);p[i]=e[i]+g*dx/l;p[i+1]=e[i+1]+g*dy/l;}return p;}
 }

@@ -143,13 +143,11 @@ newstyle:86:0,Dragon Scale variant 0
 newstyle:87:0,Leopard variant 0
 newstyle:88:0,Snakeskin variant 0
 newstyle:89:0,Sea Turtle variant 0
-newstyle:90:0,Tiger Stripe variant 0
 newstyle:91:0,Honeycomb variant 0
 newstyle:92:0,Macaw variant 0
 newstyle:93:0,Hummingbird variant 0
 newstyle:94:0,Jewel Beetle variant 0
 newstyle:95:0,Coral Reef variant 0
-newstyle:96:0,Ammonite variant 0
 newstyle:97:0,Water Ripples variant 0
 newstyle:98:0,Sunflower Spiral variant 0
 newstyle:99:0,Tree Rings variant 0
@@ -157,17 +155,10 @@ newstyle:100:0,Byzantine Mosaic variant 0
 newstyle:101:0,Talavera Tile variant 0
 newstyle:102:0,Mandala variant 0
 newstyle:103:0,Paisley variant 0
-newstyle:104:0,Mola variant 0
-newstyle:105:0,Art Deco Fans variant 0
-newstyle:106:0,Cubist Shards variant 0
 newstyle:107:0,Bauhaus Blocks variant 0
 newstyle:108:0,Op Art Bulge variant 0
-newstyle:109:0,Memphis Party variant 0
-newstyle:110:0,Paper Cutouts variant 0
 newstyle:111:0,Wildfire variant 0
-newstyle:112:0,Agate Slice variant 0
 newstyle:113:0,Lava Flow variant 0
-newstyle:114:0,Gemstone variant 0
 newstyle:115:0,Pixel Arcade variant 0
 tonal,Tonal Stencil
 mosaic:0,Voronoi Mosaic

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds 590 to 592: comic, painted, botanical, watercolor, feather, retro, graffiti, folk art, wildlife, water,
-# craft, modern art and element looks (style IDs 61, 62, 65-67, 72, 74, 76-115),
+# Builds 590 to 593: comic, painted, botanical, watercolor, feather, retro, graffiti, folk art, wildlife, water,
+# craft, modern art and element looks (style IDs 61-115 without the retired ones),
 # and the picture of every style in the picker.
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."

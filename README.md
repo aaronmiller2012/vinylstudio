@@ -1,6 +1,6 @@
 # VinylStudio
 
-**Current build:** versionName 3.15.0, versionCode 592, APK `VinylHalftoneStudio-v3.15.0-Product592.apk`.
+**Current build:** versionName 3.16.0, versionCode 593, APK `VinylHalftoneStudio-v3.16.0-Product593.apk`.
 
 [![Latest release](https://img.shields.io/github/v/release/aaronmiller2012/vinylstudio?label=latest%20release)](https://github.com/aaronmiller2012/vinylstudio/releases/latest)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84)
@@ -8,14 +8,14 @@
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 592 (3.15.0) adds thirty styles, redraws Stained Glass, sharpens the tessellations (22 layouts remain) and opens every multilayer style with all of its layers, high Detail and its own color theme. It is checked on the host and on an Android emulator, not on a physical device or cutter. The last physical tablet census (SM-T510, build 588, 8 in) qualified 104 of 108 styles. Fishnet, the Text Portrait and the Prismatic styles can leave cut findings at full Detail; Cut Check lists them before export.
+> **Status:** build 593 (3.16.0) adds next and previous style buttons in full screen, retires nine of the 592 styles and takes the drawn animals and game icons out of the others. Build 592 added thirty styles, redrew Stained Glass, sharpened the tessellations (22 layouts remain) and opens every multilayer style with all of its layers, high Detail and its own color theme. It is checked on the host and on an Android emulator, not on a physical device or cutter. The last physical tablet census (SM-T510, build 588, 8 in) qualified 104 of 108 styles. Fishnet, the Text Portrait and the Prismatic styles can leave cut findings at full Detail; Cut Check lists them before export.
 
 ## Download
 
-- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.15.0 (build 592).
-- **Build 592 directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.15.0-build592/VinylHalftoneStudio-v3.15.0-Product592.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.15.0-build592/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.15.0-build592/VinylStudio-V3-Product592-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.15.0-build592/QUALIFICATION-REPORT.md).
+- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.16.0 (build 593).
+- **Build 593 directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.16.0-build593/VinylHalftoneStudio-v3.16.0-Product593.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.16.0-build593/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.16.0-build593/VinylStudio-V3-Product593-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.16.0-build593/QUALIFICATION-REPORT.md).
 - **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
-  - It updates in place the APKs of releases 565, 569–573 and 584–592, which have the same key.
+  - It updates in place the APKs of releases 565, 569–573 and 584–593, which have the same key.
   - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.
   - Uninstalling deletes the project library, so back up in the app first. The release notes give the details.
 - **Other builds.** Prereleases on the [Releases](https://github.com/aaronmiller2012/vinylstudio/releases) page are development builds; they are never marked Latest.
@@ -23,11 +23,12 @@ VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut s
 ## Features
 
 - Import from the photo picker, Share or "Open with"; crop and Snip (polygon cut-out).
+- Full-screen canvas with previous and next style buttons.
 - A guided tour on a built-in demo photo, illustrated Tips & Tricks and one-time hints.
 - 100+ style tiles, including eight portrait maze styles that generate inside crops, circles and Snips, each a verified perfect maze: CMYK/spot halftones, line art, engraving, linocut, tessellations, layered cells, Prismatic ribbons, organic flow and more.
 - Comic Ink, Pop Art Comic, Brush Strokes, Palette Knife, Swirl Strokes, Meadow Botanical and Blossom Botanical.
 - Wash & Bloom, Rainbow Splash, Plumage, Peacock, Sunshine Stripes, Groovy Echo, Supergraphic Sunburst, Drip Piece, Stencil & Spray and Papel Picado.
-- Dragon Scale, Leopard, Snakeskin, Sea Turtle, Tiger Stripe, Honeycomb, Macaw, Hummingbird, Jewel Beetle, Coral Reef, Ammonite, Water Ripples, Sunflower Spiral, Tree Rings, Byzantine Mosaic, Talavera Tile, Mandala, Paisley, Mola, Art Deco Fans, Cubist Shards, Bauhaus Blocks, Op Art Bulge, Memphis Party, Paper Cutouts, Wildfire, Agate Slice, Lava Flow, Gemstone and Pixel Arcade.
+- Dragon Scale, Leopard, Snakeskin, Sea Turtle, Honeycomb, Macaw, Hummingbird, Jewel Beetle, Coral Reef, Water Ripples, Sunflower Spiral, Tree Rings, Byzantine Mosaic, Talavera Tile, Mandala, Paisley, Bauhaus Blocks, Op Art Bulge, Wildfire, Lava Flow and Pixel Arcade.
 - Photo-derived palettes (OKLab analysis) mapped to physical vinyl colors.
 - Cut-safety preflight against the material's minimum cut width and weed gap; unverified sheets need explicit review.
 - One verified export bundle: Send to Cricut, Save SVGs / Save DXFs (one file per layer, read back and checksum-checked), cut ZIP (SVG and DXF R13) and Share, all from the same bytes; registration marks, and mat-fit checks that refuse exports that do not fit.

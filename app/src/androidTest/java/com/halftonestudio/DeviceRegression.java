@@ -64,6 +64,37 @@ final class DeviceRegression {
         check(onMain(()->activity.activateStyleForTest(key)),"style not in picker: "+key);
     }
 
+    /** 593: the full-screen buttons walk every style in picker order, wrap around, skip styles passed quickly and never leave full screen. */
+    void fullScreenStyleButtons()throws Exception{
+        requireSandbox();launch();
+        try{
+            check(onMain(()->{activity.fullScreenForTest(true);boolean shown=activity.styleStepButtonForTest(1).getVisibility()==android.view.View.VISIBLE;activity.fullScreenForTest(false);return shown==activity.hasPhotoForTest();}),"style buttons must show exactly when there is a photo");
+            importPortrait();java.util.List<String> order=onMain(()->activity.styleOrderForTest());final int n=order.size();
+            style(order.get(0).replace("*",""));check(waitSettled(120_000),"first style did not settle");
+            onMain(()->{activity.fullScreenForTest(true);return null;});in.waitForIdleSync();
+            check(onMain(()->activity.styleStepButtonForTest(-1).isShown()&&activity.styleStepButtonForTest(1).isShown()),"style buttons hidden in full screen");
+            android.graphics.Rect[] r=onMain(()->{android.graphics.Rect a=new android.graphics.Rect(),b=new android.graphics.Rect();activity.styleStepButtonForTest(-1).getGlobalVisibleRect(a);activity.styleStepButtonForTest(1).getGlobalVisibleRect(b);return new android.graphics.Rect[]{a,b};});
+            check(r[0].right<r[1].left&&r[0].width()>0&&r[0].width()==r[1].width()&&r[0].height()==r[0].width(),"buttons overlap or are clipped: "+r[0]+" "+r[1]);
+            int screen=activity.getResources().getDisplayMetrics().widthPixels;check(Math.abs(r[0].left-(screen-r[1].right))<=2,"canvas does not fill the screen: "+r[0]+" "+r[1]+" of "+screen);
+            for(int k=1;k<=n;k++){final int at=k%n;
+                java.util.List<String> now=onMain(()->{activity.stepStyleForTest(1,true);return activity.styleOrderForTest();});
+                int marked=0;for(String x:now)if(x.startsWith("*"))marked++;
+                check(marked==1&&now.get(at).startsWith("*"),"step "+k+" did not open "+now.get(at)+" ("+marked+" selected)");
+                check(onMain(()->activity.fullScreenActiveForTest()),"left full screen at "+now.get(at));
+                String name=onMain(()->activity.fullScreenStyleNameForTest());check(name!=null&&name.endsWith((at+1)+" of "+n),"style name shows "+name);}
+            // Three quick taps open only the third style; one step back from the first wraps to the last.
+            onMain(()->{for(int i=0;i<3;i++)activity.stepStyleForTest(1,false);return null;});
+            check(onMain(()->activity.styleOrderForTest().get(0)).startsWith("*"),"a quick tap opened a style on the way");
+            SystemClock.sleep(900);in.waitForIdleSync();check(onMain(()->activity.styleOrderForTest().get(3)).startsWith("*"),"quick taps did not land on the third style");
+            check(waitSettled(120_000),"stepped style did not settle");
+            android.graphics.Bitmap shot=in.getUiAutomation().takeScreenshot();
+            if(shot!=null)try(java.io.OutputStream o=new java.io.FileOutputStream(new java.io.File(activity.getExternalFilesDir(null),"m593-full-screen.png"))){shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}
+            onMain(()->{for(int i=0;i<4;i++)activity.stepStyleForTest(-1,false);activity.fullScreenForTest(false);return null;});
+            check(onMain(()->activity.styleOrderForTest().get(n-1)).startsWith("*"),"stepping back past the first style, then leaving full screen, did not open the last one");
+            check(waitSettled(120_000),"last style did not settle");
+        }finally{close();}
+    }
+
     /** 592: cell, mosaic, overprint and tonal styles open with eight sheets of their own theme; it survives a relaunch, photo colours and old projects. */
     void cellThemes()throws Exception{
         requireSandbox();launch();
@@ -109,6 +140,7 @@ final class DeviceRegression {
         cases.put("guided_tour_589_demo_end_to_end",this::guidedTour);
         cases.put("m590_signature_styles_render_export_reopen",this::signatureStyles);
         cases.put("m592_cell_styles_open_themed",this::cellThemes);
+        cases.put("m593_full_screen_style_buttons",this::fullScreenStyleButtons);
         cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
         cases.put("m11_marks_refresh_preserves_panel",this::marksRefresh);
         cases.put("m7_b1_status_follows_style",this::b1);

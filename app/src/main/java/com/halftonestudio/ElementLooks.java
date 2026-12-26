@@ -2,29 +2,27 @@ package com.halftonestudio;
 
 import java.util.Arrays;
 
-/** Build 592: Wildfire, Agate Slice, Lava Flow, Gemstone, Pixel Arcade. */
+/** Build 592: Wildfire, Lava Flow, Pixel Arcade. */
 final class ElementLooks extends SignatureLooks {
-    /** Colour of each role, bottom to top; the last is the ink. */
+    /** Colour of each role, bottom to top; the last is the ink. A null row is a look retired in 593. */
     static final int[][] COLORS={
         {0xfff3b8,0xffcf24,0xff9412,0xf4540e,0xc81a1c,0x74102a,0x35122e,0x120914},
-        {0xfff6ec,0xa6e3dc,0xf7b32f,0xf0609c,0x12a3a0,0x93237f,0x123f78,0x1b0d33},
+        null,
         {0xfff0a2,0xffc31c,0xff7d0c,0xe0330f,0x851a22,0x6f8296,0x363b4b,0x101218},
-        {0xfffaf0,0xffcb3d,0x6fdbe6,0xf2386b,0x12a870,0x2a5fe0,0x47147a,0x130a26},
+        null,
         {0xfff4d2,0xffd33a,0x4fd3e6,0xff7058,0x31b366,0x3c5ee6,0x742aa6,0x150f30}};
     /** Merges {role, into} for each sheet removed below the full count, in order. */
     static final int[][][] MERGE={
         {{6,5},{1,2},{5,4},{3,2},{4,7}},
-        {{1,0},{6,5},{3,2},{4,5},{5,7}},
+        null,
         {{5,6},{1,0},{4,3},{6,7},{2,3}},
-        {{6,5},{2,1},{4,5},{3,5},{1,0}},
+        null,
         {{4,5},{2,1},{6,5},{1,0},{3,5}}};
     ElementLooks(int[] src,int sw,int sh,SignatureStylesEngine.Options o){super(src,sw,sh,o);}
     @Override void draw(){
         switch(look(o.kind)){
             case 0:wildfire();break;
-            case 1:agate();break;
             case 2:lava();break;
-            case 3:gems();break;
             default:arcade();
         }
     }
@@ -106,19 +104,6 @@ final class ElementLooks extends SignatureLooks {
         scan(p,(yy,from,to)->{for(int i=yy*w+from;i<yy*w+to;i++)if(Math.abs(hold[i]-held)<.42-.36*Math.min(1,busy[i]*1.8))role[i]=id;return true;});
     }
 
-    // ------------------------------------------------------------ agate
-    void agate(){
-        final int[][] seq={{7,5,7,6,4,6,7,5},{5,6,4,1,4,6,5,3},{2,3,2,0,3,5,3,2},{2,0,1,0,4,1,0,2}};
-        final double[] wide={1.1,2.1,1.1,1.9,1.05,2.4,1.2,1.4};double total=0;for(double v:wide)total+=v;
-        int[] l=tones(4,1.9,.10,20);float[] e=blur(edgeDistance(l),.5*u);double f=12*C,unit=Math.max(1.0*(.5*u+.5*C),slit*.92),druse=total*unit;boolean[] k=features(.8,.36,5,1.5);
-        busy=new float[n];scatter(5.4*C,5.4*C,3000);int[] c=cells(0,1);
-        for(int i=0;i<n;i++){double x=i%w*px,y=i/w*px,d=e[i]*(1+1.0*(fbm(x/f,y/f,81)-.5))+Math.min(1,e[i]/(3*unit))*2.6*u*(fbm(x/(4.5*u),y/(4.5*u),85)-.5);d=Math.max(0,d);
-            if(d>=druse){ // crystal druse: each point has three faces lit from one side
-                int s=c[i];double a=Math.atan2(y-Y[s],x-X[s])+(hash(s,1,3)-.5)*.9;int q=(int)Math.floor((a+20)/(Math.PI*2/3))%3;role[i]=new int[][]{{7,6,5},{6,5,3},{5,3,0},{4,1,0}}[l[i]][q];continue;}
-            double z=d/unit;int b=0;while(b<7&&z>wide[b]){z-=wide[b];b++;}role[i]=seq[l[i]][b];}
-        for(int i=0;i<n;i++)ink[i]=k[i];
-    }
-
     // ------------------------------------------------------------ lava
     void lava(){
         detail();float[] t=blur(T,1.0*u);scatter(14*C,4.6*u,1000);int[] l=cells(1.7*u,7*u);float[] e=blur(edgeDistance(l),.4*u);boolean[] k=features(.75,.38,2.5,1.5);
@@ -135,48 +120,7 @@ final class ElementLooks extends SignatureLooks {
         for(int i=0;i<n;i++)ink[i]|=k[i];
     }
 
-    // ------------------------------------------------------------ gems
-    void gems(){
-        detail();float[] t=blur(T,.9*u),warm=blur(lab[1],5*u);boolean[] k=features(.8,.48,2.5,1.5);scatter(20*C,4.4*u,1200);int[] l=relax(3);double net=Math.max(line,.7*u);
-        for(int i=0;i<n;i++)role[i]=6;Arrays.fill(ink,true);
-        // light, middle, dark facet of: diamond, topaz, aquamarine, ruby, emerald, sapphire, amethyst, onyx
-        int[][] fam={{0,2,5},{0,1,3},{0,2,5},{1,3,6},{2,4,6},{2,5,6},{3,6,7},{5,6,7}};double g=44*S;final int K=8;
-        for(int s=0;s<seeds;s++){if((s&31)==0)StyleKit.checkCancelled();int i=at(X[s],Y[s]);if(l[i]!=s)continue;double v=0;for(int a=0;a<9;a++)v+=t[at(X[s]+R[s]*.25*(a%3-1),Y[s]+R[s]*.25*(a/3-1))]/9;
-            double z=1.1*(fbm(X[s]/g,Y[s]/g,101)-.5)+Math.max(-.3,Math.min(busy[i]<.3?.16:.35,(warm[i]-5.5)*.05));
-            double jade=fbm(X[s]/g+31,Y[s]/g+7,111),blue=fbm(X[s]/g+5,Y[s]/g+57,113);int id=v>.56?jade>.57?4:z>0?1:2:v>.27?busy[i]<.4&&blue>.55?5:z>0?3:4:v>.12?z>0?6:5:7;
-            double a0=(hash(s,2,7)-.5)*.5+Math.PI/8,mean=0;double[] rr=new double[K];
-            for(int a=0;a<K;a++){double q=a0+a*2*Math.PI/K,ca=Math.cos(q)*px*.5,sa=Math.sin(q)*px*.5,x=X[s],y=Y[s];int c=0;while(c<4000){x+=ca;y+=sa;c++;if(x<-2||y<-2||x>=o.widthMm+2||y>=heightMm+2||x>=0&&y>=0&&x<o.widthMm&&y<heightMm&&l[at(x,y)]!=s)break;}rr[a]=Math.max(.3,c*px*.5-net/2);mean+=rr[a]/K;}
-            double[][] G=new double[K][],B=new double[K][];for(int a=0;a<K;a++){double q=a0+a*2*Math.PI/K,r=Math.min(rr[a],mean*1.22),c=Math.cos(q),d=Math.sin(q);G[a]=new double[]{X[s]+r*c,Y[s]+r*d};B[a]=new double[]{X[s]+(r*.35+mean*.22)*c,Y[s]+(r*.35+mean*.22)*d};}
-            double[] out=new double[2*K],tab=new double[2*K];for(int a=0;a<K;a++){out[2*a]=G[a][0];out[2*a+1]=G[a][1];tab[2*a]=B[a][0];tab[2*a+1]=B[a][1];}
-            scan(grid(out),(yy,p,q)->{Arrays.fill(ink,yy*w+p,yy*w+q,false);return true;});fill(grid(out),role,fam[id][1]);
-            boolean full=mean>5.2*Math.max(u,.6),some=mean>2.6*Math.sqrt(u);
-            for(int a=0;a<K;a++){int b=(a+1)%K;double lit=Math.cos(a0+(2*a+1)*Math.PI/K+2.2);
-                if(!full){int c=shade(fam[id],lit);if(some||c==fam[id][2]&&mean>2)poly(c,G[a],G[b],B[b],B[a]);continue;}
-                // Kite between two corners, and the star facet that points at the girdle.
-                double[] m={(G[a][0]+G[b][0])/2,(G[a][1]+G[b][1])/2};double turn=Math.cos(a0+2*a*Math.PI/K+2.2);
-                poly(shade(fam[id],lit),G[a],G[b],B[b],B[a]);poly(shade(fam[id],lit>0?lit-.8:lit+.9),B[a],B[b],m);
-            }
-            // The table: flat, with a bright diagonal flash.
-            fill(grid(tab),role,fam[id][1]);if(mean<1.7*Math.sqrt(u))continue;int a=(int)Math.floor((((-2.2-a0)/(2*Math.PI)*K)%K+K)%K);
-            poly(fam[id][0],B[(a+K-1)%K],B[a],B[(a+1)%K],B[(a+2)%K]);
-        }
-        // In detailed areas the photo's own tones show through the stones.
-        for(int i=0;i<n;i++){ink[i]|=k[i];if(k[i]||busy[i]<.26)continue;boolean hot=warm[i]>5.5;float v=t[i];int q=role[i];if(ink[i]){if(v>.34){ink[i]=false;role[i]=v>.6?hot?3:5:hot?6:7;if(role[i]==7)ink[i]=true;}continue;}
-            if(v<.13)ink[i]=true;else if(v<.32){if(q<3)role[i]=hot?6:5;}else if(v<.52){if(q<2||q==2&&hot)role[i]=hot?3:4;else if(q==6)role[i]=hot?3:5;}else if(v>.62&&q>2)role[i]=hot?1:2;else if(q==0&&v<.78)role[i]=hot?1:2;}
-    }
-    static int shade(int[] f,double v){return v>.55?f[0]:v>-.45?f[1]:f[2];}
-    float[] grid(double[] p){float[] q=new float[p.length];for(int i=0;i<p.length;i++)q[i]=(float)(p[i]/px);return q;}
-    void poly(int id,double[]... p){float[] q=new float[2*p.length];for(int i=0;i<p.length;i++){q[2*i]=(float)(p[i][0]/px);q[2*i+1]=(float)(p[i][1]/px);}fill(q,role,id);}
-
     // ------------------------------------------------------------ arcade
-    /** Original 8-bit icons: # outline, letters = roles, dot = clear. */
-    static final String[][] SPRITES={
-        {".##...##.","#33#.#33#","#303#333#","#3333333#",".#33333#.","..#333#..","...#3#...","....#...."},
-        {"..####..",".#1111#.","#110111#","#101131#","#101131#","#111131#",".#1331#.","..####.."},
-        {"...##...","..#02#..",".#0225#.","#022255#","#222555#",".#2255#.","..#25#..","...##..."},
-        {"...####...","...#33#...","...#00#...","..##00##..",".#022225#.","#02222225#","#22225225#","#22522255#",".#555555#.","..######.."},
-        {".#.....#.","#4#...#4#",".#44444#.","#4044404#","#4#444#4#","#4444444#",".#4###4#.","#44#.#44#",".##...##."},
-        {"....#....","...#1#...","...#1#...","###111###","#1111111#",".#11111#.",".#11#11#.","#11#.#11#","##.....##"}};
     void arcade(){
         detail();int fine=Math.max((int)Math.ceil(Math.max(1.35*u,Math.max(slit,line)+px*.5)/px),2),W=(w+fine-1)/fine,H=(h+fine-1)/fine;float[] t=blur(T,.45*fine*px),warm=blur(lab[1],3*u),yel=blur(lab[2],3*u);
         int[] cool={0,2,5,6,7},hot={0,1,3,6,7};int[] r=new int[W*H];double[] bay={0,.5,.75,.25};final int B=4;
@@ -185,12 +129,10 @@ final class ElementLooks extends SignatureLooks {
             for(int y=by;y<Math.min(H,by+B);y++)for(int x=bx;x<Math.min(W,bx+B);x++){int qx=x/size*size,qy=y/size*size,i=cell(qx+size/2,qy+size/2,fine);
                 double v=(1-t[i])*4.7-.35;int k=(int)Math.floor(v);double f=v-k;f=size==1?f>.5?1:0:f>.72?1:f<.28?0:(x/2+y/2&1)==0?1:0;int q=Math.max(0,Math.min(4,k+(int)f));
                 int c=(warm[i]>8||yel[i]>18?hot:cool)[q];r[y*W+x]=c==6&&size>1&&(x/2+y/2&1)==0?5:c;}}
-        boolean[] taken=new boolean[W*H];final int g0=H-Math.max(6,Math.min(10,H/10));int want=12;
-        for(int tries=0,got=0;tries<900&&got<want;tries++){int big=tries<250?2:1;String[] a=SPRITES[(got+tries/90)%SPRITES.length];int sw=a[0].length()*big,sh=a.length*big,x=2+rnd.nextInt(Math.max(1,W-sw-3)),y=2+rnd.nextInt(Math.max(1,H-sh-3));if(Math.hypot((x+sw/2.)/W-.5,(y+sh/2.)/H-.45)<.36||x+sw+1>=W||y+sh+3>=g0||big==2&&got>2)continue;
-            boolean free=true;for(int q=-3;q<sh+3&&free;q++)for(int p=-3;p<sw+3&&free;p++){int X=x+p,Y=y+q;if(X<0||Y<0||X>=W||Y>=H)continue;int i=cell(X,Y,fine);free=valid[i]&&!taken[Y*W+X]&&(busy[i]<.42||p<0||q<0||p>=sw||q>=sh);}
-            if(!free)continue;got++;for(int q=0;q<sh;q++)for(int p=0;p<sw;p++){char c=a[q/big].charAt(p/big);int j=(y+q)*W+x+p;taken[j]=true;if(c!='.')r[j]=c=='#'?7:c-'0';}}
-        // The ground: grass over bricks.
-        for(int y=g0-1;y<H;y++)for(int x=0;x<W;x++){int d=y-g0,j=y*W+x,tuft=x*7%5;if(d<0&&tuft>1)continue;boolean seam=(d-3)%3==2||(x+((d-3)/3%2)*3)%6==0;r[j]=d<2||d==2&&tuft<3?4:d==2?7:seam?6:3;taken[j]=true;}
+        boolean[] taken=new boolean[W*H];final int g0=H-Math.max(6,Math.min(10,H/10));
+        // The ground: grass over bricks, under a whole picture only.
+        boolean whole=true;for(boolean v:valid)whole&=v;
+        if(whole)for(int y=g0-1;y<H;y++)for(int x=0;x<W;x++){int d=y-g0,j=y*W+x,tuft=x*7%5;if(d<0&&tuft>1)continue;boolean seam=(d-3)%3==2||(x+((d-3)/3%2)*3)%6==0;r[j]=d<2||d==2&&tuft<3?4:d==2?7:seam?6:3;taken[j]=true;}
         // Scan bars glow through the big dark areas.
         for(int y=1;y<H-1;y+=3)for(int x=1;x<W-1;x++){boolean deep=true;for(int q=-2;q<=2&&deep;q++)for(int p=-2;p<=2&&deep;p++){int j=Math.max(0,Math.min(H-1,y+q))*W+Math.max(0,Math.min(W-1,x+p));deep=!taken[j]&&(r[j]==7||r[j]==-6);}if(deep)r[y*W+x]=-6;}
         for(int i=0;i<n;i++)role[i]=Math.abs(r[i/w/fine*W+i%w/fine]);

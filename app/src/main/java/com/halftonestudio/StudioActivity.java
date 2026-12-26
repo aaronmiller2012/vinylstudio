@@ -1121,7 +1121,7 @@ public class StudioActivity extends Activity {
     private LinearLayout canvasColumn,controlsColumn,favoritesRow,miniPanel;
     private FrameLayout canvasStage;
     private HorizontalScrollView favoritesScroller;
-    private TextView fullScreenHandle;
+    private TextView fullScreenHandle,previousStyleButton,nextStyleButton,fullScreenStyleName;
     private boolean canvasFullscreen=false,landscapeSplit=false,miniPanelEnabled=true;
     private final ArrayList<String> quickFavorites=new ArrayList<>();
     private String favoritesSignature=null;
@@ -1646,6 +1646,16 @@ public class StudioActivity extends Activity {
                 return true;
             }
         });
+        // 593: step through the styles without leaving full screen.
+        previousStyleButton=styleStepButton("‹",R.string.ui_previous_style,-1,Gravity.START);
+        nextStyleButton=styleStepButton("›",R.string.ui_next_style,1,Gravity.END);
+        fullScreenStyleName=text("",13,TEXT,true);fullScreenStyleName.setGravity(Gravity.CENTER);fullScreenStyleName.setSingleLine(true);
+        fullScreenStyleName.setEllipsize(android.text.TextUtils.TruncateAt.END);fullScreenStyleName.setMaxWidth(dp(240));
+        fullScreenStyleName.setPadding(dp(12),dp(5),dp(12),dp(5));
+        fullScreenStyleName.setBackground(outlined(StudioTheme.SCRIM,StudioTheme.OUTLINE,StudioTheme.R_CHIP));
+        fullScreenStyleName.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FrameLayout.LayoutParams styleNameP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        styleNameP.bottomMargin=dp(56);canvasStage.addView(fullScreenStyleName,styleNameP);fullScreenStyleName.setVisibility(View.GONE);
         status=text(getString(R.string.ui_import_a_photograph_to_start),12,MUTED,false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); // announce render/save/export progress
         status.setSingleLine(true);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -10042,6 +10052,15 @@ public class StudioActivity extends Activity {
             if(c.previewKind.equals(key)){c.activate.run();return true;}
         return false;
     }
+    void fullScreenForTest(boolean on){setCanvasFullscreen(on);}
+    boolean hasPhotoForTest(){return photo!=null;}
+    boolean fullScreenActiveForTest(){return canvasFullscreen&&controlsColumn.getVisibility()==View.GONE;}
+    /** Taps a full-screen style button; {@code open} skips the short wait for further taps. */
+    void stepStyleForTest(int step,boolean open){(step<0?previousStyleButton:nextStyleButton).performClick();if(open)openPendingStyle();}
+    View styleStepButtonForTest(int step){return step<0?previousStyleButton:nextStyleButton;}
+    String fullScreenStyleNameForTest(){return fullScreenStyleName.getVisibility()==View.VISIBLE?fullScreenStyleName.getText().toString():null;}
+    /** Picker identities in All order; the open one comes with a leading asterisk. */
+    java.util.List<String> styleOrderForTest(){java.util.List<String> out=new ArrayList<>();for(PickerChoice c:collectStylePickerChoices(new android.app.Dialog(this)))out.add((c.selected?"*":"")+c.previewKind);return out;}
     /** Same commit path as a real import after the crop editor's Apply. */
     void importPhotoForTest(Bitmap bitmap,boolean circular){
         if(ProjectSaveGate.busy()||projectSession.isSaving())throw new IllegalStateException("save in progress");
@@ -13175,6 +13194,7 @@ public class StudioActivity extends Activity {
         sheetScroll.smoothScrollTo(0,Math.max(0,rect.top-dp(45)));
     }
     private void refreshMiniPanel(){/* Legacy hook; no controls are placed over the canvas. */}
+    private int splitControlsWidth(){return Math.min(dp(370),getResources().getDisplayMetrics().widthPixels*46/100);}
     /** Adapt by available window width, not device model; keep the same CanvasView across rotations. */
     private void applyAdaptiveLayout(){
         if(editorArea==null)return;
@@ -13188,10 +13208,9 @@ public class StudioActivity extends Activity {
         if(subtoolScroller!=null)subtoolScroller.setVisibility(split||panelOpen?View.VISIBLE:View.GONE);
         editorArea.removeAllViews();
         if(split){
-            int screenWidth=getResources().getDisplayMetrics().widthPixels;
-            int controlsWidth=Math.min(dp(370),screenWidth*46/100);
+            int controlsWidth=splitControlsWidth();
             canvasColumn.setPadding(0,0,0,0);
-            editorArea.addView(canvasColumn,new FrameLayout.LayoutParams(screenWidth-controlsWidth,-1,Gravity.START));
+            editorArea.addView(canvasColumn,new FrameLayout.LayoutParams(canvasFullscreen?-1:getResources().getDisplayMetrics().widthPixels-controlsWidth,-1,Gravity.START));
             editorArea.addView(controlsColumn,new FrameLayout.LayoutParams(controlsWidth,-1,Gravity.END));
             sheetHolder.setLayoutParams(new LinearLayout.LayoutParams(-1,0,1));
             status.setVisibility(View.GONE);
@@ -13494,17 +13513,60 @@ public class StudioActivity extends Activity {
             dot.setOnClickListener(v->{checkpoint();layer.enabled=!layer.enabled;rebuildLayers();requestRender();});
         }
     }
+    private TextView styleStepButton(String sign,int label,int step,int side){
+        TextView b=text(sign,30,TEXT,true);b.setGravity(Gravity.CENTER);b.setIncludeFontPadding(false);
+        b.setBackground(ripple(outlined(StudioTheme.SCRIM,StudioTheme.ACCENT,dp(28)),dp(28)));
+        b.setContentDescription(getString(label));b.setOnClickListener(v->stepStyle(step));
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.BOTTOM|side);
+        p.bottomMargin=dp(12);p.leftMargin=p.rightMargin=dp(14);canvasStage.addView(b,p);b.setVisibility(View.GONE);return b;
+    }
+    /** Style chosen with the full-screen buttons and not opened yet: quick taps move on without rendering every style on the way. */
+    private String pendingStyleKey;
+    private final Runnable openPendingStyle=this::openPendingStyle;
+    private static final int STYLE_STEP_DELAY_MS=350;
+    /** Moves through the styles in the order of the style picker's All tab; the ends meet. */
+    private void stepStyle(int step){
+        if(!canvasFullscreen||photo==null)return;
+        if(hasPendingSnip()){toast(getString(R.string.ui_finish_your_snip_before_changing_artwork));return;}
+        ArrayList<PickerChoice> choices=collectStylePickerChoices(new android.app.Dialog(this));
+        int at=currentStyleIndex(choices),next=at<0?(step>0?0:choices.size()-1):Math.floorMod(at+step,choices.size());
+        pendingStyleKey=choices.get(next).previewKind;showFullScreenStyleName(choices,next);
+        handler.removeCallbacks(openPendingStyle);handler.postDelayed(openPendingStyle,STYLE_STEP_DELAY_MS);
+    }
+    private int currentStyleIndex(ArrayList<PickerChoice> choices){
+        for(int i=0;i<choices.size();i++)if(pendingStyleKey!=null?choices.get(i).previewKind.equals(pendingStyleKey):choices.get(i).selected)return i;
+        return -1;
+    }
+    private void openPendingStyle(){
+        handler.removeCallbacks(openPendingStyle);String key=pendingStyleKey;pendingStyleKey=null;
+        if(key==null||photo==null||isFinishing()||isDestroyed())return;
+        for(PickerChoice c:collectStylePickerChoices(new android.app.Dialog(this)))if(c.previewKind.equals(key)){if(!c.selected)c.activate.run();break;}
+        if(canvasFullscreen)setCanvasFullscreen(true); // opening a style shows its controls again
+    }
+    private void showFullScreenStyleName(ArrayList<PickerChoice> choices,int index){
+        boolean show=canvasFullscreen&&photo!=null&&index>=0;
+        if(show)fullScreenStyleName.setText(getString(R.string.ui_style_position,choices.get(index).name,index+1,choices.size()));
+        fullScreenStyleName.setVisibility(show?View.VISIBLE:View.GONE);
+    }
     private void setCanvasFullscreen(boolean fullscreen){
         canvasFullscreen=fullscreen;
+        if(!fullscreen&&pendingStyleKey!=null)openPendingStyle();
         // Keep header and its undo / redo / full-screen toggle accessible in both modes.
         View header=screen.findViewWithTag("editorHeader");if(header!=null)header.setVisibility(View.VISIBLE);
         controlsColumn.setVisibility(fullscreen?View.GONE:View.VISIBLE);
+        // 593: on wide screens the canvas also takes the place of the hidden side panel.
+        ViewGroup.LayoutParams wide=canvasColumn.getLayoutParams();int width=fullscreen||!landscapeSplit?-1:getResources().getDisplayMetrics().widthPixels-splitControlsWidth();
+        if(wide!=null&&wide.width!=width){wide.width=width;canvasColumn.setLayoutParams(wide);}
         canvasColumn.setPadding(0,0,0,fullscreen||landscapeSplit?0:dp(50)+(panelOpen?sheetMaxHeight():dp(DOCK_COLLAPSED_DP)));
         workflowScroller.setVisibility(fullscreen?View.GONE:View.VISIBLE);
         layerScroller.setVisibility(fullscreen?View.GONE:View.VISIBLE);
         status.setVisibility(View.GONE);
         canvasHint.setVisibility(fullscreen?View.GONE:((workflowStep==WorkflowFlow.SNIP||workflowStep==WorkflowFlow.MARKS)?View.VISIBLE:View.GONE));
         fullScreenHandle.setVisibility(fullscreen?View.VISIBLE:View.GONE);
+        boolean canStep=fullscreen&&photo!=null;
+        previousStyleButton.setVisibility(canStep?View.VISIBLE:View.GONE);nextStyleButton.setVisibility(canStep?View.VISIBLE:View.GONE);
+        if(canStep){ArrayList<PickerChoice> choices=collectStylePickerChoices(new android.app.Dialog(this));showFullScreenStyleName(choices,currentStyleIndex(choices));}
+        else fullScreenStyleName.setVisibility(View.GONE);
         if(miniPanel!=null)miniPanel.setVisibility(View.GONE); // No floating editor controls.
         if(Build.VERSION.SDK_INT>=30){
             WindowInsetsController controller=getWindow().getInsetsController();
