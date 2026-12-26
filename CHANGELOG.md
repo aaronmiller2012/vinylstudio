@@ -1,3 +1,13 @@
+## Build 591 (3.14.0) — ten new styles
+
+Build 591 appends ten styles. Existing styles keep their exact cut geometry. Details: docs/engineering/ENGINEERING-591.md.
+
+- **Watercolor:** Wash & Bloom, Rainbow Splash (under Comic & paint).
+- **Feather & folk:** Plumage, Peacock, Papel Picado.
+- **Retro & street:** Sunshine Stripes, Groovy Echo, Supergraphic Sunburst, Drip Piece, Stencil & Spray.
+- The style picker has two new filters: Retro & street, and Feather & folk.
+- **Tests:** `run-v3-signature-styles-gate` covers the new styles.
+
 ## Build 590 (3.13.0) — seven new styles and new style pictures
 
 Build 590 appends seven styles and redraws every picture in the style picker. Existing styles keep their exact cut geometry. Details: docs/engineering/ENGINEERING-590.md.

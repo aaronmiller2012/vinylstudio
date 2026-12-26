@@ -16,7 +16,7 @@ public final class NewStyleColorSlots {
             VinylStyleSuite.isCraft(style);
     }
     public static int slotCount(int style, int variant, int requested) {
-        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.sheets(requested);
+        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.sheets(VinylStyleSuite.signatureKind(style),requested);
         if(VinylStyleSuite.isMaze(style))return style==VinylStyleSuite.MULTILAYER_MAZE?2:1;
         if (style == VinylStyleSuite.LINOCUT && variant != 0) return 2;
         if (style == VinylStyleSuite.BANKNOTE &&
@@ -37,7 +37,7 @@ public final class NewStyleColorSlots {
         return multi(style)?2:1;
     }
     public static int maximumSelectable(int style) {
-        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.MAX_SHEETS;
+        if(VinylStyleSuite.isSignature(style))return SignatureStylesEngine.maxSheets(VinylStyleSuite.signatureKind(style));
         if(VinylStyleSuite.isMaze(style))return style==VinylStyleSuite.MULTILAYER_MAZE?2:1;
         if (style==VinylStyleSuite.POP_PANELS) return 4;
         if (style==VinylStyleSuite.POSTER_STENCIL) return 9;

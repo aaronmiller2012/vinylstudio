@@ -52,9 +52,10 @@ public final class StudioThumbnailRegistry {
         "art.woven_ribbon", "art.woodgrain", "art.torn_collage"
     };
     public static final String[] MAZE={"maze.portrait","maze.organic","maze.hidden","maze.geometric","maze.contour","maze.voronoi","maze.vortex","maze.multilayer"};
-    /** 590: Comic, Painted Strokes and Botanical looks, in VinylStyleSuite.SIGNATURE_STYLES order. */
-    public static final String[] SIGNATURE={"signature.comic_ink","signature.pop_art","signature.brush","signature.knife","signature.swirl","signature.meadow","signature.blossom"};
-    public static final int TOP_LEVEL_COUNT = 90, TESSELLATION_COUNT = 28;
+    /** 590 and 591 looks, in VinylStyleSuite.SIGNATURE_STYLES order. */
+    public static final String[] SIGNATURE={"signature.comic_ink","signature.pop_art","signature.brush","signature.knife","signature.swirl","signature.meadow","signature.blossom",
+        "signature.wash","signature.splash","signature.plumage","signature.peacock","signature.stripes","signature.echo","signature.sunburst","signature.drip","signature.stencil","signature.papel"};
+    public static final int TOP_LEVEL_COUNT = 100, TESSELLATION_COUNT = 28;
     private static final Set<String> KEYS;
     static {
         HashSet<String> keys = new HashSet<>();

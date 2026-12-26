@@ -22,7 +22,7 @@ assert 'if(savedLayered&&StyleSelection.isRetiredOverprint(savedOverprintKind)){
 assert re.search(r'isRetiredOverprint\(savedOverprintKind\)\)\{\s*savedLayered=false;',a)
 assert 'projectSourceJson.remove("layeredCellMode")' in a
 # +8 maze styles; build 584 retired six Single Line styles (89 -> 83, see the 584 retirement gate).
-assert 'TOP_LEVEL_COUNT = 90, TESSELLATION_COUNT = 28' in r
+assert 'TOP_LEVEL_COUNT = 100, TESSELLATION_COUNT = 28' in r
 assert 'case VinylStyleSuite.RIDGE:return ART[' not in r
 assert 'case 26:return MULTILAYER[35]' not in r
 assert 'VinylStyleSuite.isRetiredStyleId(storedStyleId)' in a

@@ -1,6 +1,6 @@
 # VinylStudio
 
-**Current build:** versionName 3.13.0, versionCode 590, APK `VinylHalftoneStudio-v3.13.0-Product590.apk`.
+**Current build:** versionName 3.14.0, versionCode 591, APK `VinylHalftoneStudio-v3.14.0-Product591.apk`.
 
 [![Latest release](https://img.shields.io/github/v/release/aaronmiller2012/vinylstudio?label=latest%20release)](https://github.com/aaronmiller2012/vinylstudio/releases/latest)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(minSdk%2026)-3DDC84)
@@ -8,13 +8,13 @@
 
 VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut sheets. Each color becomes one physical layer, exported as per-color SVG/DXF cut files (plus PNG/PDF artwork and an assembly guide) for cutting machines such as the Cricut Explore Air 2 on a 12 × 12 in mat.
 
-> **Status:** build 590 (3.13.0) adds seven styles (two comic, three painted, two botanical) and new pictures for every style in the picker. The styles of build 589 keep their exact cut geometry; their SM-T510 tablet census at 8 in (build 588) qualified 104 of 108. Fishnet, Prismatic Contour Flow, ASCII and TSP remain inspection-only. The new styles are checked on the host at 3, 6 and 11 in, not on a physical device. Physical cutter checks remain separate.
+> **Status:** build 591 (3.14.0) adds ten styles (two watercolor, two feather, three retro, two graffiti, one folk art). Every earlier style keeps its exact cut geometry; the SM-T510 tablet census at 8 in (build 588) qualified 104 of the 108 styles of that build. Fishnet, Prismatic Contour Flow, ASCII and TSP remain inspection-only. The styles added in 590 and 591 are checked on the host at 3, 6 and 11 in, not on a physical device. Physical cutter checks remain separate.
 
 ## Download
 
 - **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.12.0 (build 589).
 - **Build 589 directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/VinylHalftoneStudio-v3.12.0-Product589.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/VinylStudio-V3-Product589-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.12.0-build589/QUALIFICATION-REPORT.md).
-- **Build 590** is on `main`. Its APK appears under Releases as a development prerelease once the CI run passes; it is not the Latest release.
+- **Build 591** is the development build. Its APK appears under Releases as a development prerelease once the CI run passes; it is not the Latest release.
 - **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
   - It updates in place the APKs of releases 565, 569–573 and 584–589, which have the same key.
   - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.
@@ -27,6 +27,7 @@ VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut s
 - A guided tour on a built-in demo photo, illustrated Tips & Tricks and one-time hints.
 - 100+ style tiles, including eight portrait maze styles that generate inside crops, circles and Snips, each a verified perfect maze: CMYK/spot halftones, line art, engraving, linocut, tessellations, layered cells, Prismatic ribbons, organic flow and more.
 - Comic Ink, Pop Art Comic, Brush Strokes, Palette Knife, Swirl Strokes, Meadow Botanical and Blossom Botanical.
+- Wash & Bloom, Rainbow Splash, Plumage, Peacock, Sunshine Stripes, Groovy Echo, Supergraphic Sunburst, Drip Piece, Stencil & Spray and Papel Picado.
 - Photo-derived palettes (OKLab analysis) mapped to physical vinyl colors.
 - Cut-safety preflight against the material's minimum cut width and weed gap; unverified sheets need explicit review.
 - One verified export bundle: Send to Cricut, Save SVGs / Save DXFs (one file per layer, read back and checksum-checked), cut ZIP (SVG and DXF R13) and Share, all from the same bytes; registration marks, and mat-fit checks that refuse exports that do not fit.

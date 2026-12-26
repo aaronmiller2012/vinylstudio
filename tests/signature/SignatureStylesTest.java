@@ -8,7 +8,7 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /**
- * Build 590: physical and contract checks for the seven Comic, Painted and Botanical looks.
+ * Builds 590 and 591: physical and contract checks for every signature look.
  * Args: first and last style ID (retired numbers in between are skipped).
  */
 public final class SignatureStylesTest {

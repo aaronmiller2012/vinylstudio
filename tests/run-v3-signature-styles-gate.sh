@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build 590: Comic Ink, Pop Art Comic, painted strokes and botanical looks (style IDs 61, 62, 65-67, 72, 74),
+# Builds 590 and 591: comic, painted, botanical, watercolor, feather, retro, graffiti and folk art looks
+# (style IDs 61, 62, 65-67, 72, 74, 76-85),
 # and the picture of every style in the picker.
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -8,7 +9,11 @@ javac -J-Xmx700m -nowarn -sourcepath app/src/main/java:tests:tests/vector-androi
 java -ea -cp "$T" com.halftonestudio.SmallDiskMorphologyTest
 java -ea -Djava.awt.headless=true -Xmx256m -cp "$T" com.halftonestudio.StyleThumbnailAssetTest app/src/main/assets/style-thumbs
 # 256 MB: the app has no large heap; every size and detail level must fit an ordinary one.
-pids=()
-for r in "61 65" "66 67" "72 74"; do java -ea -Djava.awt.headless=true -Xmx256m -cp "$T" com.halftonestudio.SignatureStylesTest $r & pids+=($!); done
-rc=0;for p in "${pids[@]}"; do wait "$p" || rc=1; done
+rc=0
+for batch in "61 65;66 67;72 74;76 77" "78 78;79 79;80 82;83 85"; do
+  pids=();IFS=';' read -ra parts <<< "$batch"
+  # shellcheck disable=SC2086
+  for r in "${parts[@]}"; do java -ea -Djava.awt.headless=true -Xmx256m -cp "$T" com.halftonestudio.SignatureStylesTest $r & pids+=($!); done
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+done
 exit $rc

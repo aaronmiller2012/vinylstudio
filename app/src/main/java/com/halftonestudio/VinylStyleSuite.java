@@ -32,9 +32,15 @@ public final class VinylStyleSuite {
         // 590: appended Comic, Painted Strokes and Botanical looks. Never reorder.
         // 63, 64, 68-71, 73 and 75 were development-only looks: their IDs stay reserved.
         COMIC_INK=61, COMIC_POP_ART=62, PAINT_BRUSH=65, PAINT_KNIFE=66, PAINT_SWIRL=67,
-        BOTANICAL_MEADOW=72, BOTANICAL_BLOSSOM=74;
-    /** The seven looks of build 590 (SignatureStylesEngine; kind = ID - 61), in ID order. */
-    static final int[] SIGNATURE_STYLES={COMIC_INK,COMIC_POP_ART,PAINT_BRUSH,PAINT_KNIFE,PAINT_SWIRL,BOTANICAL_MEADOW,BOTANICAL_BLOSSOM};
+        BOTANICAL_MEADOW=72, BOTANICAL_BLOSSOM=74,
+        // 591: appended Watercolor, Feather, Retro, Graffiti and Folk Art looks (SignatureLooks).
+        WASH_BLOOM=76, RAINBOW_SPLASH=77, PLUMAGE=78, PEACOCK=79, SUNSHINE_STRIPES=80, GROOVY_ECHO=81,
+        SUPERGRAPHIC_SUNBURST=82, DRIP_PIECE=83, STENCIL_SPRAY=84, PAPEL_PICADO=85;
+    /** The looks of builds 590 and 591 (SignatureStylesEngine, SignatureLooks; kind = ID - 61), in ID order. */
+    static final int[] SIGNATURE_STYLES={COMIC_INK,COMIC_POP_ART,PAINT_BRUSH,PAINT_KNIFE,PAINT_SWIRL,BOTANICAL_MEADOW,BOTANICAL_BLOSSOM,
+        WASH_BLOOM,RAINBOW_SPLASH,PLUMAGE,PEACOCK,SUNSHINE_STRIPES,GROOVY_ECHO,SUPERGRAPHIC_SUNBURST,DRIP_PIECE,STENCIL_SPRAY,PAPEL_PICADO};
+    /** Signature looks whose sheets overlap from the lowest to the topmost (dark) vinyl; the rest are separate motifs. */
+    static boolean isNestedSignature(int style){return isSignature(style)&&!SignatureStylesEngine.botanical(style-COMIC_INK);}
     public static boolean isSignature(int style){for(int id:SIGNATURE_STYLES)if(id==style)return true;return false;}
     static int signatureKind(int style){if(!isSignature(style))throw new IllegalArgumentException("Not a signature style: "+style);return style-COMIC_INK;}
     public static boolean isMaze(int style){return style>=PORTRAIT_MAZE&&style<=MULTILAYER_MAZE;}
@@ -63,7 +69,9 @@ public final class VinylStyleSuite {
         "Comic Ink","Pop Art Comic","(retired style 63)","(retired style 64)",
         "Brush Strokes","Palette Knife","Swirl Strokes",
         "(retired style 68)","(retired style 69)","(retired style 70)","(retired style 71)",
-        "Meadow Botanical","(retired style 73)","Blossom Botanical","(retired style 75)"};
+        "Meadow Botanical","(retired style 73)","Blossom Botanical","(retired style 75)",
+        "Wash & Bloom","Rainbow Splash","Plumage","Peacock","Sunshine Stripes","Groovy Echo",
+        "Supergraphic Sunburst","Drip Piece","Stencil & Spray","Papel Picado"};
     public static boolean isRetiredStyleId(int id){
         switch(id){
             case RIDGE:case 8:case CONNECTED_LACE:case SCRATCHBOARD:case DELAUNAY_WIREFRAME:

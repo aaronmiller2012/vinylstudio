@@ -117,7 +117,7 @@ public final class SingleLineRetirement584Test {
 
         // 5. Picker thumbnails, favorites/recents and search never offer a retired style.
         ok(Arrays.equals(StudioThumbnailRegistry.SINGLE,new String[]{"single.spiral"}),"Single Line picker must offer Spiral only");
-        ok(StudioThumbnailRegistry.TOP_LEVEL_COUNT==90&&StudioThumbnailRegistry.TESSELLATION_COUNT==28,"unexpected registry counts (other styles changed?)");
+        ok(StudioThumbnailRegistry.TOP_LEVEL_COUNT==100&&StudioThumbnailRegistry.TESSELLATION_COUNT==28,"unexpected registry counts (other styles changed?)");
         ok(StudioThumbnailRegistry.allKeys().size()==StudioThumbnailRegistry.TOP_LEVEL_COUNT+StudioThumbnailRegistry.TESSELLATION_COUNT,"registry size");
         ok(StudioThumbnailRegistry.single(ContinuousLineModes.LineStyle.SPIRAL).equals("single.spiral"),"Spiral thumbnail");
         ok(StudioThumbnailRegistry.RETIRED_SINGLE.size()==6,"retired key set");

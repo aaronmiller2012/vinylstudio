@@ -92,7 +92,7 @@ final class DeviceRegression {
         cases.put("m586_export_panel_follows_render_readiness",this::exportPanelFollowsReadiness);
         cases.put("m588_glass_pane_detail_every_setting",this::glassPaneDetailEverySetting);
     }
-    /** 590: every new style, chosen in the picker, reaches cut-ready artwork and prepares a qualified export from a
+    /** 590 and 591: every signature style, chosen in the picker, reaches cut-ready artwork and prepares a qualified export from a
      * real portrait; the last one is still selected after a relaunch. */
     void signatureStyles()throws Exception{
         requireSandbox();launch();
@@ -124,7 +124,7 @@ final class DeviceRegression {
         launch();
         try{
             check(waitSettled(120_000),"relaunched project did not settle");
-            check(onMain(()->activity.currentStyleNameForTest()).contains("Blossom Botanical"),"style lost on relaunch");
+            check(onMain(()->activity.currentStyleNameForTest()).contains("Papel Picado"),"style lost on relaunch");
         }finally{close();}
     }
     /** Keys whose value differs between two editor snapshots. */

@@ -200,6 +200,8 @@ public final class StyleThumbnailGen {
             return paint(VinylStyleSuite.generate(grey(true,1),SW,SH,c),new int[]{0xff5a12d8,YELLOW},115);});
         String[] sg={"comic_ink","pop_art","brush","knife","swirl","meadow","blossom"};int[] st={0,1,5,4,1,3,2},sc={6,7,8,8,8,8,8};
         for(int i=0;i<7;i++)suite("signature."+sg[i],VinylStyleSuite.SIGNATURE_STYLES[i],st[i],i<5?150:165,i<5?50:70,sc[i],i<5?null:BASE,none);
+        String[] lk={"wash","splash","plumage","peacock","stripes","echo","sunburst","drip","stencil","papel"};int[] lm={170,170,140,190,130,170,140,260,180,170},ld={60,60,50,65,60,70,60,70,60,60};
+        for(int i=0;i<10;i++){final int id=VinylStyleSuite.WASH_BLOOM+i;suite("signature."+lk[i],id,1,lm[i],ld[i],SignatureStylesEngine.preferredSheets(VinylStyleSuite.signatureKind(id)),null,none);}
         for(int v=0;v<TessellationMotifEngine.PATTERN_SLOT_COUNT;v++){if(!TessellationMotifEngine.selectablePattern(v))continue;final int id=v,th=v%6;final float mm=v==1||v==11||v==12||v==14||v==15?80:100;
             suite("tess.variant."+(v<10?"0":"")+v,VinylStyleSuite.TESSELLATION_MOTIF,th,mm,45,8,null,c->{c.variant=id;c.palette=eight(th);});}
     }
