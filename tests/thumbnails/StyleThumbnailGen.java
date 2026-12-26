@@ -105,6 +105,15 @@ public final class StyleThumbnailGen {
             return paint(VinylStyleSuite.generate(themed(THEMES[theme],false),SW,SH,c),recolor,mm);});}
     static BufferedImage paint(StyleKit.Result r,int[] recolor,double mm){Art a=art(mm);int i=0;
         for(StyleKit.Layer l:r.layers){int v=recolor==null?0:recolor[Math.min(i,recolor.length-1)];a.add(v==0?l.color:v,l.loops,null,l.lines,l.strokeMm,0);i++;}return a.draw(0);}
+    /** The 592 looks draw much of their pattern around the subject: a smaller head on a plain light ground, in a round-cornered panel. */
+    static void panel(String key,int style,float mm,int detail){
+        ALL.put(key,()->{final double k=.76,cx=SW/2.,cy=SH*.545;int[] p=themed(THEMES[1],false),q=new int[p.length];boolean[] in=new boolean[p.length];
+            double hw=SH*.60,hh=SH*.485,R=SH*.07;
+            for(int y=0;y<SH;y++)for(int x=0;x<SW;x++){int i=y*SW+x;double a=Math.max(0,Math.abs(x+.5-cx)-hw+R),b=Math.max(0,Math.abs(y+.5-SH/2.)-hh+R);in[i]=a*a+b*b<R*R;
+                int X=(int)Math.round(cx+(x-cx)/k),Y=(int)Math.round(SH/2.+(y-cy)/k),j=Y*SW+X;boolean on=X>=0&&Y>=0&&X<SW&&Y<SH&&cat[j];
+                q[i]=on?p[j]:mix(0xff9fe6dc,0xffe8f7e4,(float)y/SH);}
+            VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=style;c.widthMm=mm;c.detail=detail;c.colorCount=8;c.minimumMm=.3f;c.gapMm=.4f;c.allowed=in;c.paper=0xff000000;
+            return paint(VinylStyleSuite.generate(q,SW,SH,c),null,mm);});}
     /** One colour: light parts of the picture are vinyl. */
     static void ink(String key,int style,int color,float mm,int detail,float gamma,Tune t){
         ALL.put(key,()->{VinylStyleSuite.Config c=new VinylStyleSuite.Config();c.style=style;c.widthMm=mm;c.detail=detail;c.colorCount=2;c.minimumMm=.3f;c.gapMm=.4f;c.allowed=cat.clone();if(t!=null)t.on(c);
@@ -152,7 +161,7 @@ public final class StyleThumbnailGen {
         cells("multilayer.fish_scales",1,110,3,18,0);
         mosaic("multilayer.weighted_stipple",2,110,TessellationEngine.STIPPLE,60);
         suite("multilayer.low_poly",VinylStyleSuite.LOW_POLY,4,120,45,8,null,c->c.palette=eight(4));
-        suite("multilayer.stained_glass",VinylStyleSuite.GLASS,1,210,80,8,null,null);
+        suite("multilayer.stained_glass",VinylStyleSuite.GLASS,1,170,80,8,null,c->c.palette=null);
         suite("multilayer.topographic",VinylStyleSuite.TOPOGRAPHIC,3,130,50,6,null,c->c.palette=reverse(ramp(3,6)));
         suite("multilayer.tessellation",VinylStyleSuite.TESSELLATION_MOTIF,0,100,45,8,null,c->{c.variant=4;c.palette=eight(0);});
         int[] px={VinylStyleSuite.PRISMATIC_DIAGONAL,VinylStyleSuite.PRISMATIC_CONTOUR_FLOW,VinylStyleSuite.PRISMATIC_TWILL,VinylStyleSuite.PRISMATIC_SILK,VinylStyleSuite.PRISMATIC_BRAIDED_FLOW,VinylStyleSuite.PRISMATIC_CHEVRON};
@@ -202,6 +211,7 @@ public final class StyleThumbnailGen {
         for(int i=0;i<7;i++)suite("signature."+sg[i],VinylStyleSuite.SIGNATURE_STYLES[i],st[i],i<5?150:165,i<5?50:70,sc[i],i<5?null:BASE,none);
         String[] lk={"wash","splash","plumage","peacock","stripes","echo","sunburst","drip","stencil","papel"};int[] lm={170,170,140,190,130,170,140,260,180,170},ld={60,60,50,65,60,70,60,70,60,60};
         for(int i=0;i<10;i++){final int id=VinylStyleSuite.WASH_BLOOM+i;suite("signature."+lk[i],id,1,lm[i],ld[i],SignatureStylesEngine.preferredSheets(VinylStyleSuite.signatureKind(id)),null,none);}
+        for(int id=VinylStyleSuite.DRAGON_SCALE;id<=VinylStyleSuite.PIXEL_ARCADE;id++)panel("signature."+VinylStyleSuite.NAMES[id].toLowerCase(Locale.ROOT).replace(' ','_'),id,190,60);
         for(int v=0;v<TessellationMotifEngine.PATTERN_SLOT_COUNT;v++){if(!TessellationMotifEngine.selectablePattern(v))continue;final int id=v,th=v%6;final float mm=v==1||v==11||v==12||v==14||v==15?80:100;
             suite("tess.variant."+(v<10?"0":"")+v,VinylStyleSuite.TESSELLATION_MOTIF,th,mm,45,8,null,c->{c.variant=id;c.palette=eight(th);});}
     }

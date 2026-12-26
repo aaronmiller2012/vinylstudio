@@ -6,9 +6,9 @@ import static org.junit.Assert.*;
 /** Executes on Gradle testDebugUnitTest on the Android build host. */
 public final class TessellationReferenceUnitTest {
     @Test public void stableIdsAndArchivedVariants() {
-        assertEquals(28,TessellationMotifEngine.ACTIVE_PATTERN_COUNT);
+        assertEquals(22,TessellationMotifEngine.ACTIVE_PATTERN_COUNT);
         assertEquals(37,TessellationMotifEngine.PATTERN_SLOT_COUNT);
-        for(int id:new int[]{18,19,20,21,24,27,32,33,36}){
+        for(int id:new int[]{8,9,18,19,20,21,24,26,27,29,32,33,34,35,36}){
             assertFalse(TessellationMotifEngine.selectablePattern(id));
             assertEquals(TessellationMotifEngine.TRIHEX,
                 NewStyleVariantPolicy.restore(VinylStyleSuite.TESSELLATION_MOTIF,id));

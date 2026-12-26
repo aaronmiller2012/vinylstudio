@@ -34,10 +34,13 @@ public final class TessellationMotifEngine {
         INSET_RHOMBUS_CUBES=35, OCTAGON_DIAMOND_LINKS=36;
     // IDs 24, 27, 32, 33 and 36 are retired by user request (Beta 8).
     // Stable tombstones prevent old saved variants from silently changing meaning.
-    public static final int ACTIVE_PATTERN_COUNT=28;
+    public static final int ACTIVE_PATTERN_COUNT=22;
     public static final int PATTERN_SLOT_COUNT=OCTAGON_DIAMOND_LINKS+1;
     public static boolean retiredPattern(int pattern){
         return (pattern>=RUNNING_BOND && pattern<=PYTHAGOREAN) ||
+            // 592: too few or too thin tiles to carry a face, whatever the Detail.
+            pattern==TRUNCATED_HEX || pattern==TRUNCATED_TRIHEX || pattern==STEPPED_CROSS ||
+            pattern==CROSSHAIR_GRID || pattern==NESTED_HEXAGONS || pattern==INSET_RHOMBUS_CUBES ||
             pattern==INTERLOCKING_DUMBBELL || pattern==DIAMOND_STAR ||
             pattern==CIRCLE_CHAIN_LATTICE || pattern==DIAMOND_ARC_ROSETTE ||
             pattern==OCTAGON_DIAMOND_LINKS;
@@ -65,7 +68,7 @@ public final class TessellationMotifEngine {
     public static final int LEGACY_MOTIF_COUNT=8;
     @Deprecated public static final String[] MOTIFS={"Photo adaptive","Circles","Diamonds",
         "Hexagons","Stars","Rings","Capsules","Flowers"};
-    private static final int MAX_CELLS=2300, MAX_PATHS=4800;
+    private static final int GRID_CELLS=2300, MAX_CELLS=3000, MAX_PATHS=4800;
     private static final double ROOT3=Math.sqrt(3.0);
 
     public static final class Options {
@@ -331,6 +334,29 @@ public final class TessellationMotifEngine {
         if(w<=0)return 0;
         return 0xff000000|((int)(r/w)<<16)|((int)(g/w)<<8)|(int)(b/w);
     }
+    /** The two sides of a convex tile that lies across a photo edge, or null. Both must stay weedable. */
+    private static float[][] splitAtEdge(StyleKit.Source s,float[] tile,Options o){
+        final int m=11;float[] b=bounds(tile),X=new float[m*m],Y=new float[m*m],L=new float[m*m];int n=0;float lo=1,hi=0;
+        if(Math.abs(signed(tile))<3.2f*TessellationTuning.WEED_AREA_MM2)return null;
+        for(int y=0;y<m;y++)for(int x=0;x<m;x++){float px=b[0]+(x+.5f)/m*(b[2]-b[0]),py=b[1]+(y+.5f)/m*(b[3]-b[1]);
+            if(px<0||py<0||px>=s.widthMm||py>=s.heightMm||!s.validAt(px,py)||!MaskedFacetClipper.inside(tile,px,py))continue;
+            int c=s.colorAt(px,py);float l=(.2126f*((c>>>16)&255)+.7152f*((c>>>8)&255)+.0722f*(c&255))/255f;X[n]=px;Y[n]=py;L[n++]=l;lo=Math.min(lo,l);hi=Math.max(hi,l);}
+        if(n<20||hi-lo<TessellationTuning.EDGE_SPLIT)return null;
+        float c0=lo,c1=hi;for(int it=0;it<5;it++){double a=0,d=0;int na=0;for(int i=0;i<n;i++)if(L[i]-c0<=c1-L[i]){a+=L[i];na++;}else d+=L[i];if(na==0||na==n)return null;c0=(float)(a/na);c1=(float)(d/(n-na));}
+        if(c1-c0<TessellationTuning.EDGE_SPLIT)return null;
+        double ax=0,ay=0,dx=0,dy=0;int na=0;for(int i=0;i<n;i++)if(L[i]-c0<=c1-L[i]){ax+=X[i];ay+=Y[i];na++;}else{dx+=X[i];dy+=Y[i];}
+        if(na<n*.2||na>n*.8)return null;
+        ax/=na;ay/=na;dx/=n-na;dy/=n-na;double ux=dx-ax,uy=dy-ay,len=Math.hypot(ux,uy);if(len<.22*Math.max(b[2]-b[0],b[3]-b[1]))return null;ux/=len;uy/=len;
+        // The straight cut that leaves the fewest samples on the wrong side.
+        double best=0;int wrong=Integer.MAX_VALUE;
+        for(int k=1;k<16;k++){double at=-len*.5+len*2*k/16;int w=0;for(int i=0;i<n;i++)if(((X[i]-ax)*ux+(Y[i]-ay)*uy>at)!=(L[i]-c0>c1-L[i]))w++;if(w<wrong){wrong=w;best=at;}}
+        if(wrong>n*.2)return null;
+        double cx=ax+ux*best,cy=ay+uy*best;
+        float[] p=halfPlane(tile,cx,cy,cx-uy,cy+ux,0),q=halfPlane(tile,cx,cy,cx+uy,cy-ux,0);
+        for(float[] side:new float[][]{p,q}){if(side.length<6)return null;float[] cut=inset(side,o.gapMm*.55f);if(cut.length<6||Math.abs(signed(cut))<TessellationTuning.WEED_AREA_MM2||VinylEngine.tinyPiece(cut,Math.max(o.minimumMm,.6f)))return null;}
+        if(signed(p)*signed(tile)<0)p=reverse(p);if(signed(q)*signed(tile)<0)q=reverse(q);
+        return new float[][]{p,q};
+    }
     private static void addMaskClipped(StyleKit.Layer layer,float[] polygon,StyleKit.Source src){
         addMaskClipped(layer,polygon,src,0f);
     }
@@ -411,10 +437,10 @@ public final class TessellationMotifEngine {
                    // Legacy layouts keep the exact old full-canvas budget.
                    (!subjectBudget || photoRgb(src,candidate,reference?fractionalDetail:0f)!=0))visible++;
             }
-            if(visible<=MAX_CELLS-40)break;
+            if(visible<=GRID_CELLS-40)break;
             // Preserve all cells by reducing density globally. Never truncate
             // the bottom-right of the portrait at the cut-piece ceiling.
-            unit*=Math.max(1.08f,(float)Math.sqrt(visible/(double)(MAX_CELLS-80))*1.05f);
+            unit*=Math.max(1.08f,(float)Math.sqrt(visible/(double)(GRID_CELLS-80))*1.05f);
         }
         float[] page=rect(.05f,.05f,src.widthMm-.05f,src.heightMm-.05f);
         int used=0;
@@ -432,6 +458,14 @@ public final class TessellationMotifEngine {
                 if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.PAGE_REJECTED,0);
                 continue;
             }
+            final boolean concave=o.pattern==INTERLOCKING_DUMBBELL ||
+                o.pattern==STEPPED_CROSS || o.pattern==DIAMOND_STAR ||
+                o.pattern==CROSSHAIR_GRID || o.pattern==DIAMOND_ARC_ROSETTE;
+            // 592: a tile lying across a clear edge of the photo is cut in two along that edge, so
+            // outlines, eyes and mouths keep their shape inside the pattern.
+            float[][] parts=concave||used>MAX_CELLS-2?null:splitAtEdge(src,cropped,o);
+            for(int part=0;part<(parts==null?1:2);part++){
+            if(parts!=null)cropped=parts[part];
             int color=photoRgb(src,cropped,reference?fractionalDetail:0f);
             if(color==0){
                 if(diagnostics!=null)diagnostics.record(TessellationDiagnostics.Outcome.NO_SAMPLE,0);
@@ -446,9 +480,6 @@ public final class TessellationMotifEngine {
             // Keep a real edge-parallel physical gap. Short smooth regions show more base color,
             // while important features keep large photo-colored cells.
             float margin=o.gapMm*.5f + Math.max(0,.34f-baseLuma)*o.gapMm*.24f;
-            final boolean concave=o.pattern==INTERLOCKING_DUMBBELL ||
-                o.pattern==STEPPED_CROSS || o.pattern==DIAMOND_STAR ||
-                o.pattern==CROSSHAIR_GRID || o.pattern==DIAMOND_ARC_ROSETTE;
             float[] tile=concave
                 ? TessellationReferenceLayouts.insetConcave(cropped,margin)
                 : inset(cropped,margin);
@@ -473,6 +504,7 @@ public final class TessellationMotifEngine {
             }
             if(used>MAX_CELLS)
                 throw new IllegalArgumentException("Tessellation exceeds cell budget; reduce Detail");
+            }
         }
         // Bound each physical SVG sheet; never publish an incomplete excess-path cut sheet.
         for(StyleKit.Layer l:res.layers)if(l.loops.size()>MAX_PATHS)
@@ -490,8 +522,8 @@ public final class TessellationMotifEngine {
             int visible=0;
             for(float[] c:cells){CancellationCheckpoint.check();float[] b=bounds(c);
                 if(b[2]>0&&b[0]<w&&b[3]>0&&b[1]<h)visible++;}
-            if(visible<=MAX_CELLS-40)break;
-            unit*=Math.max(1.08f,(float)Math.sqrt(visible/(double)(MAX_CELLS-80))*1.05f);
+            if(visible<=GRID_CELLS-40)break;
+            unit*=Math.max(1.08f,(float)Math.sqrt(visible/(double)(GRID_CELLS-80))*1.05f);
         }
         return unit;
     }

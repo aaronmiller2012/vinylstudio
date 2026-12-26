@@ -35,10 +35,13 @@ public final class VinylStyleSuite {
         BOTANICAL_MEADOW=72, BOTANICAL_BLOSSOM=74,
         // 591: appended Watercolor, Feather, Retro, Graffiti and Folk Art looks (SignatureLooks).
         WASH_BLOOM=76, RAINBOW_SPLASH=77, PLUMAGE=78, PEACOCK=79, SUNSHINE_STRIPES=80, GROOVY_ECHO=81,
-        SUPERGRAPHIC_SUNBURST=82, DRIP_PIECE=83, STENCIL_SPRAY=84, PAPEL_PICADO=85;
+        SUPERGRAPHIC_SUNBURST=82, DRIP_PIECE=83, STENCIL_SPRAY=84, PAPEL_PICADO=85,
+        // 592: appended looks (WildLooks, WaterLooks, PlantLooks, CraftLooks, ArtLooks, ElementLooks).
+        DRAGON_SCALE=86, LEOPARD=87, SNAKESKIN=88, SEA_TURTLE=89, TIGER_STRIPE=90, HONEYCOMB=91, MACAW=92, HUMMINGBIRD=93, JEWEL_BEETLE=94, CORAL_REEF=95, AMMONITE=96, WATER_RIPPLES=97, SUNFLOWER_SPIRAL=98, TREE_RINGS=99, BYZANTINE_MOSAIC=100, TALAVERA_TILE=101, MANDALA=102, PAISLEY=103, MOLA=104, ART_DECO_FANS=105, CUBIST_SHARDS=106, BAUHAUS_BLOCKS=107, OP_ART_BULGE=108, MEMPHIS_PARTY=109, PAPER_CUTOUTS=110, WILDFIRE=111, AGATE_SLICE=112, LAVA_FLOW=113, GEMSTONE=114, PIXEL_ARCADE=115;
     /** The looks of builds 590 and 591 (SignatureStylesEngine, SignatureLooks; kind = ID - 61), in ID order. */
     static final int[] SIGNATURE_STYLES={COMIC_INK,COMIC_POP_ART,PAINT_BRUSH,PAINT_KNIFE,PAINT_SWIRL,BOTANICAL_MEADOW,BOTANICAL_BLOSSOM,
-        WASH_BLOOM,RAINBOW_SPLASH,PLUMAGE,PEACOCK,SUNSHINE_STRIPES,GROOVY_ECHO,SUPERGRAPHIC_SUNBURST,DRIP_PIECE,STENCIL_SPRAY,PAPEL_PICADO};
+        WASH_BLOOM,RAINBOW_SPLASH,PLUMAGE,PEACOCK,SUNSHINE_STRIPES,GROOVY_ECHO,SUPERGRAPHIC_SUNBURST,DRIP_PIECE,STENCIL_SPRAY,PAPEL_PICADO,
+        DRAGON_SCALE,LEOPARD,SNAKESKIN,SEA_TURTLE,TIGER_STRIPE,HONEYCOMB,MACAW,HUMMINGBIRD,JEWEL_BEETLE,CORAL_REEF,AMMONITE,WATER_RIPPLES,SUNFLOWER_SPIRAL,TREE_RINGS,BYZANTINE_MOSAIC,TALAVERA_TILE,MANDALA,PAISLEY,MOLA,ART_DECO_FANS,CUBIST_SHARDS,BAUHAUS_BLOCKS,OP_ART_BULGE,MEMPHIS_PARTY,PAPER_CUTOUTS,WILDFIRE,AGATE_SLICE,LAVA_FLOW,GEMSTONE,PIXEL_ARCADE};
     /** Signature looks whose sheets overlap from the lowest to the topmost (dark) vinyl; the rest are separate motifs. */
     static boolean isNestedSignature(int style){return isSignature(style)&&!SignatureStylesEngine.botanical(style-COMIC_INK);}
     public static boolean isSignature(int style){for(int id:SIGNATURE_STYLES)if(id==style)return true;return false;}
@@ -71,7 +74,8 @@ public final class VinylStyleSuite {
         "(retired style 68)","(retired style 69)","(retired style 70)","(retired style 71)",
         "Meadow Botanical","(retired style 73)","Blossom Botanical","(retired style 75)",
         "Wash & Bloom","Rainbow Splash","Plumage","Peacock","Sunshine Stripes","Groovy Echo",
-        "Supergraphic Sunburst","Drip Piece","Stencil & Spray","Papel Picado"};
+        "Supergraphic Sunburst","Drip Piece","Stencil & Spray","Papel Picado",
+        "Dragon Scale","Leopard","Snakeskin","Sea Turtle","Tiger Stripe","Honeycomb","Macaw","Hummingbird","Jewel Beetle","Coral Reef","Ammonite","Water Ripples","Sunflower Spiral","Tree Rings","Byzantine Mosaic","Talavera Tile","Mandala","Paisley","Mola","Art Deco Fans","Cubist Shards","Bauhaus Blocks","Op Art Bulge","Memphis Party","Paper Cutouts","Wildfire","Agate Slice","Lava Flow","Gemstone","Pixel Arcade"};
     public static boolean isRetiredStyleId(int id){
         switch(id){
             case RIDGE:case 8:case CONNECTED_LACE:case SCRATCHBOARD:case DELAUNAY_WIREFRAME:
@@ -142,6 +146,8 @@ public final class VinylStyleSuite {
         public PopPosterEngine.Options popPoster=null;
         /** 590: area a designed backdrop may cover (crop shape); null = the subject only. */
         public boolean[] frame=null;
+        /** 592: the palette is a designed theme; photo tones are shared out over all of its colours. */
+        public boolean themeTones=false;
         public Config copy(){Config c=new Config(); c.style=style;c.variant=variant;c.detail=detail;
             c.colorCount=colorCount;c.motifFamily=motifFamily;c.draft=draft;c.widthMm=widthMm;c.leadMm=leadMm;c.weightMm=weightMm;
             c.minimumMm=minimumMm;c.gapMm=gapMm;c.prismaticGapMm=prismaticGapMm;
@@ -152,7 +158,7 @@ public final class VinylStyleSuite {
             c.leadColor=leadColor;c.paper=paper;c.words=words;c.allowed=allowed==null?null:allowed.clone();
             c.popPoster=popPoster==null?null:popPoster.copy();c.mazeContrast=mazeContrast;c.mazeMarkers=mazeMarkers;
             c.mazeStartX=mazeStartX;c.mazeStartY=mazeStartY;c.mazeFinishX=mazeFinishX;c.mazeFinishY=mazeFinishY;
-            c.frame=frame==null?null:frame.clone();
+            c.frame=frame==null?null:frame.clone();c.themeTones=themeTones;
             return c;}
     }
     public static StyleKit.Result generate(int[] pixels,int width,int height,Config c){
@@ -161,6 +167,7 @@ public final class VinylStyleSuite {
             throw new IllegalArgumentException("Invalid layer count for selected style");
         if(c.palette!=null&&(c.palette.length<1||c.palette.length>((isCraft(c.style)||c.style==POSTER_STENCIL)?9:8)))
             throw new IllegalArgumentException("Invalid swatch count");
+        if(c.themeTones&&c.palette!=null&&ThemeTones.applies(c.style))pixels=ThemeTones.apply(pixels,c.allowed,c.palette);
         // Legacy projects may store two layers for GLASS even though lead +
         // two glass colors requires three physical slots. Canonicalize the
         // count without changing the saved values of unrelated styles.
@@ -175,7 +182,7 @@ public final class VinylStyleSuite {
         if(isSignature(c.style)){
             SignatureStylesEngine.Options o=new SignatureStylesEngine.Options();
             o.kind=signatureKind(c.style);o.detail=d;o.colorCount=c.colorCount;o.widthMm=w;o.minCutMm=min;
-            o.gapMm=StyleCutGeometryPreflight.exportGapMm(c.gapMm,min);o.draft=c.draft;o.palette=colors;
+            o.gapMm=StyleCutGeometryPreflight.exportGapMm(c.gapMm,min);o.draft=c.draft;o.palette=colors;o.even=c.themeTones&&colors!=null;
             o.paperArgb=c.paper;o.allowed=c.allowed;o.frame=c.frame;
             result=SignatureStylesEngine.generate(pixels,width,height,o);
         }else if(isPopPoster(c.style)){
@@ -286,7 +293,7 @@ public final class VinylStyleSuite {
                 // 588: Pane detail cuts one image-aware segmentation hierarchy (StainedGlassEngine);
                 // the slider no longer sets the pane budget or base spacing directly. The spacing is
                 // the smallest base pane pitch; GLASS_PANE_CAP bounds the physical pane count.
-                o.detail=f;o.minSpacingMm=GLASS_BASE_SPACING_MM;
+                o.glazed=true;o.detail=f;o.minSpacingMm=GLASS_BASE_SPACING_MM;
                 o.maxPieces=GLASS_PANE_CAP;o.leadMm=Math.max(.60f,c.leadMm);
                 o.leadMode=StainedGlassEngine.LeadMode.UNDERLAY;
                 o.leadArgb=c.leadColor;o.saturationBoost=0f;
@@ -568,7 +575,7 @@ public final class VinylStyleSuite {
             }
             out.layers.add(copy);
         }
-        if(!deferred.isEmpty())windowedRepairs(out,deferred,min,gap,WINDOWED_REPAIR_WORK);
+        if(!deferred.isEmpty())windowedRepairs(out,deferred,min,gap,style==TOPOGRAPHIC?TOPOGRAPHIC_REPAIR_WORK:WINDOWED_REPAIR_WORK);
         return out;
     }
     /** Upper bound on export-time cut preparation for one artwork, in vertices (plus a per-loop
@@ -649,6 +656,8 @@ public final class VinylStyleSuite {
      * backend (deterministic; never wall clock). Calibrated on the SM-T510, where windowed JTS repair
      * costs ~0.7 ms per vertex (~14x a desktop JVM): 40k added 15-30 s per artwork there. */
     static final long WINDOWED_REPAIR_WORK=8_000L;
+    /** 592: Topographic opens at full Detail with eight sheets; its few long contours need more vertices per window. */
+    static final long TOPOGRAPHIC_REPAIR_WORK=40_000L;
     /** Bounded windowed vector repair of sheets whose raster repair is infeasible (a defective group
      * exceeds the grid budget), most findings first. Rounds of warning-centred core tiles (<= 72,
      * <= 4% of the sheet); each round touches only the nesting trees that reach its windows and runs

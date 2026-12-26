@@ -29,6 +29,7 @@ public class StudioActivity extends Activity {
         VinylEngine.Settings fresh=VinylEngine.Settings.defaults();
         fresh.minimumMm=VinylEngine.MINIMUM_CUT_WIDTH_MM;
         fresh.cricutMat=CricutMatPreflight.MAT_12X12; // Explore Air 2 default
+        fresh.paper=0xffffffff; // 592: white mounting surface; cut geometry follows separationBackground
         return fresh;
     }
     private VinylEngine.Settings settings=newProjectSettings();
@@ -315,6 +316,8 @@ public class StudioActivity extends Activity {
     private final boolean[] newStyleManualMemory=new boolean[VinylStyleSuite.NAMES.length];
     /** RC165: distinguishes an explicit choice of photo-auto colors from legacy RC164 auto defaults. */
     private final boolean[] newStylePhotoAutoMemory=new boolean[VinylStyleSuite.NAMES.length];
+    /** 592: the style's swatches began as its designed theme, so photo tones are shared out over all of them. */
+    private final boolean[] newStyleThemeMemory=new boolean[VinylStyleSuite.NAMES.length];
     private final int[] newStyleDetailMemory=new int[VinylStyleSuite.NAMES.length];
     private final int[] newStyleSmoothingMemory=new int[VinylStyleSuite.NAMES.length];
     private final int[] newStyleVariantMemory=new int[VinylStyleSuite.NAMES.length];
@@ -432,6 +435,10 @@ public class StudioActivity extends Activity {
     private int tessellationStyle=TessellationEngine.VORONOI, tessLayerCount=5,tessDetail=70,tessSelectedLayer=-1;
     private float tessGapMm=.36f,tessEdge=.65f;
     private String tessPalette="Portrait";
+    /** 592: swatches began as the theme of the chosen cell or mosaic style. */
+    private static final String STYLE_THEME="Style theme";
+    /** The photo is translated into the swatches (ThemeTones); editing a swatch keeps that, photo colours end it. */
+    private boolean tonalTheme=false,cellTheme=false;
     private MultiColorStippleEngine.Options stippleSettings=new MultiColorStippleEngine.Options();
     private boolean stippleHighlightCollisions=false;
     private boolean stippleActive(){return tessellationMode&&tessellationStyle==TessellationEngine.STIPPLE;}
@@ -1216,7 +1223,9 @@ public class StudioActivity extends Activity {
     private boolean autoSilhouetteColorManual=false;
     private void updateAutomaticSnipFoundation(int[] swatches,int[] pixels,boolean alreadyRendering){
         if(autoSilhouetteColorManual||!underlayRequested()||swatches==null||swatches.length==0)return;
-        int candidate=FoundationColorPolicy.bestColor(swatches,swatches.length,pixels,false);
+        // 592: the first sheet under Shapes and Lines is white unless the user picks its colour;
+        // process colours and thin lines need a white ground, a photo colour muddies them.
+        int candidate=alternateActive()?FoundationColorPolicy.bestColor(swatches,swatches.length,pixels,false):AutoSilhouetteUnderlay.DEFAULT_COLOR;
         if(candidate==autoSilhouetteColor)return;
         autoSilhouetteColor=candidate;
         if(photo!=null)projectSession.markEdited();
@@ -2216,17 +2225,19 @@ public class StudioActivity extends Activity {
             newStyleColors=all.clone();newStyleHueBaseColors=all.clone();newStyleHueDegrees=0;
             newStylePaletteRanks=SmartPaletteReduction.identity(9);
             newStyleMatchVinyl=true;newStylePhotoAutoMemory[newStyleId]=false;
+            if("photo".equals(key))newStyleThemeMemory[newStyleId]=false; // photo swatches meet the photo's own colours
             rememberNewStylePalette();requestAlternate();
         }else if(tessellationMode||layeredCellMode){
             int[] full=base.length==8?base:specialtyProcessColors();
             setTessBasePalette(specialtyPhysicalPalette(key,full));
+            if("photo".equals(key))cellTheme=false;
             tessPalette=key;requestAlternate();
         }else if(tonalStencilMode){
             if("photo".equals(key)){
                 // The true photo-derived colors are the quantizer's source
                 // cluster means, not a stale eight-chip Prepare palette.
                 Arrays.fill(tonalColorOverrides,0);tonalPaletteRanks=SmartPaletteReduction.identity(8);
-                tonalMatchMyVinyl=false;
+                tonalMatchMyVinyl=tonalTheme=false;
             }else{
                 int[] full=base.length==8?base:specialtyProcessColors();
                 int[] chosen=PaletteStylePolicy.arrange(PaletteStylePolicy.STENCIL,
@@ -2353,14 +2364,17 @@ public class StudioActivity extends Activity {
         requestRender();
     }
     private void applyHalftoneStyle(int style){checkpoint();rememberNewStylePalette();discardCutReadyStages();applyStyleSelection(StyleSelection.HALFTONE);newStyleResult=null;newStyleVectors=null;
+        if(settings.paper==VinylEngine.DEFAULT_SURFACE)settings.paper=0xffffffff;
+        if(!autoSilhouetteColorManual)autoSilhouetteColor=AutoSilhouetteUnderlay.DEFAULT_COLOR;
         float w=VinylEngine.toInches(settings.widthMm);
         float h=imageW>0?w*imageH/(float)imageW:w*1.25f;
-        chosenProfile=VinylSizing.BALANCED;
+        chosenProfile=VinylSizing.DETAIL; // 592: styles open at their finest cut-safe detail
         GlobalPatternSelection.apply(settings,style,chosenProfile,w,h);
+        final float finest=settings.masterSpacingMm;
         AutoPhotoTuner.Suggestion start=selectionSuggestion(LineArtEngine.isLineStyle(style)?
             AutoPhotoTuner.LINES:AutoPhotoTuner.SHAPES);
         if(start!=null){
-            settings.masterSpacingMm=Math.max(cutMinimumMm(),start.spacingMm);
+            settings.masterSpacingMm=Math.max(cutMinimumMm(),Math.min(finest,start.spacingMm));
             settings.masterContrast=start.screenContrast;
             if(LineArtEngine.isLineStyle(style)){
                 settings.lineMaxFraction=start.lineWidth;
@@ -3132,16 +3146,15 @@ public class StudioActivity extends Activity {
             // live tessellation/Stipple bank (584 leaked edited Stipple swatches and their hue into
             // Tessellation Portrait). Identical to 584 when that bank was never edited.
             newStyleColors=CamouflagePalette.defaults(id,expandNewStyleSwatches(DEFAULT_TESS_COLORS.clone()));
-            int preferred=id==VinylStyleSuite.POP_PANELS?4:
-                (id==VinylStyleSuite.POSTER_STENCIL||VinylStyleSuite.isCraft(id))?9:
-                id==VinylStyleSuite.TESSELLATION_MOTIF?8:6;
-            newStyleColorCount=Math.max(NewStyleColorSlots.minimumSelectable(id),
-                Math.min(NewStyleColorSlots.maximumSelectable(id),preferred));
+            // 592: every style opens with all of its sheets and its own colour theme.
+            newStyleColorCount=NewStyleColorSlots.maximumSelectable(id);
             newStyleMatchVinyl=useCamoDefaults;
+            final int[] theme=StyleThemes.theme(id,newStyleVariant,newStyleColorCount);
+            if(theme!=null){newStyleColors=theme;newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;newStyleThemeMemory[id]=true;}
             if(VinylStyleSuite.isSignature(id)){
-                final int kind=VinylStyleSuite.signatureKind(id);newStyleColorCount=SignatureStylesEngine.preferredSheets(kind);
+                final int kind=VinylStyleSuite.signatureKind(id);newStyleColorCount=SignatureStylesEngine.maxSheets(kind);
                 int[] design=SignatureStylesEngine.designPalette(kind,newStyleColorCount);
-                if(design!=null){System.arraycopy(design,0,newStyleColors,0,design.length);newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;}
+                if(design!=null){System.arraycopy(design,0,newStyleColors,0,design.length);newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;newStyleThemeMemory[id]=true;}
             }
             if(VinylStyleSuite.isMaze(id)){
                 newStyleColors[0]=id==VinylStyleSuite.MULTILAYER_MAZE?0xfff2dfb8:0xff161616;
@@ -3180,6 +3193,11 @@ public class StudioActivity extends Activity {
         boolean changed=newStyleVariant!=pattern;
         if(changed){
             checkpoint();
+            // An untouched theme follows the layout: every tessellation has its own.
+            final int[] before=StyleThemes.theme(newStyleId,newStyleVariant,newStyleColorCount);
+            if(newStyleThemeMemory[newStyleId]&&newStyleHueDegrees==0&&Arrays.equals(before,newStyleColors)){
+                newStyleColors=StyleThemes.theme(newStyleId,pattern,newStyleColorCount);newStyleHueBaseColors=newStyleColors.clone();
+            }
             newStyleVariant=pattern;
             newStyleVariantMemory[VinylStyleSuite.TESSELLATION_MOTIF]=pattern;
         }
@@ -3686,7 +3704,7 @@ public class StudioActivity extends Activity {
      *  This changes only paperArgb, never the physical swatch order. */
     private void mountingSurfaceChoices(LinearLayout parent){
         LinearLayout row=horizontal(parent);
-        final int[] tones={0xfffaf9f6,0xfff4e7ce,0xff18191e,settings.paper};
+        final int[] tones={0xffffffff,0xfff4e7ce,0xff18191e,settings.paper};
         final String[] names={"White","Cream","Black","Custom"};
         for(int i=0;i<tones.length;i++){
             final int index=i;
@@ -3726,7 +3744,7 @@ public class StudioActivity extends Activity {
                     if(!freezeRenderedNewStylePalette())return;
                     // freeze makes manual=true; stay in manual mode on this action.
                 }else{
-                    newStyleMatchVinyl=false;
+                    newStyleMatchVinyl=false;newStyleThemeMemory[newStyleId]=false;
                 }
                 newStylePhotoAutoMemory[newStyleId]=!newStyleMatchVinyl;
                 selectedPaletteKey="";
@@ -4695,8 +4713,18 @@ public class StudioActivity extends Activity {
             if(!"Custom".equals(tessPalette))tessPalette="Photo-derived";
             stippleOrderNormalize();}
         else if(isLayeredSpecialtyId(idx)){tessSelectedLayer=-1;}
-        else if(idx==8||idx==9){tessellationStyle=idx==8?TessellationEngine.VORONOI:TessellationEngine.GRID_MOTIF;tessSelectedLayer=-1;}
-        else if(idx==6){tonalSelectedLayer=-1;}
+        else if(idx==8||idx==9){reduceTessPalette(8);tessLayerCount=8;tessellationStyle=idx==8?TessellationEngine.VORONOI:TessellationEngine.GRID_MOTIF;tessSelectedLayer=-1;}
+        else if(idx==6){tonalLayerCount=8;tonalSelectedLayer=-1;}
+        // 592: a style brings its own colour theme unless the user has chosen the swatches.
+        final int[] theme=StyleThemes.specialty(idx);
+        if(theme!=null&&idx!=6&&("Portrait".equals(tessPalette)||"Photo-derived".equals(tessPalette)||STYLE_THEME.equals(tessPalette))){
+            setTessBasePalette(theme);tessPalette=STYLE_THEME;cellTheme=true;selectedPaletteKey="";
+        }
+        if(idx==6){
+            boolean untouched=true;for(int c:tonalColorOverrides)untouched&=c==0;
+            if(untouched){System.arraycopy(theme,0,tonalColorOverrides,0,8);tonalPaletteRanks=SmartPaletteReduction.identity(8);
+                tonalHueDegrees=0;tonalMatchMyVinyl=true;tonalTheme=true;selectedPaletteKey="";}
+        }
         AutoPhotoTuner.Suggestion start=selectionSuggestion(
             idx==18?AutoPhotoTuner.STIPPLE:isLayeredSpecialtyId(idx)?AutoPhotoTuner.LAYERED:
             idx==8||idx==9?AutoPhotoTuner.TESSELLATION:idx<=5?AutoPhotoTuner.CONTINUOUS:
@@ -4705,11 +4733,12 @@ public class StudioActivity extends Activity {
             if(idx==18){stippleSettings.adaptiveCoverage=true;stippleSettings.pointDensity=PercentControlLimits.pointDensity(start.stippleDensity);
                 stippleSettings.dotSize=PercentControlLimits.dotSize(start.stippleSize);stippleSettings.targetCoverage=start.stippleFill;}
             else if(isLayeredSpecialtyId(idx)){layeredColumns=start.layeredColumns;layeredPhotoDetail=start.layeredPhotoDetail;}
-            else if(idx==8||idx==9){tessDetail=start.mosaicDetail;tessEdge=start.mosaicEdge;}
+            else if(idx==8||idx==9)tessEdge=start.mosaicEdge;
             else if(idx<=5)continuousDensity=start.continuousDetail;
-            else if(idx==6)tonalDetailByCount[tonalLayerCount]=start.tonalDetail;
             else if(idx==7)mazeGrid=start.mazeGrid;
         }
+        if(idx==8||idx==9)tessDetail=100;
+        if(idx==6)tonalDetailByCount[tonalLayerCount]=100;
         if(isLayeredSpecialtyId(idx)){
             // New selections begin at the highest physically allowed photographic
             // fidelity. User edits made afterward are never reset by rendering.
@@ -4726,7 +4755,8 @@ public class StudioActivity extends Activity {
                 // A new style selection is an explicit reset point. Arrange
                 // the current candidates once; slider edits, paper and saves
                 // never silently reassign the physical colour sheets.
-                setTessBasePalette(OpaqueOverlayPhotoPalette.arrange(
+                // A style theme already runs from its dark base sheet to its lightest one.
+                if(!STYLE_THEME.equals(tessPalette))setTessBasePalette(OpaqueOverlayPhotoPalette.arrange(
                     tessColors,tessLayerCount,preparedPhotoColorPixels));
             }
         }
@@ -5185,7 +5215,7 @@ public class StudioActivity extends Activity {
                     else if(offsetCellMode||layeredSolidBase)
                         candidate=FoundationColorPolicy.anchorPhotoPalette(candidate,layerCount,pixels,false);
                     setTessBasePalette(candidate);
-                    tessPalette="Photo suggested";
+                    tessPalette="Photo suggested";cellTheme=false;
                     setTool(2);requestAlternate();
                     toast(getString(R.string.ui_photo_colors_suggested_match_swatches_to));
                 });
@@ -5577,6 +5607,7 @@ public class StudioActivity extends Activity {
         // M4 gap contract: design to the same weed gap the cut-ready stage and export enforce.
         config.gapMm=VinylStyleSuite.generationGapMm(settings.bridgeMm,cutMinimumMm());
         config.leadColor=newStyleColors[0];config.words=newStyleWords;
+        config.themeTones=newStyleMatchVinyl&&newStyleThemeMemory[newStyleId];
         if(config.style==VinylStyleSuite.TESSELLATION_MOTIF||
             !NewStyleColorSlots.multi(config.style)||newStyleMatchVinyl)
             config.palette=NewStyleColorSlots.fixedPalette(config.style,config.variant,
@@ -5815,6 +5846,8 @@ public class StudioActivity extends Activity {
         // tonalMatchMyVinyl itself, racing with palette edits that System.arraycopy into the array.
         final int[] requestedTonalColors=tonalColorOverrides.clone();
         final boolean requestedTonalMatch=tonalMatchMyVinyl;
+        final boolean themeTones=(tessellationMode||layeredCellMode)&&!stippleActive()&&cellTheme;
+        final boolean tonalThemeTones=tonalTheme&&tonalMatchMyVinyl&&tonalHueDegrees==0;
         final boolean removeWhite=tonalAutoWhiteBackground;
         final boolean useMarks=settings.registration;
         final int markStyle=settings.markStyle;
@@ -5861,6 +5894,7 @@ public class StudioActivity extends Activity {
                             small.getPixels(colors,0,w,0,0,w,h);
                         }finally{if(small!=prepared)small.recycle();}
                     }
+                    if(themeTones)colors=ThemeTones.apply(colors,null,Arrays.copyOf(mosaicColors,Math.min(mosaicColors.length,mosaicCount)));
                     TessellationEngine.Options opts=tessMode?new TessellationEngine.Options():null;
                     if(tessMode){opts.style=mosaicStyle;opts.layerCount=mosaicCount;opts.detail=draft?Math.min(mosaicDetail,35):mosaicDetail;
                     opts.gapMm=mosaicGap;opts.edgeEmphasis=mosaicEdge;opts.colors=mosaicColors;
@@ -6018,6 +6052,7 @@ public class StudioActivity extends Activity {
                     // Physical-area threshold, rather than hardcoded input pixels.
                     options.minimumIslandPixels=PhysicalFeatureRules.minimumIslandPixels(
                         0.10f,smallW,smallH,width,width*smallH/(float)smallW);
+                    if(tonalThemeTones&&options.matchVinylPalette)pixels=ThemeTones.apply(pixels,null,Arrays.copyOf(options.colors,count));
                     tones=MultilayerStencilEngine.generate(pixels,smallW,smallH,options);
                 }
                 if(token!=alternateGeneration)return;
@@ -8000,7 +8035,7 @@ public class StudioActivity extends Activity {
     private void applyTonalPalette(int paletteId){
         if(paletteId<0){
             checkpoint();Arrays.fill(tonalColorOverrides,0);tonalPaletteRanks=SmartPaletteReduction.identity(8);
-            tonalMatchMyVinyl=false;selectedPaletteKey="photo";
+            tonalMatchMyVinyl=tonalTheme=false;selectedPaletteKey="photo";
         }else{
             int[] colors=ColorWorkspacePalette.selectForSurface(
                 VinylPalettes.get(paletteId,8),tonalLayerCount,settings.paper);
@@ -10100,7 +10135,7 @@ public class StudioActivity extends Activity {
         tonalHueDegrees=0;tonalMatchMyVinyl=false;
         tessColors=new int[]{0xff24252c,0xff71485e,0xffb36e89,0xffe3aa9e,
             0xfff1d6ba,0xff7695b1,0xff694b9d,0xffd87b45};
-        tessHueDegrees=0;tessHueBaseColors=tessColors.clone();tessPalette="Portrait";
+        tessHueDegrees=0;tessHueBaseColors=tessColors.clone();tessPalette="Portrait";tonalTheme=cellTheme=false;
         tessPaletteRanks=SmartPaletteReduction.identity(8);newStylePaletteRanks=SmartPaletteReduction.identity(9);
         Arrays.fill(layeredLayerFamilies,-1);
         Arrays.fill(tonalColorOverrides,0);tonalPaletteRanks=SmartPaletteReduction.identity(8);tonalBaseSource=-1;tonalAutoWhiteBackground=true;tonalCutLayerPreview=true;tonalIncludeSourcePhoto=false;continuousStrokeMm=.35f;
@@ -11871,6 +11906,7 @@ public class StudioActivity extends Activity {
                 entry.put("paletteRanks",paletteRanksJson(SmartPaletteReduction.validRanks(newStyleRankMemory[i],9)));
                 entry.put("manual",newStyleManualMemory[i]);
                 entry.put("explicitPhotoAuto",newStylePhotoAutoMemory[i]);
+                entry.put("themeTones",newStyleThemeMemory[i]);
                 entry.put("detail",newStyleDetailMemory[i]);
                 entry.put("variant",newStyleVariantMemory[i]);
                 entry.put("weight",newStyleWeightMemory[i]);
@@ -11936,7 +11972,7 @@ public class StudioActivity extends Activity {
             parkedJson.put(item);
         }
         out.put("parkedVinylLayers",parkedJson);
-        out.put("tessellationPalette",tessPalette);
+        out.put("tessellationPalette",tessPalette);out.put("tonalTheme",tonalTheme);out.put("cellTheme",cellTheme);
         JSONArray colors=new JSONArray();for(int c:tessColors)colors.put(c);out.put("tessellationColors",colors);
         JSONArray hueBase=new JSONArray();for(int c:tessHueBaseColors)hueBase.put(c);
         out.put("tessellationHueBaseColors",hueBase);out.put("tessellationHueDegrees",tessHueDegrees);
@@ -12245,7 +12281,7 @@ public class StudioActivity extends Activity {
         }
         JSONArray memories=json.optJSONArray("newStylePaletteMemory");
         for(int i=0;i<VinylStyleSuite.NAMES.length;i++){
-            newStylePaletteMemory[i]=null;newStyleHueMemory[i]=null;newStyleRankMemory[i]=null;newStyleCountMemory[i]=0;newStyleManualMemory[i]=false;
+            newStylePaletteMemory[i]=null;newStyleHueMemory[i]=null;newStyleRankMemory[i]=null;newStyleCountMemory[i]=0;newStyleManualMemory[i]=false;newStyleThemeMemory[i]=false;
             newStylePhotoAutoMemory[i]=false;
             newStyleSettingsSaved[i]=false;
             // D19: Confetti geometry memory is per project. Without a saved entry it must
@@ -12271,6 +12307,7 @@ public class StudioActivity extends Activity {
                     Math.min(NewStyleColorSlots.maximumSelectable(i),item.optInt("count",6)));
                 newStyleManualMemory[i]=item.optBoolean("manual",false);
                 newStylePhotoAutoMemory[i]=item.optBoolean("explicitPhotoAuto",false);
+                newStyleThemeMemory[i]=item.optBoolean("themeTones",false); // older projects keep their exact artwork
                 newStyleDetailMemory[i]=Math.max(0,Math.min(100,item.optInt("detail",55)));
                 newStyleVariantMemory[i]=NewStyleVariantPolicy.restore(i,item.optInt("variant",0));
                 newStyleSmoothingMemory[i]=OrganicFlowCutSmoother.DEFAULT; // Legacy setting retained in JSON only
@@ -12403,7 +12440,7 @@ public class StudioActivity extends Activity {
         JSONArray familyValues=json.optJSONArray("layeredLayerFamilies");
         if(familyValues!=null)for(int i=0;i<Math.min(8,familyValues.length());i++)
             layeredLayerFamilies[i]=Math.max(-1,Math.min(LayeredCellPortraitEngine.SCALLOP,familyValues.optInt(i,-1)));
-        tessPalette=json.optString("tessellationPalette","Portrait");
+        tessPalette=json.optString("tessellationPalette","Portrait");tonalTheme=json.optBoolean("tonalTheme",false);cellTheme=json.optBoolean("cellTheme",false);
         if(layeredBackground>=tessLayerCount)layeredBackground=-1;
         tessPaletteRanks=loadPaletteRanks(json.optJSONArray("tessPaletteRanks"),8);
         JSONArray tessSaved=json.optJSONArray("tessellationColors");

@@ -39,7 +39,7 @@ final class NewStyleGeometryMemo {
     }
     private static boolean f(float a,float b){return Float.floatToIntBits(a)==Float.floatToIntBits(b);}
     static boolean same(VinylStyleSuite.Config a,VinylStyleSuite.Config b){
-        return a.style==b.style&&a.variant==b.variant&&a.detail==b.detail&&a.colorCount==b.colorCount&&a.motifFamily==b.motifFamily&&a.draft==b.draft&&
+        return a.style==b.style&&a.variant==b.variant&&a.detail==b.detail&&a.colorCount==b.colorCount&&a.motifFamily==b.motifFamily&&a.draft==b.draft&&a.themeTones==b.themeTones&&
             f(a.widthMm,b.widthMm)&&f(a.leadMm,b.leadMm)&&f(a.weightMm,b.weightMm)&&f(a.minimumMm,b.minimumMm)&&f(a.gapMm,b.gapMm)&&
             f(a.prismaticGapMm,b.prismaticGapMm)&&f(a.flowStrength,b.flowStrength)&&a.organicSmoothing==b.organicSmoothing&&
             f(a.trioSpacingMm,b.trioSpacingMm)&&a.trioOrganic==b.trioOrganic&&a.prismaticIrregularity==b.prismaticIrregularity&&

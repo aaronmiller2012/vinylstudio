@@ -21,10 +21,10 @@ public final class StyleRetirementRC166Test {
         require(VinylStyleSuite.restoredStyleId(VinylStyleSuite.FISHNET)==VinylStyleSuite.FISHNET,"Fishnet removed");
         require(VinylStyleSuite.restoredStyleId(VinylStyleSuite.CROCHET)==VinylStyleSuite.CROCHET,"Crochet removed");
         require(TessellationMotifEngine.PATTERNS.length==37,"Extended variant table incomplete");
-        require(TessellationMotifEngine.ACTIVE_PATTERN_COUNT==28,"Expected 28 active tessellations");
+        require(TessellationMotifEngine.ACTIVE_PATTERN_COUNT==22,"Expected 22 active tessellations");
         for(int i=0;i<37;i++){
             final int pattern=i;
-            if(i<18){
+            if(i<18&&i!=8&&i!=9){ // 592 retired 8 and 9 as well
                 require(TessellationMotifEngine.selectablePattern(i),"Active variant retired "+i);
                 require(NewStyleVariantPolicy.restore(VinylStyleSuite.TESSELLATION_MOTIF,i)==i,"Variant renumbered "+i);
                 require(StudioThumbnailRegistry.tessellationVariant(StudioThumbnailRegistry.tessellationKey(i))==i,"Thumbnail changed "+i);
@@ -46,6 +46,6 @@ public final class StyleRetirementRC166Test {
             require(TessellationMotifEngine.selectablePattern(next),"Cycle reached retired variant");
         }
         require(StudioThumbnailRegistry.allKeys().size()==StudioThumbnailRegistry.TOP_LEVEL_COUNT+StudioThumbnailRegistry.TESSELLATION_COUNT,"Unexpected picker thumbnail count");
-        System.out.println("PASS RC166: 2 retired craft IDs, 9 reserved tessellation variants, safe restoration and current active thumbnails");
+        System.out.println("PASS RC166: 2 retired craft IDs, 15 reserved tessellation variants, safe restoration and current active thumbnails");
     }
 }

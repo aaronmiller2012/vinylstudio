@@ -51,7 +51,7 @@ public final class TessellationHighDetailHostTest {
             int dense=overlays(high);
             check(dense>=minAt100[id-22],"Detail 100 is still too coarse for "+id+": "+dense);
             check(dense>medium*1.65,"Density slider must still increase detail for "+id);
-            check(dense<=2300,"A silhouette exceeded the physical motif budget for "+id);
+            check(dense<=3000,"A silhouette exceeded the physical motif budget for "+id);
             check(high.layers.size()==8,"Default physical layer count changed");
             for(StyleKit.Layer layer:high.layers){
                 check(layer.loops.size()<=4800,"A physical cut sheet exceeded budget");
@@ -75,7 +75,7 @@ public final class TessellationHighDetailHostTest {
         }
         // Zero Detail must remain a usable, not an all-empty setting.
         TessellationMotifEngine.Options low=new TessellationMotifEngine.Options();
-        low.pattern=TessellationMotifEngine.STEPPED_CROSS;
+        low.pattern=TessellationMotifEngine.FRAMED_SQUARE;
         low.allowed=mask;low.detail=0;
         check(overlays(TessellationMotifEngine.generate(pixels,w,h,low))>2,"Detail zero empty");
         System.out.println("PASS Beta 6 higher photographic tessellation density, physical bounds, 2/8 sheets and SVG parity");

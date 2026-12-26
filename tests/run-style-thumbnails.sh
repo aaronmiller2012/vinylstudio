@@ -9,7 +9,7 @@ T="$(mktemp -d)";trap 'rm -rf "$T"' EXIT
 JAR="${VINYL_JTS_JAR:-$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -type f -name jts-core-1.20.0.jar -print -quit)}"
 [[ -f "$JAR" ]] || { echo 'jts-core-1.20.0.jar not found; build the app once or set VINYL_JTS_JAR' >&2; exit 1; }
 mkdir -p "$OUT"
-javac -J-Xmx700m -nowarn -cp "$JAR" -sourcepath app/src/main/java:tests:tests/vector-android-stubs -d "$T" tests/thumbnails/StyleThumbnailGen.java 2>&1 | { grep -v '^Note:' || true; }
+javac -J-Xmx700m -nowarn -cp "$JAR" -sourcepath app/src/main/java:tests:tests/vector-android-stubs:tests/android-host-stubs -d "$T" tests/thumbnails/StyleThumbnailGen.java 2>&1 | { grep -v '^Note:' || true; }
 pids=()
 for part in "multilayer" "shape line single art" "maze signature tess"; do
   # shellcheck disable=SC2086

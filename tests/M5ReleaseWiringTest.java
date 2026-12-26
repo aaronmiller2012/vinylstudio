@@ -21,6 +21,8 @@ public final class M5ReleaseWiringTest {
     static int loops(StyleKit.Result r){int n=0;for(StyleKit.Layer l:r.layers)n+=l.loops.size();return n;}
     static int holes(StyleKit.Result r){return M4ArtBench.topology(r)[1];}
 
+    /** Detail 70: at the opening Detail of 100 (592) both sizes already sit at the 0.8 mm cutter limit. */
+    static VinylStyleSuite.Config diagonal(M4ArtBench.Photo p,float mm){VinylStyleSuite.Config c=M4ArtBench.suiteConfig(VinylStyleSuite.PRISMATIC_DIAGONAL,p,mm,.8f,.5f);c.detail=70;return c;}
     public static void main(String[] a)throws Exception{
         try{VectorBooleanEngine.install(new JtsVectorBooleanBackend());}catch(Throwable t){throw new AssertionError("JTS backend required",t);}
         M4ArtBench.Photo face=photo("syn-glasses",240),dark=photo("syn-deep-shadow",240);
@@ -35,8 +37,8 @@ public final class M5ReleaseWiringTest {
         check(!SuiteCutStage.prepare(cro,VinylStyleSuite.CROCHET,.8f,.5f).repair.any(),"Crochet production output needs no cut repair");
 
         // Diagonal size-aware pitch: above 6 in the ribbon count grows with size (560 held it flat).
-        int d6=loops(VinylStyleSuite.generate(face.argb,face.w,face.h,M4ArtBench.suiteConfig(VinylStyleSuite.PRISMATIC_DIAGONAL,face,152.4f,.8f,.5f)));
-        int d11=loops(VinylStyleSuite.generate(face.argb,face.w,face.h,M4ArtBench.suiteConfig(VinylStyleSuite.PRISMATIC_DIAGONAL,face,279.4f,.8f,.5f)));
+        int d6=loops(VinylStyleSuite.generate(face.argb,face.w,face.h,diagonal(face,152.4f)));
+        int d11=loops(VinylStyleSuite.generate(face.argb,face.w,face.h,diagonal(face,279.4f)));
         System.out.println("     Diagonal loops 6 in "+d6+", 11 in "+d11);
         check(d11>=d6*1.25f,"Prismatic Diagonal production route uses size-aware pitch above 6 in");
 

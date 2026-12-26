@@ -8,7 +8,7 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /**
- * Builds 590 and 591: physical and contract checks for every signature look.
+ * Builds 590 to 592: physical and contract checks for every signature look.
  * Args: first and last style ID (retired numbers in between are skipped).
  */
 public final class SignatureStylesTest {

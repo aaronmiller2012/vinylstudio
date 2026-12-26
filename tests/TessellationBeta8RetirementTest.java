@@ -23,21 +23,21 @@ public final class TessellationBeta8RetirementTest {
                 catch(IllegalArgumentException expected){}
             }
         }
-        require(active==28&&TessellationMotifEngine.ACTIVE_PATTERN_COUNT==28,"Expected 28 active styles");
+        require(active==22&&TessellationMotifEngine.ACTIVE_PATTERN_COUNT==22,"Expected 22 active styles");
         require(TessellationMotifEngine.PATTERN_SLOT_COUNT==37&&TessellationMotifEngine.PATTERNS.length==37,"Persistent IDs shifted");
         require(StudioThumbnailRegistry.allKeys().size()==StudioThumbnailRegistry.TOP_LEVEL_COUNT+StudioThumbnailRegistry.TESSELLATION_COUNT,"Thumbnail registry count changed");
         HashSet<Integer> cycled=new HashSet<>();
         int variant=0;
-        for(int i=0;i<28;i++){
+        for(int i=0;i<22;i++){
             variant=NewStyleVariantPolicy.next(VinylStyleSuite.TESSELLATION_MOTIF,variant);
             require(TessellationMotifEngine.selectablePattern(variant),"Cycle visited removed style");
             require(cycled.add(variant),"Cycle duplicated style before wrap");
         }
-        require(variant==0&&cycled.size()==28,"Cycle did not visit all active styles exactly once");
+        require(variant==0&&cycled.size()==22,"Cycle did not visit all active styles exactly once");
         for(int id:removed){
             require(TessellationMotifEngine.retiredPattern(id),"Crossed-out style still active: "+id);
             require(NewStyleVariantPolicy.next(VinylStyleSuite.TESSELLATION_MOTIF,id)!=id,"Cycle stayed on retired ID "+id);
         }
-        System.out.println("PASS Beta8: five requested variants retired; 28 selectable; safe project migration, thumbnail and cycle contracts");
+        System.out.println("PASS Beta8: five requested variants retired; 22 selectable; safe project migration, thumbnail and cycle contracts");
     }
 }

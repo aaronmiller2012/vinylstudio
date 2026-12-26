@@ -22,22 +22,11 @@ final class TessellationTuning {
     static final float SIZE_EXPONENT=.5f;
     /** Fraction of the reference-layout density boost (1 + .9 Detail) given to classic layouts. */
     static final float LEGACY_DENSITY=1f;
-    /**
-     * Classic layouts that keep 583's Detail density. Screened per pattern on the portrait
-     * matrix with every other 584 change in place: for these the boost lowered whole-image SSIM
-     * (Hexagon -0.06, Trihexagonal -0.03, Snub trihexagonal -0.011, Pentagonal weave -0.006,
-     * Rhombitrihexagonal -0.003, Octagon + square -0.002) because the fixed-width grout and the
-     * small secondary tiles take a larger share of the face. Every other classic layout gained.
-     */
-    static boolean classicDensityBoost(int pattern){
-        switch(pattern){
-            case TessellationMotifEngine.HEXAGON: case TessellationMotifEngine.TRIHEX:
-            case TessellationMotifEngine.OCTAGON_SQUARE: case TessellationMotifEngine.PENTAGON_WEAVE:
-            case TessellationMotifEngine.RHOMBITRIHEX: case TessellationMotifEngine.SNUB_TRIHEX:
-                return false;
-            default: return true;
-        }
-    }
+    /** 592: every classic layout gets the full density; {@link #EDGE_SPLIT} recovers the features that
+     * 584 lost to grout in Hexagon, Trihexagonal and the other layouts with small secondary tiles. */
+    static boolean classicDensityBoost(int pattern){return true;}
+    /** Lightness step (0..1) inside one tile from which it is cut in two along the photo edge. */
+    static final float EDGE_SPLIT=.13f;
     /** Half-width (mm) the smallest tile of a pattern must keep after the weed-gap inset. */
     static final float FEATURE_HALF_WIDTH_MM=.45f;
     /** A tile (or silhouette-clipped piece) whose cut area would be under this many mm2 after

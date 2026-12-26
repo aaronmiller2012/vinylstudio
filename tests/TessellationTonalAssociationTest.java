@@ -46,7 +46,7 @@ public final class TessellationTonalAssociationTest {
                 "Non-deterministic tessellation output: "+style);
             ran++;
         }
-        require(ran==28,"Expected exactly 28 active tessellation renderers");
+        require(ran==22,"Expected exactly 22 active tessellation renderers");
         TessellationMotifEngine.Options o=opts(TessellationMotifEngine.SQUARE);
         TessellationToneMapper tonal=new TessellationToneMapper(input,o,true);
         // Exact skin-tone and blue/green color matches must remain tied to

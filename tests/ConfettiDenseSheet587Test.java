@@ -36,7 +36,9 @@ public final class ConfettiDenseSheet587Test {
             AutoPhotoTuner.Stats stats=AutoPhotoTuner.analyze(sample,sd[0],sd[1],null,false);
             PhotoStyleDefaults.Initial init=PhotoStyleDefaults.forNewStyle(style,stats,MIN,WIDTH_MM);
             VinylStyleSuite.Config cfg=new VinylStyleSuite.Config();
-            cfg.style=style;cfg.widthMm=WIDTH_MM;cfg.detail=init.detail;cfg.minimumMm=MIN;cfg.draft=false;
+            cfg.style=style;cfg.widthMm=WIDTH_MM;
+            // The Detail at which 586 opened these two styles; since 592 they open at 100 (checked below).
+            cfg.detail=Math.max(25,Math.min(90,Math.round(82+(Math.max(0,Math.min(1,.56f*stats.edge+.44f*stats.contrast))-.40f)*18)));cfg.minimumMm=MIN;cfg.draft=false;
             cfg.weightMm=init.weightMm;cfg.leadMm=init.leadMm;cfg.variant=0;
             cfg.gapMm=VinylStyleSuite.generationGapMm(BRIDGE,MIN);
             cfg.colorCount=pal.length;cfg.palette=new int[pal.length];
@@ -60,6 +62,9 @@ public final class ConfettiDenseSheet587Test {
             }
             System.out.println(line);
             if(!measure)check(w.isEmpty(),VinylStyleSuite.NAMES[style]+": "+w.size()+" cut-geometry findings on the dense Confetti sheets");
+            if(!measure){cfg.detail=init.detail;
+                int open=StyleCutGeometryPreflight.inspect(SuiteCutStage.prepare(VinylStyleSuite.generate(px,d[0],d[1],cfg),style,MIN,BRIDGE).cut,Math.max(.2f,MIN),minGap,500).size();
+                check(init.detail==100&&open==0,VinylStyleSuite.NAMES[style]+": "+open+" findings at the opening Detail "+init.detail);}
         }
         System.out.println(measure?"measured":"PASS 587 Confetti dense sheets: no finding, area within 1 % and pieces within 2 % of 586");
     }

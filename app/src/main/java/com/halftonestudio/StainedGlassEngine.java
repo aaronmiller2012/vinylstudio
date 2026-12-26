@@ -38,9 +38,11 @@ public final class StainedGlassEngine {
         public float minGapMm = .50f;
         public float gamma = 1f, contrast = 1f;
         public long seed = 7;
+        /** 592: glazier layout (GlassGlazing): rounded, divided panes, quarries and a border. */
+        public boolean glazed = false;
         public int paperArgb = 0xffffffff;
         public boolean[] allowed = null;
-        public Options copy() { Options o = new Options(); o.widthMm = widthMm; o.glassColors = glassColors; o.palette = palette; o.minSpacingMm = minSpacingMm; o.maxSpacingMm = maxSpacingMm; o.edgeBias = edgeBias; o.maxPieces = maxPieces; o.detail = detail; o.relaxIterations = relaxIterations; o.leadMm = leadMm; o.frameMm = frameMm; o.leadMode = leadMode; o.leadArgb = leadArgb; o.saturationBoost = saturationBoost; o.minPieceAreaMm2 = minPieceAreaMm2; o.minNeckMm = minNeckMm; o.minGapMm = minGapMm; o.gamma = gamma; o.contrast = contrast; o.seed = seed; o.paperArgb = paperArgb; o.allowed = allowed; return o; }
+        public Options copy() { Options o = new Options(); o.widthMm = widthMm; o.glassColors = glassColors; o.palette = palette; o.minSpacingMm = minSpacingMm; o.maxSpacingMm = maxSpacingMm; o.edgeBias = edgeBias; o.maxPieces = maxPieces; o.detail = detail; o.relaxIterations = relaxIterations; o.leadMm = leadMm; o.frameMm = frameMm; o.leadMode = leadMode; o.leadArgb = leadArgb; o.saturationBoost = saturationBoost; o.minPieceAreaMm2 = minPieceAreaMm2; o.minNeckMm = minNeckMm; o.minGapMm = minGapMm; o.gamma = gamma; o.contrast = contrast; o.seed = seed; o.paperArgb = paperArgb; o.allowed = allowed; o.glazed = glazed; return o; }
         void validate() {
             if (glassColors < 2 || glassColors > 14) throw new IllegalArgumentException("glassColors must be 2..14");
             if (minSpacingMm < 1.5f || maxSpacingMm < minSpacingMm) throw new IllegalArgumentException("Invalid spacing");
@@ -69,8 +71,9 @@ public final class StainedGlassEngine {
         final int[] rgb;
         final float[] l,a,b, edge;
         int validCount;
-        Pixels(StyleKit.Source src) {
-            float factor=Math.max(1f,Math.max(src.w,src.h)/320f);
+        Pixels(StyleKit.Source src) {this(src,Math.min(320f,Math.max(src.w,src.h)));}
+        Pixels(StyleKit.Source src,float longSide) {
+            float factor=Math.max(src.w,src.h)/longSide;
             w=Math.max(2,Math.round(src.w/factor));h=Math.max(2,Math.round(src.h/factor));
             px=src.widthMm/w; yScale=src.heightMm/(h*px);
             int n=w*h;valid=new boolean[n];rgb=new int[n];
@@ -281,7 +284,9 @@ public final class StainedGlassEngine {
      * marching squares to subpixel coordinates. Distance to the nearest exposed
      * grid-cell edge is measured in millimetres, including diagonal corners. */
     static ArrayList<float[]> extractPanes(Pixels p,int[] owners,boolean[] unused,
-                                           int[] paneColors,StyleKit.Layer[] glass,Options o){
+                                           int[] paneColors,StyleKit.Layer[] glass,Options o){return extractPanes(p,owners,unused,paneColors,glass,o,null);}
+    static ArrayList<float[]> extractPanes(Pixels p,int[] owners,boolean[] unused,
+                                           int[] paneColors,StyleKit.Layer[] glass,Options o,float[] paint){
         final int n=p.w*p.h;boolean[] visited=new boolean[n];int[] q=new int[n];
         int[] stamp=new int[n];int serial=0;
         ArrayList<float[]> all=new ArrayList<>();
@@ -340,8 +345,11 @@ public final class StainedGlassEngine {
                     field[ly*bw+lx]=(inside?best:-best)-inset;
                 }
             }
+            if(paint!=null)for(int ly=0;ly<bh;ly++)for(int lx=0;lx<bw;lx++){int x=ox+lx,y=oy+ly;
+                if(x>=0&&y>=0&&x<p.w&&y<p.h)field[ly*bw+lx]=Math.min(field[ly*bw+lx],paint[y*p.w+x]);}
+            if(o.glazed)soften(field,bw,bh);
             if(rho>0f)field=openField(field,bw,bh,rho,p.px,p.px*p.yScale);
-            ArrayList<float[]> traced=tracePane(field,bw,bh,ox,oy,p);
+            ArrayList<float[]> traced=tracePane(field,bw,bh,ox,oy,p,o.glazed);
             // 588: a short pinch survives any opening as two lobes that nearly touch (a sub-minimum neck or
             // a sub-gap slit). The export inspector finds it on this pane alone; the pane is severed there
             // by a lead joint and traced again, so no sub-minimum vinyl reaches cut preparation.
@@ -361,7 +369,7 @@ public final class StainedGlassEngine {
                 // erosion removes). Open the severed field again, as before the first trace, so what a
                 // joint leaves behind is either cuttable glass or lead.
                 if(rho>0f)field=openField(field,bw,bh,rho,p.px,p.px*p.yScale);
-                traced=tracePane(field,bw,bh,ox,oy,p);
+                traced=tracePane(field,bw,bh,ox,oy,p,o.glazed);
             }
             for(float[] poly:traced){glass[paneColors[label]].loops.add(poly);all.add(poly);}
         }
@@ -369,7 +377,7 @@ public final class StainedGlassEngine {
     }
 
     /** Contours of one pane's field, mapped to the artboard, simplified and clipped. */
-    private static ArrayList<float[]> tracePane(float[] field,int bw,int bh,int ox,int oy,Pixels p){
+    private static ArrayList<float[]> tracePane(float[] field,int bw,int bh,int ox,int oy,Pixels p,boolean straight){
         ArrayList<float[]> kept=new ArrayList<>();
         ArrayList<float[]> outlines=TopographicLayersEngine.contours(field,bw,bh,0f,p.px);
         // The marching-square field has a one-sample apron on each side. Map that apron back into the
@@ -383,12 +391,44 @@ public final class StainedGlassEngine {
                 poly[a]=(poly[a]+ox*p.px+p.px)*sx;
                 poly[a+1]=((poly[a+1]+oy*p.px+p.px)*p.yScale)*sy;
             }
-            poly=StyleKit.simplifyClosedKeepingSimple(poly,Math.min(.08f,p.px*.14f));
+            poly=StyleKit.simplifyClosedKeepingSimple(poly,straight?Math.min(.2f,p.px*.5f):Math.min(.08f,p.px*.14f));
             poly=StyleKit.clipToArtboardOrOriginal(poly,photoW,photoH);
             if(poly.length<6||Math.abs(StyleKit.signedArea(poly))<.08f)continue;
             kept.add(poly);
         }
         return kept;
+    }
+    /** 592: two binomial passes; the cell steps of a slanted lead line average out. */
+    private static void soften(float[] f,int w,int h){
+        float[] t=new float[f.length];
+        for(int k=0;k<2;k++){
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){int i=y*w+x;t[i]=(f[x>0?i-1:i]+2*f[i]+f[x+1<w?i+1:i])*.25f;}
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){int i=y*w+x;f[i]=(t[y>0?i-w:i]+2*t[i]+t[y+1<h?i+w:i])*.25f;}
+        }
+    }
+    static float GLAZING_LEVEL=.25f;
+    private static StyleKit.Result glazed(StyleKit.Source src,Pixels p,Cached entry,int[] palette,Options o,float requestedLead){
+        GlassGlazing g;
+        synchronized(entry){g=entry.glazing;if(g!=null&&(entry.glazingNeck!=o.minNeckMm||entry.glazingWidth!=o.widthMm))g=null;}
+        if(g==null){
+            g=GlassGlazing.build(src,p,level(entry.hz,entry.pl,targetCount(entry.pl,GLAZING_LEVEL)).owner,o);
+            synchronized(entry){entry.glazing=g;entry.glazingNeck=o.minNeckMm;entry.glazingWidth=o.widthMm;}
+        }
+        int[] owner=g.level(o.detail);
+        StyleKit.Layer[] glass=new StyleKit.Layer[palette.length];
+        for(int k=0;k<palette.length;k++)glass[k]=new StyleKit.Layer("glass-"+(k+1),palette[k]);
+        ArrayList<float[]> panes=extractPanes(g.q,owner,null,g.colours(owner,palette,o.palette!=null&&o.palette.length>0),glass,o,g.paint);
+        if(panes.isEmpty()||panes.size()>o.maxPieces)
+            throw new IllegalArgumentException("No cuttable glass panes at this detail and lead width; reduce Lead thickness or increase artwork size");
+        StyleKit.Result res=new StyleKit.Result(src.widthMm,src.heightMm);res.paperArgb=o.paperArgb;
+        StyleKit.Layer lead=new StyleKit.Layer("lead",o.leadArgb);lead.loops.add(StyleKit.rect(0f,0f,src.widthMm,src.heightMm));
+        if(o.leadMode==LeadMode.CUTOUT)lead.loops.addAll(panes);
+        if(o.leadMode!=LeadMode.NONE)res.layers.add(lead);
+        for(StyleKit.Layer layer:glass)if(!layer.loops.isEmpty())res.layers.add(layer);
+        res.summary="Leaded stained glass: "+panes.size()+" physical panes, "+palette.length+" glass swatches, lead "+o.leadMode+
+            (o.leadMm>requestedLead?String.format(java.util.Locale.US,
+                "; lead widened from %.2f to %.2f mm to keep a %.2f mm weed gap at this size",requestedLead,o.leadMm,o.minGapMm):"");
+        return res;
     }
     /** Export-classified necks and weed gaps within one pane's traced pieces, held
      * SHEET_ROUNDING_MARGIN_MM clear of the export limits. */
@@ -1030,6 +1070,8 @@ public final class StainedGlassEngine {
     static volatile int cacheHits,cacheMisses;
     static final class Cached{
         final Pixels p;final float lead,spacing,minArea;final long seed;final int cap;final Hierarchy hz;final Plan pl;
+        /** 592: finest pane layout of this photo, built on first use. */
+        GlassGlazing glazing;float glazingNeck,glazingWidth;
         Cached(Pixels p,Options o,Hierarchy hz,Plan pl){this.p=p;lead=o.leadMm;spacing=o.minSpacingMm;minArea=o.minPieceAreaMm2;seed=o.seed;cap=o.maxPieces;this.hz=hz;this.pl=pl;}
         boolean matches(Pixels q,Options o){
             return q.w==p.w&&q.h==p.h&&q.px==p.px&&q.yScale==p.yScale&&o.leadMm==lead&&o.minSpacingMm==spacing&&
@@ -1076,7 +1118,8 @@ public final class StainedGlassEngine {
         // summary rather than export a failing sheet.
         final float requestedLead=o.leadMm;
         final float leadFloor=o.minGapMm>0f?(float)Math.ceil((o.minGapMm+Math.min(.45f,.47f*p.px))*100f)/100f:0f;
-        if(o.leadMm<leadFloor){o=o.copy();o.leadMm=leadFloor;}
+        o=o.copy();
+        if(o.leadMm<leadFloor)o.leadMm=leadFloor;
         // 586: a few regions split in two by the lead inset used to push the pane count just past
         // maxPieces, and the engine then fell back to <= 96 spatial cells (astronaut 11 in: 942 panes
         // at 8 in, 97 at 11 in). Retry the edge-aware segmentation with a proportionally smaller seed
@@ -1090,6 +1133,7 @@ public final class StainedGlassEngine {
         int[] owner=null;PhotoSwatchAssociation association=null;Level lv=null;Plan pl=entry.pl;int forced=-1;
         final int[] palette=o.palette!=null&&o.palette.length>0?o.palette.clone():
             autoPalette(hz,o.glassColors,o.seed,o.saturationBoost);
+        if(o.glazed)return glazed(src,p,entry,palette,o,requestedLead);
         for(int attempt=0;attempt<4;attempt++){
         if(pl==null||(forced>0&&forced<hz.nBase-pl.merges))pl=plan(hz,o,forced);
         lv=level(hz,pl,forced>0?forced:targetCount(pl,o.detail));

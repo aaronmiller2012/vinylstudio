@@ -81,13 +81,15 @@ public final class ChainmailWeave587Test {
 
     static final float MIN=.254f,BRIDGE=.5f;static final int STYLE=28;
     /** StudioActivity's final-render configuration for Chainmail at widthMm (see class comment). */
-    static SuiteCutStage tablet(File photos,float widthMm,VinylStyleSuite.Config cfg)throws Exception{
+    static SuiteCutStage tablet(File photos,float widthMm,VinylStyleSuite.Config cfg)throws Exception{return tablet(photos,widthMm,cfg,false);}
+    /** opening = the Detail the app opens the style with (100 since 592); else the one 587 used, for the pinned areas. */
+    static SuiteCutStage tablet(File photos,float widthMm,VinylStyleSuite.Config cfg,boolean opening)throws Exception{
         final int style=STYLE;
         int[] d=new int[2];int[] px=MazeRender.load(new File(photos,"astronaut.png"),850,d);
         int[] sd=new int[2];int[] sample=MazeRender.load(new File(photos,"astronaut.png"),96,sd);
         AutoPhotoTuner.Stats stats=AutoPhotoTuner.analyze(sample,sd[0],sd[1],null,false);
         PhotoStyleDefaults.Initial init=PhotoStyleDefaults.forNewStyle(style,stats,MIN,widthMm);
-        cfg.style=style;cfg.widthMm=widthMm;cfg.detail=init.detail;cfg.minimumMm=MIN;cfg.draft=false;
+        cfg.style=style;cfg.widthMm=widthMm;cfg.detail=opening?init.detail:Math.max(25,Math.min(90,Math.round(68+(Math.max(0,Math.min(1,.56f*stats.edge+.44f*stats.contrast))-.40f)*13)));cfg.minimumMm=MIN;cfg.draft=false;
         cfg.trioSpacingMm=.45f;cfg.trioOrganic=50; // StudioActivity TRIO_*_DEFAULTS[CHAINMAIL-CONFETTI]
         float m=5f,hm=widthMm*d[1]/(float)d[0];cfg.allowed=new boolean[d[0]*d[1]]; // VinylEngine.Settings marginMm
         for(int y=0;y<d[1];y++)for(int x=0;x<d[0];x++){int i=y*d[0]+x;float mx=(x+.5f)*widthMm/d[0],my=(y+.5f)*hm/d[1];
@@ -129,6 +131,9 @@ public final class ChainmailWeave587Test {
         List<StyleCutGeometryPreflight.Warning> w4=findings(tablet(photos,4f*25.4f,new VinylStyleSuite.Config()));
         System.out.println("4 in findings="+w4.size());
         if(!measure)check(w4.isEmpty(),VinylStyleSuite.NAMES[style]+" 4 in: "+w4.size()+" cut-geometry findings");
+        for(float in:new float[]{4,8}){VinylStyleSuite.Config full=new VinylStyleSuite.Config();int n=findings(tablet(photos,in*25.4f,full,true)).size();
+            System.out.println(in+" in at the opening Detail "+full.detail+": findings="+n);
+            if(!measure)check(full.detail==100&&n==0,VinylStyleSuite.NAMES[style]+" "+in+" in at the opening Detail: "+n+" cut-geometry findings");}
         System.out.println(measure?"measured":"PASS 587 Chainmail weave: lattice rules hold, no finding at 8 or 4 in, vinyl within 3 % of 586 and 1 % of 587 per layer");
     }
 }

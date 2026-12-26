@@ -12,7 +12,8 @@ public final class V3StyleSelectionCrashRegressionTest {
             if (!NewStyleVariantPolicy.selectable(id)) continue;
             for (float width : new float[]{50.8f, 101.6f, 279.4f}) {
                 PhotoStyleDefaults.Initial value=PhotoStyleDefaults.forNewStyle(id,null,.8f,width);
-                check(value.detail>=25 && value.detail<=97,
+                // 592: 100, except traced-line styles on small artwork (never below 10).
+                check(value.detail>=10 && value.detail<=100,
                       "invalid detail for style " + id);
                 check(Float.isFinite(value.weightMm) && value.weightMm>0,
                       "invalid weight for style " + id);

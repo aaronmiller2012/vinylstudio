@@ -50,8 +50,6 @@ newstyle:10:4,Rhombille diamonds
 newstyle:10:5,Octagon + square
 newstyle:10:6,Pentagonal weave
 newstyle:10:7,Rhombitrihexagonal
-newstyle:10:8,Truncated hexagonal (3.12.12)
-newstyle:10:9,Truncated trihexagonal (4.6.12)
 newstyle:10:10,Snub trihexagonal (3.3.3.3.6)
 newstyle:10:11,Kisrhombille (30-60-90)
 newstyle:10:12,Tetrakis square
@@ -63,13 +61,9 @@ newstyle:10:17,Prismatic pentagonal
 newstyle:10:22,Interlocking Basketweave
 newstyle:10:23,Framed Square Lattice
 newstyle:10:25,Triangular Ribbon Weave
-newstyle:10:26,Stepped Cross Interlock
 newstyle:10:28,Isometric Ribbon Cubes
-newstyle:10:29,Crosshair Grid
 newstyle:10:30,Rounded Hexagon Network
 newstyle:10:31,Diagonal Framed Squares
-newstyle:10:34,Nested Hexagon Frames
-newstyle:10:35,Inset Rhombus Cubes
 newstyle:11:0,Organic Marquetry Portrait variant 0
 newstyle:12:0,Fingerprint Portrait variant 0
 newstyle:14:0,Reduction Woodcut variant 0
@@ -145,6 +139,36 @@ newstyle:82:0,Supergraphic Sunburst variant 0
 newstyle:83:0,Drip Piece variant 0
 newstyle:84:0,Stencil & Spray variant 0
 newstyle:85:0,Papel Picado variant 0
+newstyle:86:0,Dragon Scale variant 0
+newstyle:87:0,Leopard variant 0
+newstyle:88:0,Snakeskin variant 0
+newstyle:89:0,Sea Turtle variant 0
+newstyle:90:0,Tiger Stripe variant 0
+newstyle:91:0,Honeycomb variant 0
+newstyle:92:0,Macaw variant 0
+newstyle:93:0,Hummingbird variant 0
+newstyle:94:0,Jewel Beetle variant 0
+newstyle:95:0,Coral Reef variant 0
+newstyle:96:0,Ammonite variant 0
+newstyle:97:0,Water Ripples variant 0
+newstyle:98:0,Sunflower Spiral variant 0
+newstyle:99:0,Tree Rings variant 0
+newstyle:100:0,Byzantine Mosaic variant 0
+newstyle:101:0,Talavera Tile variant 0
+newstyle:102:0,Mandala variant 0
+newstyle:103:0,Paisley variant 0
+newstyle:104:0,Mola variant 0
+newstyle:105:0,Art Deco Fans variant 0
+newstyle:106:0,Cubist Shards variant 0
+newstyle:107:0,Bauhaus Blocks variant 0
+newstyle:108:0,Op Art Bulge variant 0
+newstyle:109:0,Memphis Party variant 0
+newstyle:110:0,Paper Cutouts variant 0
+newstyle:111:0,Wildfire variant 0
+newstyle:112:0,Agate Slice variant 0
+newstyle:113:0,Lava Flow variant 0
+newstyle:114:0,Gemstone variant 0
+newstyle:115:0,Pixel Arcade variant 0
 tonal,Tonal Stencil
 mosaic:0,Voronoi Mosaic
 mosaic:1,Grid Mosaic

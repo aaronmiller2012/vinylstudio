@@ -16,7 +16,7 @@ assert 'TessellationMotifEngine.PATTERN_SLOT_COUNT' in activity
 assert 'TessellationReferenceLayouts.tiles(pattern,w,h,unit)' in engine
 assert 'TessellationReferenceLayouts.insetConcave(cropped,margin)' in engine
 assert 'TessellationMotifEngine.selectablePattern(candidate)' in variants
-assert 'TESSELLATION_COUNT = 28' in registry
+assert 'TESSELLATION_COUNT = 22' in registry
 assert 'TessellationSecondReferenceLayouts.tiles(pattern,w,h,unit)' in engine
 assert (s/'TessellationSecondReferenceLayouts.java').is_file()
 assert 'tests/run-tessellation-reference-gate.sh' in (r/'tests/run-v3-beta4-host-gate.sh').read_text()

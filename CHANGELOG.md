@@ -1,3 +1,17 @@
+## Build 592 (3.15.0) — thirty new styles, real Stained Glass, full-detail themes
+
+Details: docs/engineering/ENGINEERING-592.md.
+
+- **Wild & ocean:** Dragon Scale, Leopard, Snakeskin, Sea Turtle, Tiger Stripe, Honeycomb, Macaw, Hummingbird, Jewel Beetle, Coral Reef, Ammonite, Water Ripples.
+- **Modern art:** Art Deco Fans, Cubist Shards, Bauhaus Blocks, Op Art Bulge, Paper Cutouts.
+- **Feather & folk:** Byzantine Mosaic, Talavera Tile, Mandala, Paisley, Mola.
+- **Fire & stone:** Wildfire, Agate Slice, Lava Flow, Gemstone.
+- **Retro & street:** Memphis Party, Pixel Arcade. **Botanical:** Sunflower Spiral, Tree Rings.
+- **Stained Glass** is drawn like a leaded window: rounded panes, straight cuts, a diamond-quarry background, a colored border and painted dark lines.
+- **Tessellations** cut their tiles along the edges of the photo, so faces keep their features. Six layouts that could not carry a face are retired: Truncated hexagonal, Truncated trihexagonal, Stepped cross, Crosshair grid, Nested hexagons and Inset rhombus cubes. A project saved with one opens in Trihexagonal.
+- **Defaults:** a style now opens with all of its layers, Detail 100 and its own color theme. Six traced-line styles open lower below 8 in, where full Detail cannot be cut cleanly. Shape and Line styles open on a white background with a white first sheet. Saved projects and your own choices keep their settings.
+- **Tests:** `run-v3-signature-styles-gate` covers the new styles; `run-v3-defaults-592-gate` covers the new defaults.
+
 ## Build 591 (3.14.0) — ten new styles
 
 Build 591 appends ten styles. Existing styles keep their exact cut geometry. Details: docs/engineering/ENGINEERING-591.md.

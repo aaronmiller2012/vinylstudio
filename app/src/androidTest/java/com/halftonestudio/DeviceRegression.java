@@ -64,11 +64,51 @@ final class DeviceRegression {
         check(onMain(()->activity.activateStyleForTest(key)),"style not in picker: "+key);
     }
 
+    /** 592: cell, mosaic, overprint and tonal styles open with eight sheets of their own theme; it survives a relaunch, photo colours and old projects. */
+    void cellThemes()throws Exception{
+        requireSandbox();launch();
+        final String[] keys={"multilayer.voronoi","multilayer.grid","multilayer.layered_cells","multilayer.offset_cells","multilayer.bottle_caps","multilayer.fish_scales",
+            "multilayer.overprint_orbits","multilayer.overprint_lozenge","multilayer.overprint_diamonds","multilayer.overprint_mixed","multilayer.tonal"};
+        final int[] ids={8,9,10,19,20,21,22,23,24,25,6};
+        try{
+            importPortrait();java.io.File dir=new java.io.File(activity.getExternalFilesDir(null),"m592");dir.mkdirs();
+            for(int k=0;k<keys.length;k++){
+                style(keys[k]);check(waitSettled(120_000),keys[k]+" did not settle");
+                org.json.JSONObject now=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+                org.json.JSONArray list=now.getJSONArray(ids[k]==6?"tonalColorOverrides":"tessellationColors");
+                int[] shown=new int[8];for(int i=0;i<8;i++)shown[i]=list.getInt(i);
+                check(now.getInt(ids[k]==6?"tonalLayerCount":"tessellationCount")==8,keys[k]+" does not open with eight layers");
+                java.util.Set<Integer> a=new java.util.TreeSet<>(),b=new java.util.TreeSet<>();for(int c:shown)a.add(c);
+                for(int c:java.util.Arrays.copyOf(StyleThemes.specialty(ids[k]),8))b.add(c);
+                byte[] art=onMain(()->activity.captureVisibleArtworkForTest());
+                try(java.io.OutputStream o=new java.io.FileOutputStream(new java.io.File(dir,ids[k]+".png"))){o.write(art);}
+                check(a.equals(b),keys[k]+" does not show its theme: "+hex(shown));
+            }
+            for(String key:new String[]{"multilayer.stained_glass","multilayer.topographic","shape.round","line.wavy"}){
+                style(key);check(waitSettled(120_000),key+" did not settle");
+                byte[] art=onMain(()->activity.captureVisibleArtworkForTest());
+                try(java.io.OutputStream o=new java.io.FileOutputStream(new java.io.File(dir,key+".png"))){o.write(art);}
+            }
+            org.json.JSONObject shape=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+            check(shape.toString().contains("\"paper\":-1"),"line style is not on white");
+            style("multilayer.voronoi");check(waitSettled(120_000),"Voronoi did not settle");
+            check(new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())).optBoolean("cellTheme"),"theme flag not saved");
+        }finally{close();}
+        launch();
+        try{
+            check(waitSettled(120_000),"relaunch did not settle");
+            org.json.JSONObject saved=new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest()));
+            check(saved.optBoolean("cellTheme"),"theme flag lost on relaunch");
+            saved.remove("cellTheme");onMain(()->{activity.applyEditorForTest(saved.toString());return null;});
+            check(!new org.json.JSONObject(onMain(()->activity.editorSnapshotForTest())).optBoolean("cellTheme"),"a project from before 592 must keep its own colour matching");
+        }finally{close();}
+    }
     // ---------------------------------------------------------------- in-process cases
     void inProcess(java.util.Map<String,StageCase> cases){
         cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
         cases.put("guided_tour_589_demo_end_to_end",this::guidedTour);
         cases.put("m590_signature_styles_render_export_reopen",this::signatureStyles);
+        cases.put("m592_cell_styles_open_themed",this::cellThemes);
         cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
         cases.put("m11_marks_refresh_preserves_panel",this::marksRefresh);
         cases.put("m7_b1_status_follows_style",this::b1);
@@ -92,7 +132,7 @@ final class DeviceRegression {
         cases.put("m586_export_panel_follows_render_readiness",this::exportPanelFollowsReadiness);
         cases.put("m588_glass_pane_detail_every_setting",this::glassPaneDetailEverySetting);
     }
-    /** 590 and 591: every signature style, chosen in the picker, reaches cut-ready artwork and prepares a qualified export from a
+    /** 590 to 592: every signature style, chosen in the picker, reaches cut-ready artwork and prepares a qualified export from a
      * real portrait; the last one is still selected after a relaunch. */
     void signatureStyles()throws Exception{
         requireSandbox();launch();
@@ -124,7 +164,7 @@ final class DeviceRegression {
         launch();
         try{
             check(waitSettled(120_000),"relaunched project did not settle");
-            check(onMain(()->activity.currentStyleNameForTest()).contains("Papel Picado"),"style lost on relaunch");
+            check(onMain(()->activity.currentStyleNameForTest()).contains("Pixel Arcade"),"style lost on relaunch");
         }finally{close();}
     }
     /** Keys whose value differs between two editor snapshots. */
@@ -655,7 +695,8 @@ final class DeviceRegression {
             }
             check(waitSettled(120_000),"did not settle after tap");
             int beforeDrag=onMain(()->activity.committedRenderRequestsForTest());
-            touch(thumbX,y,Math.min(xy[0]+w-pad-2,thumbX+track*.15f),y);
+            // 592: Detail opens at its maximum, so the drag goes down.
+            touch(thumbX,y,Math.max(xy[0]+pad+2,thumbX-track*.15f),y);
             int afterDrag=onMain(()->activity.committedRenderRequestsForTest());
             check(onMain(bar::getProgress)!=progressAfter,"drag did not change the slider");
             check(afterDrag-beforeDrag==1,"a drag+release requested "+(afterDrag-beforeDrag)+" committed renders, expected exactly 1");

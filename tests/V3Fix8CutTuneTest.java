@@ -91,7 +91,7 @@ public final class V3Fix8CutTuneTest {
         boolean[] allowed=new boolean[W*H];
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){float mx=(x+.5f)*152.4f/W,my=(y+.5f)*152.4f*H/W/H;allowed[y*W+x]=mx>=5&&my>=5&&mx<=147.4f&&my<=152.4f*H/W-5;}
         int[] swatches=new int[9];System.arraycopy(VinylEngine.START_COLORS,0,swatches,0,8);swatches[8]=0xff777777;
-        for(int pattern:new int[]{0,2,TessellationMotifEngine.CROSSHAIR_GRID}){
+        for(int pattern=0;pattern<TessellationMotifEngine.PATTERN_SLOT_COUNT;pattern++){if(!TessellationMotifEngine.selectablePattern(pattern))continue;
             VinylStyleSuite.Config cfg=new VinylStyleSuite.Config();
             cfg.style=VinylStyleSuite.TESSELLATION_MOTIF;cfg.variant=pattern;cfg.detail=55;cfg.colorCount=5;
             cfg.widthMm=152.4f;cfg.minimumMm=.8f;cfg.gapMm=.5f;cfg.allowed=allowed.clone();

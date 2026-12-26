@@ -30,6 +30,8 @@ final class SignatureStylesEngine {
         int kind,detail=60,colorCount=6,paperArgb=0xfffaf9f5;
         float widthMm=152.4f,minCutMm=.4f,gapMm=.5f;
         boolean draft;
+        /** 592: swatches are a designed theme, so comic tones share out the picture that the ink leaves visible. */
+        boolean even;
         /** Slot colours, or null for colours taken from the photograph (Pop Art has designed ones). */
         int[] palette;
         /** Pixels that belong to the subject (crop and Snip). */
@@ -59,7 +61,7 @@ final class SignatureStylesEngine {
     static StyleKit.Result generate(int[] pixels,int width,int height,Options o){
         if(pixels==null||width<2||height<2||pixels.length!=(long)width*height)throw new IllegalArgumentException("Invalid image");
         if(!VinylStyleSuite.isSignature(VinylStyleSuite.COMIC_INK+o.kind))throw new IllegalArgumentException("Unknown signature style");
-        return (SignatureLooks.owns(o.kind)?new SignatureLooks(pixels,width,height,o):new Run(pixels,width,height,o)).go();
+        return (SignatureLooks.owns(o.kind)?SignatureLooks.create(pixels,width,height,o):new Run(pixels,width,height,o)).go();
     }
 
     /** One render: the working grid and its fields. */
@@ -81,7 +83,7 @@ final class SignatureStylesEngine {
             float d=StyleKit.clampF(o.detail/100f,0,1);
             double size=Math.sqrt(o.widthMm/200.0);
             u=Math.max(.45,size*(botanical(o.kind)?Math.pow(size,.6):1)*(1.45-.75*d));
-            slots=sheets(o.kind,o.colorCount);rnd=new Random(590+o.kind);
+            slots=sheets(o.kind,o.colorCount);rnd=new Random(590+SignatureLooks.seed(o.kind));
             out=new StyleKit.Result(o.widthMm,h*px);out.paperArgb=o.paperArgb;
             work=new CutMaskConditioner.Work(w,h);
             valid=new boolean[n];boolean[] f=new boolean[n];lab=new float[3][n];
@@ -168,7 +170,8 @@ final class SignatureStylesEngine {
             x=null;ink=finish(ink,valid,3*u);
             float[][] q=flat(2.2*u,30);q[0]=blur(q[0],.5);q[1]=blur(q[1],1.2);q[2]=blur(q[2],1.2);
             final int first=kind==COMIC_CLASSIC?0:1,tones=slots-1-first;int[] l=new int[n];float[][] c=null;
-            if(kind==COMIC_CLASSIC){c=clusters(q,tones,1.6);assign(q,c,1.6,l);lighten(c);}
+            if(o.even)shared(q[0],ink,tones,l);
+            else if(kind==COMIC_CLASSIC){c=clusters(q,tones,1.6);assign(q,c,1.6,l);lighten(c);}
             else{float[] cut=new float[tones-1];for(int j=0;j<cut.length;j++)cut[j]=rank(q[0],.20+.62*(tones==2?.45:j/(double)Math.max(1,tones-2)));
                 // cut[] ascends in lightness; label 0 is the lightest tone.
                 for(int i=0;i<n;i++){int j=0;while(j<cut.length&&q[0][i]>cut[j])j++;l[i]=cut.length-j;}}
@@ -178,6 +181,15 @@ final class SignatureStylesEngine {
             nested(l,tones,first,valid,col,null);
             ArrayList<float[]> dots=dots(ink,17,kind==COMIC_POP?56:44,(kind==COMIC_POP?3.1:2.5)*Math.max(.8,u),.2,.36);
             sheet(slots-1,ink,col[slots-1],dots);
+        }
+        /** Labels 0 (lightest) .. k-1: part equal shares, part equal steps, of the lightness outside the ink. */
+        void shared(float[] t,boolean[] ink,int k,int[] l){
+            float[] s=new float[n];int c=0;for(int i=0;i<n;i++)if(valid[i]&&!ink[i])s[c++]=t[i];
+            if(c==0||k<2)return;Arrays.sort(s,0,c);float lo=s[c/50],hi=s[c-1-c/50];
+            // A flat photo keeps equal steps: sharing it out would only amplify noise.
+            double even=Math.min(.7,(hi-lo)/40.);float[] cut=new float[k-1];
+            for(int j=1;j<k;j++)cut[j-1]=(float)(even*s[(int)((long)j*c/k)]+(1-even)*(hi-lo<4?lo-1:lo+(hi-lo)*j/k));
+            for(int i=0;i<n;i++){int j=0;while(j<cut.length&&t[i]>cut[j])j++;l[i]=cut.length-j;}
         }
         void lighten(float[][] c){for(float[] v:c)v[0]=Math.min(96,v[0]*.86f+17);}
         /** Halftone dots on a 45 degree grid; every dot keeps a full weed gap to the ink and the edge. */

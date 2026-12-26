@@ -19,7 +19,7 @@ assert 'Retired tessellation changed to Trihexagonal' in ui
 reg=(s/'StudioThumbnailRegistry.java').read_text()
 # Registry size is derived from its declarations, while the stable 561 inventory
 # is pinned independently. New styles may append; existing identities cannot vanish.
-count=re.search(r'TOP_LEVEL_COUNT\s*=\s*(\d+),\s*TESSELLATION_COUNT\s*=\s*28;',reg)
+count=re.search(r'TOP_LEVEL_COUNT\s*=\s*(\d+),\s*TESSELLATION_COUNT\s*=\s*22;',reg)
 assert count, 'Missing registry count or tessellation baseline'
 keys=[]
 for family in ('MULTILAYER','SHAPES','LINES','SINGLE','ART','MAZE','SIGNATURE'):

@@ -54,8 +54,9 @@ public final class StudioThumbnailRegistry {
     public static final String[] MAZE={"maze.portrait","maze.organic","maze.hidden","maze.geometric","maze.contour","maze.voronoi","maze.vortex","maze.multilayer"};
     /** 590 and 591 looks, in VinylStyleSuite.SIGNATURE_STYLES order. */
     public static final String[] SIGNATURE={"signature.comic_ink","signature.pop_art","signature.brush","signature.knife","signature.swirl","signature.meadow","signature.blossom",
-        "signature.wash","signature.splash","signature.plumage","signature.peacock","signature.stripes","signature.echo","signature.sunburst","signature.drip","signature.stencil","signature.papel"};
-    public static final int TOP_LEVEL_COUNT = 100, TESSELLATION_COUNT = 28;
+        "signature.wash","signature.splash","signature.plumage","signature.peacock","signature.stripes","signature.echo","signature.sunburst","signature.drip","signature.stencil","signature.papel",
+        "signature.dragon_scale","signature.leopard","signature.snakeskin","signature.sea_turtle","signature.tiger_stripe","signature.honeycomb","signature.macaw","signature.hummingbird","signature.jewel_beetle","signature.coral_reef","signature.ammonite","signature.water_ripples","signature.sunflower_spiral","signature.tree_rings","signature.byzantine_mosaic","signature.talavera_tile","signature.mandala","signature.paisley","signature.mola","signature.art_deco_fans","signature.cubist_shards","signature.bauhaus_blocks","signature.op_art_bulge","signature.memphis_party","signature.paper_cutouts","signature.wildfire","signature.agate_slice","signature.lava_flow","signature.gemstone","signature.pixel_arcade"};
+    public static final int TOP_LEVEL_COUNT = 130, TESSELLATION_COUNT = 22;
     private static final Set<String> KEYS;
     static {
         HashSet<String> keys = new HashSet<>();
