@@ -196,7 +196,7 @@ final class DeviceRegression {
         launch();
         try{
             check(waitSettled(120_000),"relaunched project did not settle");
-            check(onMain(()->activity.currentStyleNameForTest()).contains("Pixel Arcade"),"style lost on relaunch");
+            check(onMain(()->activity.currentStyleNameForTest()).contains(VinylStyleSuite.NAMES[VinylStyleSuite.PATCHWORK_BANDS]),"style lost on relaunch: "+onMain(()->activity.currentStyleNameForTest()));
         }finally{close();}
     }
     /** Keys whose value differs between two editor snapshots. */

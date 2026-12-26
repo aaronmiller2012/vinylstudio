@@ -37,11 +37,17 @@ public final class VinylStyleSuite {
         WASH_BLOOM=76, RAINBOW_SPLASH=77, PLUMAGE=78, PEACOCK=79, SUNSHINE_STRIPES=80, GROOVY_ECHO=81,
         SUPERGRAPHIC_SUNBURST=82, DRIP_PIECE=83, STENCIL_SPRAY=84, PAPEL_PICADO=85,
         // 592: appended looks (WildLooks, WaterLooks, PlantLooks, CraftLooks, ArtLooks, ElementLooks). Nine were retired in 593.
-        DRAGON_SCALE=86, LEOPARD=87, SNAKESKIN=88, SEA_TURTLE=89, HONEYCOMB=91, MACAW=92, HUMMINGBIRD=93, JEWEL_BEETLE=94, CORAL_REEF=95, WATER_RIPPLES=97, SUNFLOWER_SPIRAL=98, TREE_RINGS=99, BYZANTINE_MOSAIC=100, TALAVERA_TILE=101, MANDALA=102, PAISLEY=103, BAUHAUS_BLOCKS=107, OP_ART_BULGE=108, WILDFIRE=111, LAVA_FLOW=113, PIXEL_ARCADE=115;
+        DRAGON_SCALE=86, LEOPARD=87, SNAKESKIN=88, SEA_TURTLE=89, HONEYCOMB=91, MACAW=92, HUMMINGBIRD=93, JEWEL_BEETLE=94, CORAL_REEF=95, WATER_RIPPLES=97, SUNFLOWER_SPIRAL=98, TREE_RINGS=99, BYZANTINE_MOSAIC=100, TALAVERA_TILE=101, MANDALA=102, PAISLEY=103, BAUHAUS_BLOCKS=107, OP_ART_BULGE=108, WILDFIRE=111, LAVA_FLOW=113, PIXEL_ARCADE=115,
+        // 594: optical illusions, mandalas and Bauhaus (OpticalLooks, MandalaLooks, BauhausLooks).
+        TWISTED_CORD=116, MOIRE_RINGS=117, WHIRLING_SQUARES=118, IMPOSSIBLE_TRIANGLES=119, BILLOWING_FOLDS=120, LOTUS_MANDALA=121, STAR_LATTICE=122, TEMPLE_MANDALA=123, WHIRL_MANDALA=124, DREAM_WEB=125, CIRCLE_OVERLAP=126, HALF_CIRCLES=127, DIAGONAL_BEAMS=128, TEXTILE_BLOCKS=129, BAUHAUS_POSTER=130,
+        // 594: textile traditions (TextileLooks, ClothLooks).
+        KENTE=131, KENTE_DIAMONDS=132, KENTE_ZIGZAG=133, IKAT=134, IKAT_BANDS=135, PATOLA=136, ANDEAN_STEPS=137, ANDEAN_STRIPES=138, ANDEAN_WAVES=139, SUZANI_ROUNDS=140, SUZANI_VINES=141, SUZANI_MOONS=142, PERSIAN_CARPET=143, TURKISH_KILIM=144, GARDEN_CARPET=145, BATIK_CLOUDS=146, BATIK_CRACKLE=147, BATIK_DOTS=148, KUBA_CLOTH=149, KUBA_MAZE=150, KUBA_PATCHES=151, PHULKARI=152, PHULKARI_STARS=153, PHULKARI_WAVES=154, TARTAN=155, BIAS_PLAID=156, ARGYLE=157, EYE_DAZZLER=158, STAR_QUILT=159, PATCHWORK_BANDS=160;
     /** The looks of builds 590 and 591 (SignatureStylesEngine, SignatureLooks; kind = ID - 61), in ID order. */
     static final int[] SIGNATURE_STYLES={COMIC_INK,COMIC_POP_ART,PAINT_BRUSH,PAINT_KNIFE,PAINT_SWIRL,BOTANICAL_MEADOW,BOTANICAL_BLOSSOM,
         WASH_BLOOM,RAINBOW_SPLASH,PLUMAGE,PEACOCK,SUNSHINE_STRIPES,GROOVY_ECHO,SUPERGRAPHIC_SUNBURST,DRIP_PIECE,STENCIL_SPRAY,PAPEL_PICADO,
-        DRAGON_SCALE,LEOPARD,SNAKESKIN,SEA_TURTLE,HONEYCOMB,MACAW,HUMMINGBIRD,JEWEL_BEETLE,CORAL_REEF,WATER_RIPPLES,SUNFLOWER_SPIRAL,TREE_RINGS,BYZANTINE_MOSAIC,TALAVERA_TILE,MANDALA,PAISLEY,BAUHAUS_BLOCKS,OP_ART_BULGE,WILDFIRE,LAVA_FLOW,PIXEL_ARCADE};
+        DRAGON_SCALE,LEOPARD,SNAKESKIN,SEA_TURTLE,HONEYCOMB,MACAW,HUMMINGBIRD,JEWEL_BEETLE,CORAL_REEF,WATER_RIPPLES,SUNFLOWER_SPIRAL,TREE_RINGS,BYZANTINE_MOSAIC,TALAVERA_TILE,MANDALA,PAISLEY,BAUHAUS_BLOCKS,OP_ART_BULGE,WILDFIRE,LAVA_FLOW,PIXEL_ARCADE,
+        TWISTED_CORD,MOIRE_RINGS,WHIRLING_SQUARES,IMPOSSIBLE_TRIANGLES,BILLOWING_FOLDS,LOTUS_MANDALA,STAR_LATTICE,TEMPLE_MANDALA,WHIRL_MANDALA,DREAM_WEB,CIRCLE_OVERLAP,HALF_CIRCLES,DIAGONAL_BEAMS,TEXTILE_BLOCKS,BAUHAUS_POSTER,
+        KENTE,KENTE_DIAMONDS,KENTE_ZIGZAG,IKAT,IKAT_BANDS,PATOLA,ANDEAN_STEPS,ANDEAN_STRIPES,ANDEAN_WAVES,SUZANI_ROUNDS,SUZANI_VINES,SUZANI_MOONS,PERSIAN_CARPET,TURKISH_KILIM,GARDEN_CARPET,BATIK_CLOUDS,BATIK_CRACKLE,BATIK_DOTS,KUBA_CLOTH,KUBA_MAZE,KUBA_PATCHES,PHULKARI,PHULKARI_STARS,PHULKARI_WAVES,TARTAN,BIAS_PLAID,ARGYLE,EYE_DAZZLER,STAR_QUILT,PATCHWORK_BANDS};
     /** Signature looks whose sheets overlap from the lowest to the topmost (dark) vinyl; the rest are separate motifs. */
     static boolean isNestedSignature(int style){return isSignature(style)&&!SignatureStylesEngine.botanical(style-COMIC_INK);}
     public static boolean isSignature(int style){for(int id:SIGNATURE_STYLES)if(id==style)return true;return false;}
@@ -75,7 +81,9 @@ public final class VinylStyleSuite {
         "Meadow Botanical","(retired style 73)","Blossom Botanical","(retired style 75)",
         "Wash & Bloom","Rainbow Splash","Plumage","Peacock","Sunshine Stripes","Groovy Echo",
         "Supergraphic Sunburst","Drip Piece","Stencil & Spray","Papel Picado",
-        "Dragon Scale","Leopard","Snakeskin","Sea Turtle","(retired style 90)","Honeycomb","Macaw","Hummingbird","Jewel Beetle","Coral Reef","(retired style 96)","Water Ripples","Sunflower Spiral","Tree Rings","Byzantine Mosaic","Talavera Tile","Mandala","Paisley","(retired style 104)","(retired style 105)","(retired style 106)","Bauhaus Blocks","Op Art Bulge","(retired style 109)","(retired style 110)","Wildfire","(retired style 112)","Lava Flow","(retired style 114)","Pixel Arcade"};
+        "Dragon Scale","Leopard","Snakeskin","Sea Turtle","(retired style 90)","Honeycomb","Macaw","Hummingbird","Jewel Beetle","Coral Reef","(retired style 96)","Water Ripples","Sunflower Spiral","Tree Rings","Byzantine Mosaic","Talavera Tile","Mandala","Paisley","(retired style 104)","(retired style 105)","(retired style 106)","Bauhaus Blocks","Op Art Bulge","(retired style 109)","(retired style 110)","Wildfire","(retired style 112)","Lava Flow","(retired style 114)","Pixel Arcade",
+        "Twisted Cord","Moire Rings","Whirling Squares","Impossible Triangles","Billowing Folds","Lotus Mandala","Star Lattice","Temple Mandala","Whirl Mandala","Dream Web","Circle Overlap","Half Circles","Diagonal Beams","Textile Blocks","Bauhaus Poster",
+        "Kente","Kente Diamonds","Kente Zigzag","Ikat","Ikat Bands","Patola","Andean Steps","Andean Stripes","Andean Waves","Suzani Rounds","Suzani Vines","Suzani Moons","Persian Carpet","Turkish Kilim","Garden Carpet","Batik Clouds","Batik Crackle","Batik Dots","Kuba Cloth","Kuba Maze","Kuba Patches","Phulkari","Phulkari Stars","Phulkari Waves","Tartan","Bias Plaid","Argyle","Eye Dazzler","Star Quilt","Patchwork Bands"};
     public static boolean isRetiredStyleId(int id){
         switch(id){
             case RIDGE:case 8:case CONNECTED_LACE:case SCRATCHBOARD:case DELAUNAY_WIREFRAME:

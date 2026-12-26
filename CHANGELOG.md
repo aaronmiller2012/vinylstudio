@@ -1,3 +1,11 @@
+## Build 594 (3.17.0) — 45 new styles: optical illusions, mandalas, Bauhaus and world textiles
+
+- **Optical illusions:** Twisted Cord, Moire Rings, Whirling Squares, Impossible Triangles, Billowing Folds.
+- **Mandalas:** Lotus Mandala, Star Lattice, Temple Mandala, Whirl Mandala, Dream Web.
+- **Bauhaus:** Circle Overlap, Half Circles, Diagonal Beams, Textile Blocks, Bauhaus Poster.
+- **Textiles**, three each from ten traditions: kente, ikat and patola, Andean weaving, suzani, Persian and Turkish carpets, batik, Kuba cloth, phulkari, tartan, and Native American weaving, star quilts and patchwork: Kente, Kente Diamonds, Kente Zigzag, Ikat, Ikat Bands, Patola, Andean Steps, Andean Stripes, Andean Waves, Suzani Rounds, Suzani Vines, Suzani Moons, Persian Carpet, Turkish Kilim, Garden Carpet, Batik Clouds, Batik Crackle, Batik Dots, Kuba Cloth, Kuba Maze, Kuba Patches, Phulkari, Phulkari Stars, Phulkari Waves, Tartan, Bias Plaid, Argyle, Eye Dazzler, Star Quilt, Patchwork Bands. The patterns are original drawings in the manner of each craft; ceremonial designs are left out.
+- Every new style has eight layers, its own color theme and a picker picture. Older styles cut exactly as before.
+
 ## Build 593 (3.16.0) — style buttons in full screen, cleaner new styles
 
 - **Full screen:** a left and a right button at the bottom move to the previous or next style without opening the style drawer. The style name and its place in the list show between them. Order is the drawer's All tab, and the ends meet. Tapping quickly passes styles without rendering them; only the one you stop on is drawn. On wide screens the canvas now also fills the space of the hidden side panel.

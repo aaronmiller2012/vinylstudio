@@ -71,7 +71,7 @@ public final class M6StyleContractTest {
             check(StylePickerFamilies.matches("All","Art techniques",key),"All excluded "+key);
         }
         check(counts.get(StylePickerFamilies.PRISMATIC)==6,"Prismatic group incomplete");
-        check(counts.get(StylePickerFamilies.TEXTILE)==4,"Textile group incomplete");
+        check(counts.get(StylePickerFamilies.TEXTILE)==34,"Textile group incomplete");
         check(counts.get(StylePickerFamilies.CAMO)==4,"Camo group incomplete");
         check(counts.get(StylePickerFamilies.CRAFT)==10,"Craft group incomplete");
         String key=StudioThumbnailRegistry.newStyle(VinylStyleSuite.PRISMATIC_DIAGONAL);

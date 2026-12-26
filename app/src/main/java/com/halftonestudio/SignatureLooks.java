@@ -36,16 +36,17 @@ class SignatureLooks extends SignatureStylesEngine.Run {
         {{5,0},{4,3},{1,0},{3,2}},
         {{1,3},{2,3},{4,5}},
         {{3,2},{1,0}}};
-    /** Build 592 looks live in their own classes, in this order, from kind NEW on. */
-    static final int NEW=25,LAST=54;
+    /** Build 592 and 594 looks live in their own classes, in this order, from kind NEW on. */
+    static final int NEW=25,LAST=99,NEW594=55;
     static boolean owns(int kind){return kind>=WASH&&kind<=LAST;}
-    private static final int[][][] NEW_COLORS={WildLooks.COLORS,WaterLooks.COLORS,PlantLooks.COLORS,CraftLooks.COLORS,ArtLooks.COLORS,ElementLooks.COLORS};
-    private static final int[][][][] NEW_MERGE={WildLooks.MERGE,WaterLooks.MERGE,PlantLooks.MERGE,CraftLooks.MERGE,ArtLooks.MERGE,ElementLooks.MERGE};
+    private static final int[][][] NEW_COLORS={WildLooks.COLORS,WaterLooks.COLORS,PlantLooks.COLORS,CraftLooks.COLORS,ArtLooks.COLORS,ElementLooks.COLORS,OpticalLooks.COLORS,MandalaLooks.COLORS,BauhausLooks.COLORS,TextileLooks.COLORS,ClothLooks.COLORS};
+    private static final int[][][][] NEW_MERGE={WildLooks.MERGE,WaterLooks.MERGE,PlantLooks.MERGE,CraftLooks.MERGE,ArtLooks.MERGE,ElementLooks.MERGE,OpticalLooks.MERGE,MandalaLooks.MERGE,BauhausLooks.MERGE,TextileLooks.MERGE,ClothLooks.MERGE};
     /** Class of a 592 kind, and its place within that class. */
     private static int family(int kind){int k=kind-NEW,c=0;while(k>=NEW_COLORS[c].length)k-=NEW_COLORS[c++].length;return c;}
     static int look(int kind){int k=kind-NEW,c=0;while(k>=NEW_COLORS[c].length)k-=NEW_COLORS[c++].length;return k;}
     /** Seeds the 592 looks were designed and approved with, among 36 candidates; six of those were dropped. */
-    private static final int[] DROPPED_BEFORE={0,0,0,0,0,0, 0,0,0,0,0,0, 3,4, 4,4,4,4,4, 5,5,5,5,5,5, 5,5,6,6,6};
+    private static final int[] DROPPED_BEFORE={0,0,0,0,0,0, 0,0,0,0,0,0, 3,4, 4,4,4,4,4, 5,5,5,5,5,5, 5,5,6,6,6, 6,6,6,6,6, 6,6,6,6,6, 6,6,6,6,6,
+        6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6};
     static int seed(int kind){return kind<NEW?kind:kind+DROPPED_BEFORE[kind-NEW];}
     static SignatureLooks create(int[] src,int sw,int sh,SignatureStylesEngine.Options o){
         if(o.kind<NEW)return new SignatureLooks(src,sw,sh,o);
@@ -55,7 +56,12 @@ class SignatureLooks extends SignatureStylesEngine.Run {
             case 2:return new PlantLooks(src,sw,sh,o);
             case 3:return new CraftLooks(src,sw,sh,o);
             case 4:return new ArtLooks(src,sw,sh,o);
-            default:return new ElementLooks(src,sw,sh,o);
+            case 5:return new ElementLooks(src,sw,sh,o);
+            case 6:return new OpticalLooks(src,sw,sh,o);
+            case 7:return new MandalaLooks(src,sw,sh,o);
+            case 8:return new BauhausLooks(src,sw,sh,o);
+            case 9:return new TextileLooks(src,sw,sh,o);
+            default:return new ClothLooks(src,sw,sh,o);
         }
     }
     private static int[] roles(int kind){return kind<NEW?COLORS[kind-WASH]:NEW_COLORS[family(kind)][look(kind)];}
@@ -86,8 +92,22 @@ class SignatureLooks extends SignatureStylesEngine.Run {
     /** Radius of the smallest grid disc at least {@code mm} wide. */
     int cellsFor(double mm){return Math.max(1,(int)Math.ceil((mm/px-1)/2));}
     /** The physical limits with the smallest sufficient radii, so that fine outlines survive. */
+    /**
+     * The shared pinch repair now and then grows a straight whisker, many mm long, out of a hairline cusp.
+     * Round off the shape around such a whisker and condition it again, so every sheet still ends conditioned.
+     */
     @Override boolean[] condition(boolean[] m,boolean[] area,boolean opening){
-        if(!o.draft)CutMaskConditioner.condition(m,area,w,h,px,closeR,openR,false,min,gap,work);return m;
+        if(o.draft)return m;
+        if(o.kind<NEW594)return repair(m,area);
+        for(int t=1;;t++){
+            boolean[] in=m.clone();repair(m,area);if(t>5)return m;
+            boolean[] far=morph(in,cells(.9),true);boolean any=false;for(int i=0;i<n;i++)any|=far[i]=m[i]&&!far[i];if(!any)return m;
+            far=morph(far,cells(1.2+.5*t),true);float[] f=new float[n];for(int i=0;i<n;i++)f[i]=in[i]?1:0;f=blur(f,.3+.25*t);
+            for(int i=0;i<n;i++)m[i]=far[i]?f[i]>=.5f:in[i];
+        }
+    }
+    private boolean[] repair(boolean[] m,boolean[] area){
+        CutMaskConditioner.condition(m,area,w,h,px,closeR,openR,false,min,gap,work);return m;
     }
     SignatureLooks(int[] src,int sw,int sh,SignatureStylesEngine.Options o){
         super(src,sw,sh,o);role=new int[n];ink=new boolean[n];top=sheets(o.kind)-1;S=o.widthMm/203.;openR=cellsFor(min+.12);closeR=Math.max(1,(int)Math.ceil((gap*.5+.07)/px));line=(2*openR+1.7)*px;slit=(2*closeR+1.7)*px;

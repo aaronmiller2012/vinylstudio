@@ -14,10 +14,17 @@ final class StylePickerFamilies {
             case "signature.stripes":case "signature.echo":case "signature.sunburst":case "signature.drip":case "signature.stencil":
             case "signature.pixel_arcade":return RETRO;
             case "signature.plumage":case "signature.peacock":case "signature.papel":
-            case "signature.byzantine_mosaic":case "signature.talavera_tile":case "signature.mandala":case "signature.paisley":return FOLK;
+            case "signature.byzantine_mosaic":case "signature.talavera_tile":case "signature.lotus_mandala":case "signature.star_lattice":case "signature.temple_mandala":case "signature.whirl_mandala":case "signature.dream_web":
+            case "signature.mandala":case "signature.paisley":return FOLK;
             case "signature.dragon_scale":case "signature.leopard":case "signature.snakeskin":case "signature.sea_turtle":case "signature.honeycomb":
             case "signature.macaw":case "signature.hummingbird":case "signature.jewel_beetle":case "signature.coral_reef":case "signature.water_ripples":return WILD;
+            case "signature.twisted_cord":case "signature.moire_rings":case "signature.whirling_squares":case "signature.impossible_triangles":case "signature.billowing_folds":case "signature.circle_overlap":case "signature.half_circles":case "signature.diagonal_beams":case "signature.textile_blocks":case "signature.bauhaus_poster":
             case "signature.bauhaus_blocks":case "signature.op_art_bulge":return MODERN;
+            case "signature.kente":case "signature.kente_diamonds":case "signature.kente_zigzag":case "signature.ikat":case "signature.ikat_bands":case "signature.patola":
+            case "signature.andean_steps":case "signature.andean_stripes":case "signature.andean_waves":case "signature.suzani_rounds":case "signature.suzani_vines":case "signature.suzani_moons":
+            case "signature.persian_carpet":case "signature.turkish_kilim":case "signature.garden_carpet":case "signature.batik_clouds":case "signature.batik_crackle":case "signature.batik_dots":
+            case "signature.kuba_cloth":case "signature.kuba_maze":case "signature.kuba_patches":case "signature.phulkari":case "signature.phulkari_stars":case "signature.phulkari_waves":
+            case "signature.tartan":case "signature.bias_plaid":case "signature.argyle":case "signature.eye_dazzler":case "signature.star_quilt":case "signature.patchwork_bands":return TEXTILE;
             case "signature.wildfire":case "signature.lava_flow":return EARTH;
             default:return COMIC;
         }

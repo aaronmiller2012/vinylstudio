@@ -9,7 +9,7 @@ public final class RetiredPortraitStylesTest {
         check(VinylStyleSuite.restoredStyleId(VinylStyleSuite.RIDGE)==-1,"Ridge project reactivates");
         check(!NewStyleVariantPolicy.selectable(VinylStyleSuite.RIDGE),"Ridge variant still selectable");
         // Build 584 retired six Single Line thumbnails (run-v3-single-line-retirement-584-gate).
-        check(StudioThumbnailRegistry.allKeys().size()==143,"Expected 121 active + 22 tessellation thumbnails");
+        check(StudioThumbnailRegistry.allKeys().size()==188,"Expected 166 active + 22 tessellation thumbnails");
         check(!StudioThumbnailRegistry.isKnown("art.ridges"),"Ridge thumbnail still registered");
         check(!StudioThumbnailRegistry.isKnown("multilayer.painterly_cell_weave"),"Painterly thumbnail still registered");
         for(String name:new String[]{"multilayer.overprint_orbits","multilayer.overprint_lozenge",

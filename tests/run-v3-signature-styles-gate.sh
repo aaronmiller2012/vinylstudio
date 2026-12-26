@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds 590 to 593: comic, painted, botanical, watercolor, feather, retro, graffiti, folk art, wildlife, water,
-# craft, modern art and element looks (style IDs 61-115 without the retired ones),
+# Builds 590 to 594: comic, painted, botanical, watercolor, feather, retro, graffiti, folk art, wildlife, water,
+# craft, modern art, element, optical, mandala, Bauhaus and textile looks (style IDs 61-160 without the retired ones),
 # and the picture of every style in the picker.
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -10,7 +10,7 @@ java -ea -cp "$T" com.halftonestudio.SmallDiskMorphologyTest
 java -ea -Djava.awt.headless=true -Xmx256m -cp "$T" com.halftonestudio.StyleThumbnailAssetTest app/src/main/assets/style-thumbs
 # 256 MB: the app has no large heap; every size and detail level must fit an ordinary one.
 rc=0
-for batch in "61 65;66 67;72 74;76 77" "78 78;79 79;80 82;83 85" "86 92;93 99;100 107;108 115"; do
+for batch in "61 65;66 67;72 74;76 77" "78 78;79 79;80 82;83 85" "86 92;93 99;100 107;108 115" "116 120;121 125;126 130;131 135" "136 142;143 148;149 154;155 160"; do
   pids=();IFS=';' read -ra parts <<< "$batch"
   # shellcheck disable=SC2086
   for r in "${parts[@]}"; do java -ea -Djava.awt.headless=true -Xmx256m -cp "$T" com.halftonestudio.SignatureStylesTest $r & pids+=($!); done

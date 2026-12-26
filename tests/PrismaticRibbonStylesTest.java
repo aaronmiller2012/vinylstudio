@@ -31,7 +31,7 @@ public final class PrismaticRibbonStylesTest {
 
     // ---------------------------------------------------------------- registry
     static void registry(){
-        check(VinylStyleSuite.NAMES.length==116,"116 style identities including eight maze, fifteen build 590, ten build 591 and thirty build 592 styles");
+        check(VinylStyleSuite.NAMES.length==161,"161 style identities including eight maze, fifteen build 590, ten build 591, thirty build 592 and forty-five build 594 styles");
         check(VinylStyleSuite.POSTER_STENCIL==47&&VinylStyleSuite.PRISMATIC_DIAGONAL==26,"historical IDs unchanged");
         check("Prismatic Diagonal Portrait".equals(VinylStyleSuite.NAMES[26]),"Diagonal name unchanged");
         String[] names={"Prismatic Contour Flow","Prismatic Twill","Prismatic Silk","Prismatic Braided Flow","Prismatic Chevron"};
@@ -57,8 +57,8 @@ public final class PrismaticRibbonStylesTest {
             check(StudioThumbnailRegistry.isKnown(key)&&keys.add(key),"unique thumbnail "+key);
         }
         check(!VinylStyleSuite.isPrismaticRibbon(VinylStyleSuite.PRISMATIC_DIAGONAL),"Diagonal keeps its own dispatch");
-        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities); build 590 appended seven (90), build 591 ten (100), build 592 thirty (130); 593 retired nine (121).
-        check(StudioThumbnailRegistry.allKeys().size()==121+22,"121 top-level + 22 tessellation thumbnails");
+        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities); build 590 appended seven (90), build 591 ten (100), build 592 thirty (130); 593 retired nine (121); 594 appended forty-five (166).
+        check(StudioThumbnailRegistry.allKeys().size()==166+22,"166 top-level + 22 tessellation thumbnails");
         boolean rejected=false;
         try{VinylStyleSuite.ribbonMode(VinylStyleSuite.PRISMATIC_DIAGONAL);}catch(IllegalArgumentException e){rejected=true;}
         check(rejected,"ribbonMode rejects non-ribbon IDs");
