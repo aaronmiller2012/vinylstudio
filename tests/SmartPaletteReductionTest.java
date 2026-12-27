@@ -42,6 +42,11 @@ public final class SmartPaletteReductionTest {
             int[] kept=SmartPaletteReduction.permute(original,plan),order=SmartPaletteReduction.permute(SmartPaletteReduction.identity(8),plan);
             require(Arrays.equals(original,SmartPaletteReduction.permute(kept,SmartPaletteReduction.plan(kept,order,8,image,policy))),"Own colors scrambled from "+n);
             require(Arrays.equals(original,SmartPaletteReduction.permute(kept,SmartPaletteReduction.restoreOrder(order,8))),"restoreOrder from "+n);
+            require(SmartPaletteReduction.isReductionOf(original,kept,order),"Own colors not recognized at "+n);
+            int[] edited=kept.clone();edited[0]^=0x010101;
+            require(!SmartPaletteReduction.isReductionOf(original,edited,order),"Edited color taken for the style's own at "+n);
+            int[] swapped=kept.clone();swapped[0]=kept[1];swapped[1]=kept[0];
+            require(!SmartPaletteReduction.isReductionOf(original,swapped,order),"Swapped sheets taken for the style's own at "+n);
         }
         int[] duplicate={0xff000000,0xff000000,0xffffffff,0xffaa5555};
         int[] perm=SmartPaletteReduction.plan(duplicate,null,2,null,SmartPaletteReduction.PORTRAIT);

@@ -51,6 +51,7 @@ finish(){
             timeout 10 "$ADB" devices -l > "$LOG_DIR/adb-devices-final.txt" 2>&1
             # Capture a larger history: the old 1,500-line tail often contained
             # only background Settings traffic and missed the actual launch.
+            timeout 20 "$ADB" -s "$SERIAL" exec-out screencap -p > "$LOG_DIR/screen-final.png" 2>/dev/null
             timeout 20 "$ADB" -s "$SERIAL" logcat -d -t 15000 > "$LOG_DIR/logcat.txt" 2>&1
             timeout 15 "$ADB" -s "$SERIAL" shell dumpsys window windows > "$LOG_DIR/windows-final.txt" 2>&1
             timeout 15 "$ADB" -s "$SERIAL" shell dumpsys activity activities > "$LOG_DIR/activities-final.txt" 2>&1
@@ -211,5 +212,8 @@ run_isolated_case crop_rotation_dialog_pixels_and_cancel
 run_isolated_case library_styled_preview_save_reopen_repair
 run_isolated_case guided_tour_589_demo_end_to_end
 run_isolated_case m590_signature_styles_render_export_reopen
-cat "$LOG_DIR/crop_rotation_dialog_pixels_and_cancel.txt" "$LOG_DIR/library_styled_preview_save_reopen_repair.txt" "$LOG_DIR/guided_tour_589_demo_end_to_end.txt" "$LOG_DIR/m590_signature_styles_render_export_reopen.txt" > "$LOG_DIR/device-result.txt"
-echo 'PASS all four isolated Android behavioral cases'
+run_isolated_case m596_show_all_layers
+run_isolated_case m596_export_page_and_first_previews
+run_isolated_case m596_colors_page_follows_artwork
+cat "$LOG_DIR/crop_rotation_dialog_pixels_and_cancel.txt" "$LOG_DIR/library_styled_preview_save_reopen_repair.txt" "$LOG_DIR/guided_tour_589_demo_end_to_end.txt" "$LOG_DIR/m590_signature_styles_render_export_reopen.txt" "$LOG_DIR/m596_show_all_layers.txt" "$LOG_DIR/m596_export_page_and_first_previews.txt" "$LOG_DIR/m596_colors_page_follows_artwork.txt" > "$LOG_DIR/device-result.txt"
+echo 'PASS all seven isolated Android behavioral cases'

@@ -116,10 +116,40 @@ public final class V3Product554Test {
             StudioProjectLibrary.Entry e=lib.save(null,"Cuts","Lines",null,archive("{\"schema\":14}"),LastVerifiedExport.matching(files,7,"proc0001-r3"));
             File kept=new StudioProjectLibrary(files).exportedCuts(e.id);
             check(kept!=null&&Arrays.equals(Files.readAllBytes(kept.toPath()),cuts),"cut sheets kept byte-identical with the revision");
+            damagedCutSheets(lib,e.id,kept,files);
             lib.save(e.id,"Cuts","Lines",null,archive("{\"schema\":14,\"v\":2}"),null);
             check(new StudioProjectLibrary(files).exportedCuts(e.id)==null,"a later save without a matching export must not inherit stale cut sheets");
             check(lib.list().size()==1,"sidecar must not affect listing");
         }finally{deleteTree(files);}
+    }
+
+    /** 596: a kept cut ZIP is offered only after every byte of it was checked; the project survives any damage. */
+    static void damagedCutSheets(StudioProjectLibrary lib,String id,File kept,File cache) throws Exception {
+        byte[] good=Files.readAllBytes(kept.toPath());
+        try(StagedCutZip stage=lib.stageExportedCuts(id,cache)){
+            ByteArrayOutputStream out=new ByteArrayOutputStream();stage.copyTo(out);
+            check(Arrays.equals(out.toByteArray(),good),"a legacy archive without a manifest is exported byte-identical");
+            stage.verifyPublishedCopy(new ByteArrayInputStream(good));
+            for(byte[] bad:new byte[][]{{},Arrays.copyOf(good,good.length-1)})
+                try{stage.verifyPublishedCopy(new ByteArrayInputStream(bad));throw new AssertionError("short provider write accepted");}catch(IOException expected){}
+        }
+        byte[] flipped=good.clone();boolean changed=false;
+        for(int i=0;i+4<good.length&&!changed;i++)if(good[i]=='P'&&good[i+1]=='K'&&good[i+2]==3&&good[i+3]==4){flipped[i+30+(good[i+26]&255)+(good[i+28]&255)+1]^=0x55;changed=true;}
+        check(changed,"no member to damage");
+        byte[] sheet="<svg/>".getBytes(StandardCharsets.UTF_8);
+        String line=ExportManifest.FILENAME;
+        for(byte[] bad:new byte[][]{{},Arrays.copyOf(good,good.length/2),flipped,zipBytes(new String[][]{{"a.txt","x"}}),zipBytes(new String[][]{{line,"not a manifest"},{"01 Black.svg","<svg/>"}})}){
+            Files.write(kept.toPath(),bad);
+            try{lib.stageExportedCuts(id,cache).close();throw new AssertionError("damaged cut sheets offered: "+bad.length+" bytes");}catch(StudioProjectLibrary.DamagedCutsException expected){}
+            check(lib.get(id)!=null&&!lib.get(id).damaged,"project lost with its cut sheets");
+        }
+        Files.write(kept.toPath(),good);
+        try{lib.stageExportedCuts(id,new File(cache,"no-such-folder")).close();throw new AssertionError("staged without a cache folder");}
+        catch(StudioProjectLibrary.DamagedCutsException wrong){throw new AssertionError("a storage problem was reported as damage");}
+        catch(IOException expected){}
+        File[] left=cache.listFiles((d,n)->n.endsWith(".pending.zip"));
+        check(left!=null&&left.length==0,"stage files left behind");
+        Files.write(kept.toPath(),good);
     }
 
     static void weed(){

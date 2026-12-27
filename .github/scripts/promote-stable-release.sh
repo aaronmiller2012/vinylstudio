@@ -95,6 +95,19 @@ if grep -Fq 'CN=Android Debug' <<< "$signing"; then
 fi
 echo "APK $apk: com.halftonestudio $code / $version, certificate $cert"
 
+# 5b. Physical qualification. A release without a verdict makes no cutter claim; one that carries a verdict must
+# be for these exact bytes and complete for every cutter it claims.
+verdict="$work/assets/QUALIFICATION-VERDICT.json"
+if [[ -f "$verdict" ]]; then
+    apk_sha="$(sha256sum "$work/assets/$apk" | cut -d' ' -f1)"
+    jq -e --argjson code "$code" --arg commit "$commit" --arg sha "$apk_sha" \
+        '.ready == true and .versionCode == $code and .commit == $commit and .apkSha256 == $sha and (.problems | length) == 0 and (.claimedTargets | length) > 0' \
+        "$verdict" >/dev/null || fail "QUALIFICATION-VERDICT.json is not a complete verdict for this APK"
+    echo "Physically qualified for: $(jq -r '.claimedTargets | join(", ")' "$verdict")"
+else
+    echo "Note: no QUALIFICATION-VERDICT.json; this release must not claim physical cutter qualification."
+fi
+
 # 6. Never move Latest backwards, and keep in-place updates working unless explicitly allowed.
 latest="$(gh api "repos/$repo/releases/latest" 2>/dev/null)" || latest='{}'
 latest_tag="$(jq -r '.tag_name // empty' <<< "$latest")"

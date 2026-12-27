@@ -278,6 +278,9 @@ public final class V3ExportBundleTest {
         check(plan.singleUpload&&plan.files.size()==1&&plan.files.get(0).role==ExportFileRole.COMBINED_CUT_SVG,"Cricut: one combined upload, never with the separate sheets");
         String steps=CricutHandoff.instructions(plan,"Download/VinylStudio/Rose/run",true);
         check(steps.contains("Upload → Upload Image → Browse files")&&steps.contains("Download/VinylStudio/Rose/run")&&steps.contains("registration"),"instructions name folder and Browse files route");
+        String custom=CricutHandoff.instructions(plan,"SD card/My Cuts/Portrait/Run-01",true);
+        check(!custom.contains("Download")&&custom.split("SD card/My Cuts/Portrait/Run-01",-1).length==3&&custom.contains("that one layer"),"a chosen folder is the only folder named: "+custom);
+        cancelGate();
         PreparedExport shared=bundle(artwork(new int[]{0xff000000,0xffff0000,0xff000000}),OutputDeviceProfile.CRICUT,true,false,null);
         check(shared.bundle.combined()==null&&String.valueOf(shared.bundle.text(CombinedLayerSvg.SKIPPED_NOTE)).contains("share the color"),"same-colored layers: no combined SVG (Design Space would put them on one mat)");
         CricutHandoff.Plan p3=CricutHandoff.plan(shared.bundle,shared.bundle.text(CombinedLayerSvg.SKIPPED_NOTE));
@@ -339,4 +342,18 @@ public final class V3ExportBundleTest {
         return out.toByteArray();
     }
     static int indexOf(byte[] h,byte[] n){outer:for(int i=0;i+n.length<=h.length;i++){for(int j=0;j<n.length;j++)if(h[i+j]!=n[j])continue outer;return i;}return -1;}
+    /** A cancel and the first written byte race: exactly one of them wins, every time. */
+    static void cancelGate() throws Exception {
+        ExportCancelGate g=new ExportCancelGate();
+        check(g.commit()&&!g.cancel()&&!g.cancelled(),"a cancel after writing began is not accepted");
+        g.open();check(g.cancel()&&!g.cancel()&&!g.commit()&&!g.committed(),"a cancelled export never starts writing");
+        g.open();check(!g.cancelled()&&g.commit(),"the next export starts fresh");
+        for(int i=0;i<2000;i++){
+            g.open();final boolean[] won=new boolean[2];
+            java.util.concurrent.CyclicBarrier start=new java.util.concurrent.CyclicBarrier(2);
+            Thread t=new Thread(()->{try{start.await();}catch(Exception e){throw new IllegalStateException(e);}won[0]=g.commit();});
+            t.start();start.await();won[1]=g.cancel();t.join();
+            check(won[0]!=won[1]&&g.cancelled()==won[1]&&g.committed()==won[0],"cancel and commit both won or both lost");
+        }
+    }
 }

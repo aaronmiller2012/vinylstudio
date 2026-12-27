@@ -26,6 +26,16 @@ public final class MaterialCalibrationSheet {
         }
         return b.append("</g></svg>").toString();
     }
+    /** Import scale reference, version 1: a 25.4 mm square in the middle and four 6 mm marks whose matching
+     *  edges are 263.4 mm apart across and 187.2 mm apart down, the targets of tests/qualify-cutter-import.py.
+     *  All geometry spans 269.4 x 193.2 mm, inside the 11 x 11 in sheet limit. */
+    public static final String SCALE_NAME="scale-reference-v1";
+    public static String scaleSvg(){
+        final double mark=6,dx=263.4,dy=187.2,square=25.4;
+        return "<svg xmlns='http://www.w3.org/2000/svg' width='"+n(dx+mark)+"mm' height='"+n(dy+mark)+"mm' viewBox='0 0 "+n(dx+mark)+" "+n(dy+mark)+"'><g fill='#000000'>"+
+            rect(0,0,mark,mark)+rect(dx,0,mark,mark)+rect(0,dy,mark,mark)+rect(dx,dy,mark,mark)+
+            rect((dx+mark-square)/2,(dy+mark-square)/2,square,square)+"</g></svg>";
+    }
     private static void entry(ZipOutputStream z,String name,String content)throws IOException{
         z.putNextEntry(new ZipEntry(name));z.write(content.getBytes(StandardCharsets.UTF_8));z.closeEntry();
     }
@@ -33,6 +43,9 @@ public final class MaterialCalibrationSheet {
         String svg=svg();
         try(ZipOutputStream z=new ZipOutputStream(out)){
             entry(z,dxf?"calibration.dxf":"calibration.svg",dxf?SvgDxfR13Exporter.convert(svg).dxf:svg);
+            String scale=scaleSvg();
+            entry(z,SCALE_NAME+(dxf?".dxf":".svg"),dxf?SvgDxfR13Exporter.convert(scale).dxf:scale);
+            entry(z,"SCALE-TEST.txt","Import scale test ("+SCALE_NAME+"). Import this file without resizing it, then cut it.\nIn the cutter software the whole drawing must measure 269.4 x 193.2 mm.\nOn the cut vinyl measure and record, in millimeters:\n  reference square, either side: 25.4\n  horizontal registration, left edge of a left mark to left edge of the right mark beside it: 263.4\n  vertical registration, top edge of an upper mark to top edge of the mark below it: 187.2\nEach may be off by at most 0.30 mm. Do not write down a value you have not measured.\nThe other drawing in this ZIP is the material test: it shows which small features your vinyl and blade can hold.\n");
             entry(z,"READ-FIRST.txt","Scrap test only: deliberately tiny features. Verify 120 x 100 mm geometry bounds and both 10 mm squares after import. Keep all shapes attached at original scale. Columns left to right increase in size. Rows top to bottom: dots, squares, diamonds (diagonal), ribbons, paired rectangles (gap), square holes. Record cut, weed and transfer separately. Repeat before choosing reliable limits. Do not treat a single successful cut as certification.\n");
             StringBuilder csv=new StringBuilder("row,size_mm,cut,weed,transfer\n");
             for(String row:new String[]{"dot","square","diamond_diagonal","ribbon","gap","hole"})for(double s:SIZES)csv.append(row).append(',').append(n(s)).append(",,,\n");

@@ -9,10 +9,11 @@ This script cannot measure physical weedability or substitute a scrap cut.
 import csv, math, sys
 from pathlib import Path
 FAMILIES=('Shapes','Lines','Multilayer','Tessellations')
-SIZES=(6,11,15)
+SIZES=(6,8,10) # 10 in is the largest size whose marked sheet stays in 11 x 11 in
 REQUIRED={(f,str(n)) for f in FAMILIES for n in SIZES}
 
-def assess(csv_file):
+def problems(csv_file,build=None):
+    """Every reason the sign-off is not accepted; empty when it is."""
     with open(csv_file,encoding='utf8',newline='') as handle:
         reader=csv.DictReader(handle)
         columns={'family','width_in','layers','photo_id','palette_id','snip_id','baseline_version','candidate_version',
@@ -32,6 +33,11 @@ def assess(csv_file):
             failures.append(f'{key}: photo/palette/snip/layers/operator evidence missing');continue
         if not row['baseline_version'] or not row['candidate_version']:
             failures.append(f'{key}: missing compared builds');continue
+        old,new=row['baseline_version'].strip(),row['candidate_version'].strip()
+        if not(old.isdigit() and new.isdigit() and int(old)<int(new)):
+            failures.append(f'{key}: builds must be numbers, baseline older than candidate');continue
+        if build is not None and new!=str(build):
+            failures.append(f'{key}: candidate is build {new}, not {build}');continue
         try:
             base=float(row['baseline_feature_score'])
             candidate=float(row['candidate_feature_score'])
@@ -48,6 +54,10 @@ def assess(csv_file):
             if row[col].strip().upper()!='PASS':failures.append(f'{key}: {col} not signed off')
     for missing in sorted(REQUIRED-seen):failures.append(f'missing {missing}')
     if len(comparable)>1:failures.append('A/B cases do not share one photo, palette, Snip and build pair')
+    return failures
+
+def assess(csv_file):
+    failures=problems(csv_file)
     if failures:
         for line in failures:print('NOT QUALIFIED:',line)
         return 2

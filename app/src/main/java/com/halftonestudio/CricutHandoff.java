@@ -68,17 +68,17 @@ final class CricutHandoff {
         return out;
     }
 
-    /** Steps shown after the files are saved; {@code folder} is the user-visible Downloads path. */
+    /** Steps shown after the files are saved; {@code folder} is the user-visible folder they are in. */
     static String instructions(Plan plan,String folder,boolean marks){
         StringBuilder s=new StringBuilder();
         int n=plan.files.size();
         if(plan.singleUpload)s.append("Saved one SVG containing all layers to ").append(folder).append(".\n\n");
         else s.append("Saved ").append(MultiFilePublisher.count(n,"SVG")).append(" to ").append(folder).append(".\n\n");
-        s.append("In Design Space: Upload → Upload Image → Browse files → Downloads → VinylStudio, open the file");
+        s.append("In Design Space: Upload → Upload Image → Browse files, go to ").append(folder).append(", open the file");
         s.append(plan.singleUpload||n==1?", then Upload.\n":"s one at a time (L01 first), then Upload each.\n");
         s.append("Keep the uploaded size. Do not resize or Attach different layers together.");
         if(plan.singleUpload)s.append(" Design Space shows the layers as one group; each color is cut on its own mat.");
-        s.append(marks?"\nEach layer carries its own registration marks: cut and keep them, and line them up when applying the layers in order.":"\nRegistration marks are off: align layers by eye.");
+        s.append(marks?"\nEach layer carries its own registration marks: cut and keep them, and line them up when applying the layers in order. In the mat preview, check that each layer still has its marks in place; if they moved, use Attach on that one layer and its marks only.":"\nRegistration marks are off: align layers by eye.");
         if(!plan.singleUpload&&plan.singleUnavailable!=null)s.append("\n\nOne-upload SVG unavailable: ").append(plan.singleUnavailable);
         if(!plan.sharedColors.isEmpty())s.append("\n\nSame color on several layers: ").append(String.join("; ",plan.sharedColors))
             .append(". Design Space puts same-colored layers on one mat; cut them in separate Make sessions.");

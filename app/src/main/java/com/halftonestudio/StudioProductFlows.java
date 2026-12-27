@@ -88,6 +88,11 @@ final class StudioProductFlows {
         final String token=host.photoToken();
         host.scheduleDiskJob(()->{
             if(!current){LastVerifiedExport.clear(files);return;}
+            if(bundle.totalBytes()>StudioProjectLibrary.MAX_EXPORTED_CUTS_BYTES){
+                LastVerifiedExport.clear(files);
+                host.postUi(()->host.toast(activity.getString(R.string.export_too_large_for_library)));
+                return;
+            }
             try{LastVerifiedExport.storeBundle(files,bundle,edit,token);}
             catch(IOException|RuntimeException error){
                 LastVerifiedExport.clear(files);

@@ -1,12 +1,12 @@
 # Physical qualification
 
-**Start with `CUTTER-QUALIFICATION-PROTOCOL.md` (build 553).** It covers import scale, the physical
+**Start with `CUTTER-QUALIFICATION-PROTOCOL.md`.** It covers import scale, the physical
 cut/weed log and portrait sign-off; `python3 tests/check-qualification-status.py` summarizes the evidence.
 The sections below are the original Milestone A/B instructions, kept for reference.
 
 ## Milestone A physical cutter qualification — pending
 
-Use the calibration vectors from `VinylStudio-V3-MilestoneA1-Cutter-Calibration.zip`.
+Use `scale-reference-v1` from the app's *Scrap calibration* export; it replaces the old MilestoneA1 calibration ZIP.
 
 1. Build, install, and export Beta 13 on the S22 Ultra. Confirm that both preview and exported cut sheet use the requested layer count and coordinate system at 11 inches. Check nonrectangular Snip with holes and an 8-layer portrait.
 2. Import the calibration SVG into Cricut Design Space. Record the **measured actual geometry**, not the empty artboard width; inspect position of all registration marks.
@@ -18,8 +18,8 @@ Use the calibration vectors from `VinylStudio-V3-MilestoneA1-Cutter-Calibration.
 
 ## Milestone B real-portrait sign-off (Beta 17)
 
-For a consistent photo and palette, compare exported finished artwork at 6, 11 and
-15 inches using Shapes, Lines, Multilayer and Tessellations, at 8 layers. In
+For a consistent photo and palette, compare exported finished artwork at 6, 8 and
+10 inches using Shapes, Lines, Multilayer and Tessellations, at 8 layers. In
 `portrait-quality-results.csv` identify one consistent original photo, palette and Snip across all 12 cases (not a screenshot
 of another app), the same baseline/candidate build versions, exactly 8 physical layers, the tester and scores from 0 to 5 for
 face recognizability (eyes, nose, mouth, silhouette, hair). Do not use synthetic

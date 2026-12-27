@@ -327,15 +327,25 @@ final class VectorBooleanEngine {
             ArrayList<ArrayList<float[]>> out=new ArrayList<>();
             for(int i=0;i<n;i++)out.add(new ArrayList<>());
             if(!ParallelGeometry.enabled()||!ParallelGeometry.allowConcurrentSheets(points,width,Runtime.getRuntime().maxMemory())){
-                final int lanes=ParallelGeometry.conditionLanes(n-1,points);
+                final int[] size=new int[n];int light=0;
+                for(int i=1;i<n;i++){
+                    for(Motif m:sheets.get(i))for(float[] p:m.loops)size[i]+=p.length/2;
+                    if(size[i]<=ParallelGeometry.LIGHT_SHEET_POINTS)light++;
+                }
+                final int lanes=ParallelGeometry.conditionLanes(light,n-1,points);
                 if(lanes>1){
-                    // 596: a few whole sheets at a time, largest first. Every sheet runs the same operations
+                    // 596: each heavy sheet alone, then a few light ones at a time, largest first. Every sheet runs the same operations
                     // as the sequential loop, so its geometry is identical whatever the lane count.
                     final Integer[] bySize=new Integer[n-1];
                     for(int i=0;i<bySize.length;i++)bySize[i]=i+1;
-                    final int[] size=new int[n];for(int i=1;i<n;i++)size[i]=sheets.get(i).size();
                     Arrays.sort(bySize,(x,y)->size[y]-size[x]);
-                    final java.util.concurrent.atomic.AtomicInteger next=new java.util.concurrent.atomic.AtomicInteger();
+                    final int heavy=bySize.length-light;
+                    for(int at=0;at<heavy;at++){
+                        int slot=bySize[at];
+                        out.set(slot,finishConditioned(slot,width,height,vinylArea,wasteArea,closeR,openR));
+                        area[slot][0]=lastConditionedArea[0];area[slot][1]=lastConditionedArea[1];
+                    }
+                    final java.util.concurrent.atomic.AtomicInteger next=new java.util.concurrent.atomic.AtomicInteger(heavy);
                     ParallelGeometry.forLanes(lanes,(lane,all)->{
                         for(int at;(at=next.getAndIncrement())<bySize.length;){
                             int slot=bySize[at];

@@ -6,7 +6,9 @@ CI and transfer configuration must identify the current release.
 """
 import json
 import re
+import sys
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent)) # python3 -I leaves it out
 from v3_release_archive_contract import verify_archive_contract
 
 root=Path(__file__).resolve().parents[1]

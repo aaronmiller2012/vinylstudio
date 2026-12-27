@@ -142,6 +142,9 @@ bash tests/run-v3-signature-styles-gate.sh
 bash tests/run-v3-defaults-592-gate.sh
 # <<< end synced gates
 bash tests/run-rc125-palette-offset-gate.sh
+if [[ "${VINYL_REQUIRE_QUALIFICATION:-0}" == 1 ]]; then
+  python3 tests/check-qualification-status.py || fail 'Physical qualification evidence is missing or failing (VINYL_REQUIRE_QUALIFICATION=1)'
+fi
 printf '\n===== TEST, LINT, R8 AND SIGN RELEASE =====\n'
 # Do not publish an AAB if any required test, lint or release compilation fails.
 ./gradlew --no-daemon --max-workers=1 --console=plain --build-cache \

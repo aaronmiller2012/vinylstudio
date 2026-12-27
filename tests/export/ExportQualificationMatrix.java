@@ -27,7 +27,7 @@ public final class ExportQualificationMatrix {
     static final float MIN_CUT=.254f, BRIDGE=.5f, MARK_MM=2.5f, CLEAR_MM=1f; // app defaults (VinylEngine.Settings)
     static final int[] DEVICES={OutputDeviceProfile.CRICUT,OutputDeviceProfile.SILHOUETTE_BASIC,OutputDeviceProfile.GENERIC_SVG};
     static File tmp;static PrintWriter tsv;
-    static int rows, qualified, inspection, restricted, failed;
+    static int rows, qualified, inspection, restricted, blocked, failed;
     static final List<String> failures=new ArrayList<>();
     static final Map<String,String> mazeOutcome=new TreeMap<>();
 
@@ -101,8 +101,8 @@ public final class ExportQualificationMatrix {
         }finally{
             tsv.close();VerifiedExportBundle.deleteTree(tmp);
         }
-        System.out.printf(Locale.US,"Export qualification: %d rows · QUALIFIED %d · INSPECTION %d · RESTRICTED %d · FAIL %d · %.0f s%n",
-            rows,qualified,inspection,restricted,failed,(System.currentTimeMillis()-t0)/1000.0);
+        System.out.printf(Locale.US,"Export qualification: %d rows · QUALIFIED %d · INSPECTION %d · RESTRICTED %d · BLOCKED %d · FAIL %d · %.0f s%n",
+            rows,qualified,inspection,restricted,blocked,failed,(System.currentTimeMillis()-t0)/1000.0);
         int mazeOk=0;for(String v:mazeOutcome.values())if(v.equals("QUALIFIED"))mazeOk++;
         System.out.println("Maze styles QUALIFIED (SVG+DXF, standard case): "+mazeOk+" of "+mazeOutcome.size());
         boolean mazesOk=mazeOutcome.size()==16&&mazeOk==16;
@@ -291,7 +291,9 @@ public final class ExportQualificationMatrix {
 
     static void row(String family,int style,String name,String caseId,int device,String outcome,String stage,int sheets,String combined,String mat,Throwable e){
         rows++;
-        switch(outcome){case "QUALIFIED":qualified++;break;case "INSPECTION":inspection++;break;case "RESTRICTED":case "BLOCKED":restricted++;break;default:failed++;}
+        switch(outcome){case "QUALIFIED":qualified++;break;case "INSPECTION":inspection++;break;case "RESTRICTED":restricted++;break;case "BLOCKED":blocked++;break;default:failed++;}
+        // A geometry defect is not a deliberate size refusal: the gate names and refuses it.
+        if(outcome.equals("BLOCKED"))failures.add("blocked by geometry: "+family+" "+name+" ["+caseId+"] "+deviceName(device));
         String detail=e==null?"":(e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage())).replace('\t',' ').replace('\n',' ');
         if(detail.length()>300)detail=detail.substring(0,300);
         tsv.println(family+"\t"+style+"\t"+name+"\t"+caseId+"\t"+deviceName(device)+"\t"+outcome+"\t"+stage+"\t"+sheets+"\t"+combined+"\t"+mat+"\t"+detail);

@@ -80,7 +80,7 @@ public final class V3ResearchDefectsTest {
         ok(text.contains("$ACADVER\r\n1\r\nAC1012"),"DXF not R13");
         ok(text.contains("$INSUNITS\r\n70\r\n4\r\n"),"DXF header is not millimeters");
         ok(!text.contains("$INSUNITS\r\n70\r\n6\r\n"),"DXF erroneously declares meters");
-        ok(OutputDeviceProfile.handoffText(OutputDeviceProfile.SILHOUETTE_BASIC).contains("100.000 mm"),
+        ok(OutputDeviceProfile.handoffText(OutputDeviceProfile.SILHOUETTE_BASIC).contains("25.4 mm square"),
             "Missing external 100mm calibration instruction");
         System.out.println("PASS R13 DXF millimeter metadata + calibration warning");
     }

@@ -12,8 +12,8 @@ VinylStudio is an Android app that turns photos into stacked, opaque vinyl cut s
 
 ## Download
 
-- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest), currently 3.19.0 (build 596).
-- **Build 596 directly:** [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/VinylHalftoneStudio-v3.19.0-Product596.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/VinylStudio-V3-Product596-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/QUALIFICATION-REPORT.md).
+- **Latest stable release:** [github.com/aaronmiller2012/vinylstudio/releases/latest](https://github.com/aaronmiller2012/vinylstudio/releases/latest).
+- **Build 596** (these links work once 3.19.0 is published): [APK](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/VinylHalftoneStudio-v3.19.0-Product596.apk), [SHA256SUMS.txt](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/SHA256SUMS.txt), [source ZIP](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/VinylStudio-V3-Product596-source.zip), [qualification report](https://github.com/aaronmiller2012/vinylstudio/releases/download/v3.19.0-build596/QUALIFICATION-REPORT.md).
 - **Signing.** The APK is **debug-signed** with the development Android Debug key (certificate SHA-256 `b997a84ca1d3f363ea848cdc28c88658e63de06a8780df331d4d6d22b161d2c0`). It is not a production or Play Store build.
   - It updates in place the APKs of releases 565, 569–573 and 584–596, which have the same key.
   - It cannot update the CI-built prereleases 577, 578, 580 and 581, each of which has its own key.

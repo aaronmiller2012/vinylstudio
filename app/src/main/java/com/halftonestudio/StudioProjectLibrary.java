@@ -414,6 +414,27 @@ final class StudioProjectLibrary {
         File cuts=bundle==null?null:new File(bundle,EXPORTED_CUTS);
         return cuts!=null&&cuts.isFile()?cuts:null;
     }
+    /** The kept cut ZIP was read but is not a complete, matching export (as opposed to a full disk). */
+    static final class DamagedCutsException extends IOException {
+        DamagedCutsException(Exception cause){super("The saved cut files are damaged",cause);}
+    }
+    /** A private, fully verified copy of {@link #exportedCuts}: every member is read and checked against the
+     *  export manifest (or the legacy rules). Copied under the library lock, so a save meanwhile cannot mix
+     *  revisions. Throws when nothing was kept or the kept file is damaged; the project is never touched. */
+    StagedCutZip stageExportedCuts(String id,File cache) throws IOException {
+        StagedCutZip stage=new StagedCutZip(cache);
+        try{
+            synchronized(this){
+                File cuts=exportedCuts(id);
+                if(cuts==null)throw new IOException("No cut sheets were kept with this project");
+                try(InputStream in=new FileInputStream(cuts);OutputStream out=stage.openStream()){
+                    byte[] block=new byte[32768];int n;while((n=in.read(block))!=-1)out.write(block,0,n);
+                }
+            }
+            try{stage.verify();}catch(IOException|RuntimeException damaged){throw new DamagedCutsException(damaged);}
+            return stage;
+        }catch(IOException|RuntimeException failure){stage.close();throw failure;}
+    }
     /** @param exportedCuts the verified cut ZIP exported from exactly this edit, or null.
      *  Stored beside (not inside) project.zip so portable project ZIPs stay readable by
      *  older builds; a later save without a matching export drops it with the revision. */

@@ -16,10 +16,11 @@ CANONICAL={
 }
 REQUIRED=tuple(CANONICAL)
 
-def verify(path):
+def problems(path,names=REQUIRED,build=None):
+    """Every reason the named measurements are not accepted; empty when they are."""
     with open(path,newline='',encoding='utf-8') as f:
         reader=csv.DictReader(f)
-        expected_headers={'check','expected_mm','observed_mm','cutter_software','device','notes'}
+        expected_headers={'check','expected_mm','observed_mm','cutter_software','device','app_build','notes'}
         if reader.fieldnames is None or not expected_headers.issubset(reader.fieldnames):
             raise ValueError('Measurement CSV must include '+', '.join(sorted(expected_headers)))
         by_name={}
@@ -27,13 +28,16 @@ def verify(path):
             label=(row['check'] or '').strip()
             if not label or label in by_name:raise ValueError('Missing or duplicate test name')
             by_name[label]=row
-    if set(REQUIRED)-set(by_name):raise ValueError('Missing required checks: '+', '.join(set(REQUIRED)-set(by_name)))
+    if set(names)-set(by_name):raise ValueError('Missing required checks: '+', '.join(sorted(set(names)-set(by_name))))
     failures=[]
-    for name in REQUIRED:
+    for name in names:
         row=by_name[name]
         if not row['observed_mm'] or not row['cutter_software'] or not row['device']:
             failures.append(name+': missing physical measurement/software/device')
             continue
+        if not (row['app_build'] or '').strip():failures.append(name+': missing app_build');continue
+        if build is not None and row['app_build'].strip()!=str(build):
+            failures.append(f"{name}: measured with build {row['app_build'].strip()}, not {build}");continue
         try:observed=float(row['observed_mm']);nominal=float(row['expected_mm'])
         except ValueError:raise ValueError(name+': non-numeric size')
         if not math.isfinite(observed) or observed<=0 or not math.isfinite(nominal) or nominal<=0:
@@ -46,6 +50,10 @@ def verify(path):
             continue
         if abs(observed-nominal)>TOLERANCE_MM:
             failures.append(f'{name}: measured {observed:.3f} mm versus {nominal:.3f} mm')
+    return failures
+
+def verify(path):
+    failures=problems(path)
     if failures:
         for problem in failures:print('NOT QUALIFIED:',problem)
         return 2

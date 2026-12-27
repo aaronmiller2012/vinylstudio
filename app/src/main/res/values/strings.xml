@@ -513,6 +513,9 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="gallery_original_cuts_none">No verified cut export was saved with this project version. Export the cut ZIP, then save the project.</string>
     <string name="gallery_original_cuts_lost">The selected project was lost during Android restart. Open the library and try again.</string>
     <string name="gallery_original_cuts_saved">Original cut sheets saved</string>
+    <string name="gallery_original_cuts_damaged_title">Saved cut files are damaged</string>
+    <string name="gallery_original_cuts_damaged">The cut files kept with this project failed their check, so nothing was exported. The project itself is not affected.\n\nTo make new cut files, open the project and export again. They can differ slightly from the originals if the app has been updated since.</string>
+    <string name="gallery_original_cuts_open_project">Open project</string>
     <string name="gallery_original_cuts_failed">Unable to save the original cut sheets</string>
     <string name="take_photo">Take photo</string>
     <string name="camera_unavailable">No camera app is available on this phone.</string>
@@ -561,6 +564,9 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="export_cricut_title">Ready for Design Space</string>
     <string name="export_cricut_not_installed">Design Space is not installed on this device. The SVGs are saved, so you can upload them from any device.</string>
     <string name="export_cricut_direct_failed">Design Space did not accept a direct share. Upload the saved file instead.</string>
+    <string name="export_cricut_stopped">Stopped before opening Design Space. The files stay saved in %1$s.</string>
+    <string name="export_cricut_superseded">The artwork changed, so Design Space was not opened. The saved files in %1$s show the earlier artwork.</string>
+    <string name="export_too_large_for_library">Files saved. They are too large to keep a copy with the project, so the library keeps only the editable project.</string>
     <string name="export_cricut_sent">Opened Design Space with the file. Check that it appears in your uploads. A copy is in %1$s.</string>
     <string name="export_cricut_sent_state">sent to Design Space · confirm the upload there</string>
     <string name="export_weed_hardest">Hardest sheet to weed: %1$s</string>

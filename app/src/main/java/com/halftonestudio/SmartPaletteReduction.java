@@ -150,5 +150,9 @@ public final class SmartPaletteReduction {
     public static int[] restoreOrder(int[] ranks,int n){
         int[] valid=validRanks(ranks,n),p=new int[n];for(int i=0;i<n;i++)p[valid[i]]=i;return p;
     }
+    /** True when {@code live} is {@code own} with only count reductions applied, as recorded in {@code ranks}. */
+    public static boolean isReductionOf(int[] own,int[] live,int[] ranks){
+        return own.length==live.length&&java.util.Arrays.equals(own,permute(live,restoreOrder(ranks,live.length)));
+    }
     public static int remap(int old,int[] p){for(int i=0;i<p.length;i++)if(p[i]==old)return i;return -1;}
 }

@@ -19,14 +19,14 @@
 #     physical size; the PNG declares its pixel density (pHYs) so it prints at the board size.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d); MATRIX="${VINYL_MATRIX_OUT:-$T/matrix.tsv}"; trap 'rm -rf "$T"' EXIT
 python3 tests/check-current-release.py >/dev/null
 javac -J-Xmx900m -nowarn --release 17 -sourcepath app/src/main/java:tests/android-host-stubs -d "$T" \
   tests/export/{Build570MazeZipRegressionTest,ExportQualificationMatrix}.java tests/maze/MazeRender.java \
   tests/{V3ExportBundleTest,V3ExportSheetContractTest,V3AllStyleExportMatrixTest,SuiteExportCall}.java 2>&1 | { grep -v '^Note:' || true; }
 java -ea -Xmx1200m -Djava.awt.headless=true -cp "$T" com.halftonestudio.Build570MazeZipRegressionTest tests/m4/photos
 java -ea -Xmx1g -cp "$T" com.halftonestudio.V3ExportBundleTest
-java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T" com.halftonestudio.ExportQualificationMatrix tests/m4/photos "$T/matrix.tsv" gate | tail -4
+java -ea -Xmx1500m -Djava.awt.headless=true -cp "$T" com.halftonestudio.ExportQualificationMatrix tests/m4/photos "$MATRIX" gate | tail -4
 # 582: PNG/PDF artwork documents keep physical size (layout limits; PNG declares its density).
 mkdir -p "$T/doc"
 javac -J-Xmx256m -nowarn -sourcepath app/src/main/java:tests -d "$T/doc" tests/ArtworkExportLayoutHostTest.java tests/PngPhysicalSize582Test.java

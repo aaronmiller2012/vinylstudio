@@ -27,6 +27,7 @@ jobs:
           JAR="$RUNNER_TEMP/jts-core-1.20.0.jar"
           bash scripts/fetch-pinned-jts.sh "$JAR"
           echo "VINYL_JTS_JAR=$JAR" >> "$GITHUB_ENV"
+          echo "VINYL_MATRIX_OUT=$RUNNER_TEMP/export-matrix.tsv" >> "$GITHUB_ENV"
       - name: Build 555 chainmail visibility and parallel geometry
         run: bash tests/run-v3-product555-gate.sh
       - name: Build 554 project format 2, kept cut sheets, weed score, camera, accessibility
@@ -280,6 +281,14 @@ jobs:
           else
             echo '::warning::No persistent development signing key configured; APK upgrades may require a matching signing key.'
           fi
+      - name: Archive the export matrix (one row per style, case and cutter format)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vinylstudio-export-matrix
+          path: ${{ runner.temp }}/export-matrix.tsv
+          if-no-files-found: ignore
+          retention-days: 90
       - name: Debug JUnit, lint, and Android APKs
         run: ./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Archive compiled debug APK (candidate, not a qualified release)
