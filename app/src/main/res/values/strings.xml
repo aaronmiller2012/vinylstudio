@@ -52,7 +52,7 @@
     <string name="guide_body_8">In Colors, tap a swatch and set it to the vinyl you own. Hue shift turns the whole palette at once. Mounting surface is what you will stick the vinyl to.</string>
     <string name="guide_tip_8">Choose colors with clear light-to-dark contrast. Squint at the preview: it should still read.</string>
     <string name="guide_title_9">Fewer, better layers</string>
-    <string name="guide_body_9">In Layers, L1 goes down first and higher numbers go on top. Tap a layer to see its sheet; Show complete artwork brings the rest back.</string>
+    <string name="guide_body_9">In Layers, L1 goes down first and higher numbers go on top. Tap a layer to see its sheet; Show all layers, below the layer count, brings the rest back.</string>
     <string name="guide_tip_9">Two colors look alike? Lower the layer count. Every layer is another sheet to cut, weed and line up.</string>
     <string name="guide_title_10">Face looks lost?</string>
     <string name="guide_body_10">Raise Shadows or Exposure in Lighting, crop closer, or make the artwork larger. Then choose colors that are further apart from light to dark.</string>
@@ -81,7 +81,7 @@
     <string name="hint_snip">To keep your subject, choose Keep inside, tap points around it, then Close points and Apply snip.</string>
     <string name="hint_adjust">Move one slider at a time, let go, and wait for the render. Tap ⓘ to see what a setting does.</string>
     <string name="hint_colors">Scroll down and tap a swatch to match it to vinyl you own.</string>
-    <string name="hint_layers">L1 goes down first. Tap a layer to see its sheet, then Show complete artwork to see them all.</string>
+    <string name="hint_layers">L1 goes down first. Tap a layer to see its sheet, then Show all layers to see them all.</string>
     <string name="hint_marks">These four marks are cut on every sheet. Match them when you stack the layers.</string>
     <string name="hint_cutcheck">Choose your vinyl here, then use Show cut risks to find thin or crowded spots.</string>
     <string name="hint_export">Choose your cutter under Output first. Make a test cut on scrap before the real one.</string>
@@ -122,7 +122,7 @@
     <string name="tour_colors_title">Match your vinyl</string>
     <string name="tour_colors_body">Drag Hue shift to turn every color at once, or scroll down and tap one swatch to set it exactly.</string>
     <string name="tour_layers_title">See one sheet at a time</string>
-    <string name="tour_layers_body">L1 goes down first and higher numbers go on top. Tap L2 to see that sheet alone. Show complete artwork, lower down, brings them all back; Next does it for you.</string>
+    <string name="tour_layers_body">L1 goes down first and higher numbers go on top. Tap L2 to see that sheet alone. Show all layers, below the layer count, brings them all back; Next does it for you.</string>
     <string name="tour_checks_title">Check before you cut</string>
     <string name="tour_checks_body">Boundary sets the edge. Marks line up your sheets. Cut Check finds spots too thin for your vinyl. Export makes the files.</string>
     <string name="tour_export_title">Send it to your cutter</string>
@@ -543,6 +543,9 @@ The public privacy policy contains contact details and the complete data-handlin
     <string name="export_changed_before_save">Artwork or cutting settings changed before saving, or VinylStudio was restarted. Export again.</string>
     <string name="export_zip_saved">Verified cut ZIP saved</string>
     <string name="export_inspection_zip_saved">Inspection ZIP saved · NOT CUT QUALIFIED</string>
+    <string name="document_picker_unavailable">No files app is available on this device to choose a document.</string>
+    <string name="export_handoff_failed_title">The other app could not be opened</string>
+    <string name="export_handoff_failed_note">Files that were already saved are still in your save location. The artwork and all settings remain unchanged.</string>
     <string name="export_folder_picker_unavailable">No folder picker is available on this device.</string>
     <string name="export_folder_not_writable">VinylStudio cannot keep access to that folder. Choose another folder.</string>
     <string name="export_partial_title">Some files were not saved</string>

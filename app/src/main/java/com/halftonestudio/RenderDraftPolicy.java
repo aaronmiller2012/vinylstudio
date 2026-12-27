@@ -7,6 +7,8 @@ final class RenderDraftPolicy {
     static final int DEBOUNCE_MS=60;
     static final int HEAVY_DEBOUNCE_MS=120;
     static final int MAX_SIDE_PX=480;
+    /** Tonal drafts and first previews; the final render keeps MultilayerStencilEngine.MAX_PIXELS. */
+    static final int TONAL_DRAFT_PIXELS=200_000;
     private RenderDraftPolicy() { }
     static int[] dimensions(int width,int height) {
         if(width<=0||height<=0)throw new IllegalArgumentException("Invalid image dimensions");

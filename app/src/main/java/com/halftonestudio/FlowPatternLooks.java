@@ -1,7 +1,7 @@
 package com.halftonestudio;
 
 /** Build 595: mosaic, dot, psychedelic, knotwork and iridescent looks. Original patterns in the manner of each craft. */
-final class FlowPatternLooks extends CraftPatternLooks {
+class FlowPatternLooks extends CraftPatternLooks {
     /** Colour of each role, bottom to top; the last is the ink. Pairs of like tone as in {@link MandalaLooks}. */
     static final int[][] COLORS={
         {0xf8f1e2,0xf0c884,0xb9ccd4,0xdb9048,0x7699a8,0x9a4a38,0x3a566e,0x171620},

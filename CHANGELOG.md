@@ -1,3 +1,20 @@
+## Build 596 (3.19.0) — 30 new pattern styles in ten groups
+
+- **Needlepoint:** Flame Stitch, Florentine Waves, Needlepoint Diamonds.
+- **Enamel and glass:** Cloisonne, Millefiori, Glass Ribbons.
+- **Art Nouveau:** Whiplash Curves, Iron Scrolls, Nouveau Arches.
+- **Vienna Secession:** Secession Squares, Gold Spirals, Vienna Checks.
+- **Mathematical tilings:** Penrose, Shrinking Circles, Curved Space.
+- **Folded paper and cloth:** Miura Fold, Origami Stars, Knife Pleats.
+- **Resist dye:** Storm Stripes, Spider Web Dye, Spiral Tie Dye.
+- **African pattern:** Ndebele Walls, Mud Cloth, Adire Indigo.
+- **Woven and stitched:** Sadu Bands, Hmong Squares, Nordic Knit.
+- **Natural pattern:** Living Stripes, Frost Crystals, Cracked Earth.
+- Tonal and Prismatic styles show a quick first preview, then the full cut-ready artwork.
+- New "Use this style's colors" button. With fewer sheets it keeps the chosen background, and raising the layer count again restores the style's own color order.
+- Cancelling an export while the cut ZIP is checked, or while files are prepared for sharing, now stops it; no save picker or share sheet opens afterwards.
+- A Prismatic sheet with pieces almost touching at the Snip edge no longer fails with "Invalid vector Boolean sheet".
+
 ## Build 595 (3.18.0) — 30 new pattern styles in ten groups
 
 - **Tile:** Zellige, Star Cross Tile, Iznik Tile.

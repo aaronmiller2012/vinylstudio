@@ -36,6 +36,13 @@ public final class SmartPaletteReductionTest {
             require(dark,"Dark vinyl geometry missing at count "+n);
             require(StyleKit.toSvg(result,false).toLowerCase(java.util.Locale.ROOT).contains("#292523"),"Dark SVG geometry missing at count "+n);
         }
+        // 596: "Use this style's colors" on fewer sheets, then all sheets again: the style's own order returns.
+        for(int policy:new int[]{SmartPaletteReduction.PORTRAIT,SmartPaletteReduction.TONAL,SmartPaletteReduction.STRUCTURAL,SmartPaletteReduction.TONAL_STRUCTURE})for(int n=2;n<8;n++){
+            int[] plan=SmartPaletteReduction.plan(original,SmartPaletteReduction.identity(8),n,image,policy);
+            int[] kept=SmartPaletteReduction.permute(original,plan),order=SmartPaletteReduction.permute(SmartPaletteReduction.identity(8),plan);
+            require(Arrays.equals(original,SmartPaletteReduction.permute(kept,SmartPaletteReduction.plan(kept,order,8,image,policy))),"Own colors scrambled from "+n);
+            require(Arrays.equals(original,SmartPaletteReduction.permute(kept,SmartPaletteReduction.restoreOrder(order,8))),"restoreOrder from "+n);
+        }
         int[] duplicate={0xff000000,0xff000000,0xffffffff,0xffaa5555};
         int[] perm=SmartPaletteReduction.plan(duplicate,null,2,null,SmartPaletteReduction.PORTRAIT);
         require(Arrays.equals(perm,SmartPaletteReduction.validRanks(perm,4)),"Duplicate identity lost");

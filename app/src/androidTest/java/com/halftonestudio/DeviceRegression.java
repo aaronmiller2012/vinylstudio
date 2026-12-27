@@ -64,6 +64,155 @@ final class DeviceRegression {
         check(onMain(()->activity.activateStyleForTest(key)),"style not in picker: "+key);
     }
 
+    /** 596: Show all layers sits directly below the layer count and works in every kind of style, with and without a Snip
+     * sheet; a sheet shown alone does not survive undo or a style change. */
+    void showAllLayers()throws Exception{
+        requireSandbox();launch();
+        try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;});importPortrait();
+            final String[] keys={StudioThumbnailRegistry.shape(VinylEngine.ROUND),"multilayer.tonal","multilayer.voronoi","multilayer.layered_cells",
+                StudioThumbnailRegistry.newStyle(VinylStyleSuite.CRACKED_EARTH)};
+            for(int snip=0;snip<2;snip++){
+                if(snip==1){
+                    onMain(()->{org.json.JSONObject o=new org.json.JSONObject(activity.editorSnapshotForTest());
+                        o.put("snips",new org.json.JSONArray().put(new org.json.JSONObject().put("kind",SnipMask.KEEP_INSIDE)
+                            .put("points",new org.json.JSONArray(new double[]{.1,.1,.9,.1,.9,.9,.1,.9}))));
+                        activity.applyEditorForTest(o.toString());activity.requestRenderForTest();return null;});
+                    check(waitSettled(120_000),"snip did not settle");
+                }
+                for(String key:keys){
+                    final String at=key+(snip==1?" with snip":"");
+                    style(key);check(waitSettled(120_000),at+" did not settle");
+                    check(!onMain(()->activity.layerIsolatedForTest()),at+": opened with one sheet showing");
+                    onMain(()->{activity.selectWorkspaceForTest(4);return null;});in.waitForIdleSync();
+                    int[] y=onMain(()->activity.showAllLayersPositionForTest());
+                    check(y!=null&&y[0]<=y[1]&&y[1]-y[0]<=y[2],at+": not directly below the layer count "+java.util.Arrays.toString(y));
+                    check(onMain(()->activity.clippedButtonForTest())==null,at+": cut-off button "+onMain(()->activity.clippedButtonForTest()));
+                    final byte[] whole=onMain(()->activity.captureVisibleArtworkForTest());
+                    onMain(()->{activity.selectLayerForTest(1);return null;});in.waitForIdleSync();
+                    check(waitSettled(30_000)&&onMain(()->activity.layerIsolatedForTest()),at+": sheet not shown alone");
+                    check(!java.util.Arrays.equals(whole,onMain(()->activity.captureVisibleArtworkForTest())),at+": canvas ignored the selected sheet");
+                    check(onMain(()->activity.pressShowAllLayersForTest()),at+": button disabled while one sheet shows");in.waitForIdleSync();
+                    check(waitSettled(30_000)&&!onMain(()->activity.layerIsolatedForTest()),at+": still one sheet");
+                    check(java.util.Arrays.equals(whole,onMain(()->activity.captureVisibleArtworkForTest())),at+": artwork not fully restored");
+                    check(!onMain(()->activity.pressShowAllLayersForTest()),at+": button active with everything showing");
+                    onMain(()->{activity.selectLayerForTest(1);return null;}); // left alone on purpose: the next style must open whole
+                }
+            }
+            onMain(()->{activity.undoForTest();return null;});check(waitSettled(120_000),"undo did not settle");
+            check(!onMain(()->activity.layerIsolatedForTest()),"undo kept one sheet showing");
+            android.graphics.Bitmap shot=in.getUiAutomation().takeScreenshot();
+            if(shot!=null)try(java.io.OutputStream o=new java.io.FileOutputStream(new java.io.File(activity.getExternalFilesDir(null),"m596-layers.png"))){shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}
+        }finally{close();}
+    }
+
+    /** 596: the Export line follows the artwork, a review that is dismissed ends the export visibly,
+     * a missing files app is a message, and slow styles show a first preview that cannot be exported. */
+    void exportPage()throws Exception{
+        requireSandbox();launch();
+        try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;});importPortrait();
+            StringBuilder times=new StringBuilder();
+            for(String key:new String[]{StudioThumbnailRegistry.shape(VinylEngine.ROUND),"multilayer.tonal",
+                    StudioThumbnailRegistry.newStyle(VinylStyleSuite.PRISMATIC_CONTOUR_FLOW),StudioThumbnailRegistry.newStyle(VinylStyleSuite.PRISMATIC_DIAGONAL)}){
+                final boolean quick=!key.equals(StudioThumbnailRegistry.shape(VinylEngine.ROUND));
+                final long start=SystemClock.elapsedRealtime();long first=-1;
+                style(key);
+                if(quick){
+                    while(SystemClock.elapsedRealtime()-start<180_000&&!onMain(()->activity.specialtyFinalReadyForTest())){
+                        if(first<0&&onMain(()->activity.firstPreviewForTest())){
+                            first=SystemClock.elapsedRealtime()-start;
+                            activityExport(StudioActivity.DEST_PRIVATE_FOR_TEST);
+                            check("NOT_READY".equals(onMain(()->activity.exportResultForTest())),key+": a first preview was exportable");
+                        }
+                        SystemClock.sleep(40);
+                    }
+                    check(first>=0,key+": no first preview before the final artwork");
+                }
+                check(waitSettled(180_000),key+" did not settle");
+                times.append(key).append(" first ").append(first).append(" ms, final ").append(SystemClock.elapsedRealtime()-start).append(" ms; ");
+                onMain(()->{activity.openWorkspaceSubtoolForTest(5,3);return null;});in.waitForIdleSync();
+                line(key+" before exporting","Artwork ready");
+                activityExport(StudioActivity.DEST_PRIVATE_FOR_TEST);
+                long until=SystemClock.elapsedRealtime()+240_000;
+                while(onMain(()->activity.exportBusyForTest())&&SystemClock.elapsedRealtime()<until)SystemClock.sleep(100);
+                in.waitForIdleSync();
+                String result=onMain(()->activity.exportResultForTest());
+                check(result.startsWith("PRIVATE qualified=true"),key+": "+result);
+                line(key+" after exporting","verified");
+                onMain(()->{activity.requestRenderForTest();return null;});check(waitSettled(180_000),key+" edit did not settle");
+                onMain(()->{activity.openWorkspaceSubtoolForTest(5,3);return null;});in.waitForIdleSync();
+                line(key+" after an edit","Artwork ready");
+            }
+            String declined=onMain(()->activity.exportReviewForTest(false));
+            check(declined.startsWith("true|Export needs attention")&&declined.endsWith("|Export cancelled"),"dismissed review: "+declined);
+            String cancelled=onMain(()->activity.exportReviewForTest(true));
+            check(cancelled.startsWith("false|Export cancelled"),"review shown after Cancel: "+cancelled);
+            check(!onMain(()->activity.missingPickerForTest()),"a missing files app was not handled");
+            android.util.Log.i("VinylPerf","m596 times "+times);
+        }finally{close();}
+    }
+    private void activityExport(int destination)throws Exception{onMain(()->{activity.exportToForTest(destination);return null;});}
+    private void line(String at,String expected)throws Exception{
+        String shown=onMain(()->activity.exportLineForTest());
+        check(shown!=null&&shown.contains(expected)&&!shown.contains("tap to cancel"),at+": Export page says "+shown);
+    }
+
+    /** 596: Colors shows the finished artwork's swatches without leaving the page, an edit redraws the card at once,
+     * photo colors drop an earlier hue shift, and an edit refused during a render adds no undo step. */
+    void colorsPage()throws Exception{
+        requireSandbox();launch();
+        try{
+            onMain(()->{activity.restorePristineEditorForTest();return null;});importPortrait();
+            style("multilayer.tonal");onMain(()->{activity.selectWorkspaceForTest(3);return null;}); // opened while still rendering
+            check(waitSettled(120_000),"tonal did not settle: "+onMain(()->activity.alternateStatusForTest()+" ready="+activity.specialtyFinalReadyForTest()));in.waitForIdleSync();
+            colorsMatch("tonal opened during its render");
+            onMain(()->{activity.vinylHueForTest(60);activity.refreshHueForTest();return null;});check(waitSettled(120_000),"hue did not settle");in.waitForIdleSync();
+            colorsMatch("tonal after a hue shift");
+            check(onMain(()->activity.pressPanelTextForTest("Use original photo colors")),"no photo colors button");
+            check(waitSettled(120_000),"photo colors did not settle");in.waitForIdleSync();
+            check(onMain(()->activity.vinylHueDegreesForTest())==0,"photo colors kept a hue shift");colorsMatch("tonal photo colors");
+            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.CRACKED_EARTH));check(waitSettled(120_000),"signature style did not settle");
+            onMain(()->{activity.selectWorkspaceForTest(3);return null;});in.waitForIdleSync();
+            onMain(()->{activity.setNewStyleSwatchForTest(2,0xff13a7c4);return null;});
+            check(onMain(()->activity.panelShowsForTest("#13A7C4")),"an edited swatch was not shown at once");
+            check(waitSettled(120_000),"swatch edit did not settle");
+            check(onMain(()->activity.pressPanelTextForTest("Use automatic photo colors")),"no automatic colors button");
+            check(onMain(()->activity.panelShowsForTest("Keep these vinyl colors")),"button still offers what was just chosen");
+            final int undo=onMain(()->activity.undoDepthForTest());
+            onMain(()->{activity.setNewStyleSwatchForTest(2,0xff13a7c4);return null;}); // photo colors are still rendering
+            check(onMain(()->activity.undoDepthForTest())==undo,"a refused edit added an undo step");
+            check(waitSettled(120_000),"automatic colors did not settle");
+            ownColors("signature style after automatic colors",null);
+            // A style opened fresh, changed, and restored must show exactly what it opened with, then undo in one step.
+            for(String key:new String[]{"multilayer.tonal","multilayer.voronoi","multilayer.layered_cells",StudioThumbnailRegistry.newStyle(VinylStyleSuite.CRACKED_EARTH),
+                    StudioThumbnailRegistry.newStyle(VinylStyleSuite.GLASS)}){
+                onMain(()->{activity.restorePristineEditorForTest();return null;});importPortrait();
+                style(key);check(waitSettled(120_000),key+" did not settle");
+                onMain(()->{activity.selectWorkspaceForTest(3);return null;});in.waitForIdleSync();
+                final int[] opened=onMain(()->activity.shownColorsForTest());
+                check(!onMain(()->activity.pressPanelTextForTest("Use this style's colors")),key+": button active on the style's own colors");
+                onMain(()->{activity.vinylHueForTest(90);activity.refreshHueForTest();return null;});check(waitSettled(120_000),key+" hue did not settle");in.waitForIdleSync();
+                check(!java.util.Arrays.equals(opened,onMain(()->activity.shownColorsForTest())),key+": hue shift changed nothing");
+                ownColors(key,opened);
+            }
+        }finally{close();}
+    }
+    private void ownColors(String at,int[] opened)throws Exception{
+        final int undo=onMain(()->activity.undoDepthForTest());
+        check(onMain(()->activity.pressPanelTextForTest("Use this style's colors")),at+": no active style colors button");
+        check(waitSettled(120_000),at+": style colors did not settle");in.waitForIdleSync();
+        check(opened==null||java.util.Arrays.equals(opened,onMain(()->activity.shownColorsForTest())),at+": not the colors the style opened with");
+        check(onMain(()->activity.undoDepthForTest())==Math.min(40,undo+1),at+": not one undo step");
+        check(!onMain(()->activity.pressPanelTextForTest("Use this style's colors")),at+": button still active after use");
+        colorsMatch(at);
+    }
+    private void colorsMatch(String at)throws Exception{
+        check(!onMain(()->activity.panelShowsForTest("Preparing photo")),at+": Colors still says it is preparing");
+        for(int c:onMain(()->activity.shownColorsForTest()))
+            check(onMain(()->activity.panelShowsForTest(String.format(java.util.Locale.US,"#%06X",c&0xffffff))),at+": sheet color missing from Colors "+Integer.toHexString(c));
+    }
+
     /** 593: the full-screen buttons walk every style in picker order, wrap around, skip styles passed quickly and never leave full screen. */
     void fullScreenStyleButtons()throws Exception{
         requireSandbox();launch();
@@ -141,6 +290,9 @@ final class DeviceRegression {
         cases.put("m590_signature_styles_render_export_reopen",this::signatureStyles);
         cases.put("m592_cell_styles_open_themed",this::cellThemes);
         cases.put("m593_full_screen_style_buttons",this::fullScreenStyleButtons);
+        cases.put("m596_show_all_layers",this::showAllLayers);
+        cases.put("m596_export_page_and_first_previews",this::exportPage);
+        cases.put("m596_colors_page_follows_artwork",this::colorsPage);
         cases.put("crop_rotation_dialog_pixels_and_cancel",this::cropRotationDialog);
         cases.put("m11_marks_refresh_preserves_panel",this::marksRefresh);
         cases.put("m7_b1_status_follows_style",this::b1);
@@ -196,7 +348,7 @@ final class DeviceRegression {
         launch();
         try{
             check(waitSettled(120_000),"relaunched project did not settle");
-            check(onMain(()->activity.currentStyleNameForTest()).contains(VinylStyleSuite.NAMES[VinylStyleSuite.DRAGONFLY_WING]),"style lost on relaunch: "+onMain(()->activity.currentStyleNameForTest()));
+            check(onMain(()->activity.currentStyleNameForTest()).contains(VinylStyleSuite.NAMES[VinylStyleSuite.CRACKED_EARTH]),"style lost on relaunch: "+onMain(()->activity.currentStyleNameForTest()));
         }finally{close();}
     }
     /** Keys whose value differs between two editor snapshots. */

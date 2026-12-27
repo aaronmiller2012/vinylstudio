@@ -71,6 +71,8 @@ final class PixelEdgeSheetConditioner {
         // Pixels that may receive vinyl. Snip clearing (step 4) removes the cleared windows from it, so
         // no later fill can re-add them: vinyl only grows inside a shrinking set, and the loop settles.
         boolean[] allowed=valid.clone();
+        final Changes changes=new Changes(w,h);
+        final int[] scanned={-1,-1};
         for(int round=0;round<MAX_ROUNDS;round++){
             CancellationCheckpoint.check();
             // Closing == opening of the waste (outside the image and outside allowed is waste).
@@ -80,8 +82,15 @@ final class PixelEdgeSheetConditioner {
             orFixed(mask,fixed);
             int fixes=fillCheckerboards(mask,allowed,w,h,fixed);
             java.util.ArrayList<int[]> snipNecks=new java.util.ArrayList<>();
-            fixes+=bridgeNecks(mask,allowed,w,h,gapMm/pitchMm,false,kv,snipNecks);
-            fixes+=bridgeNecks(mask,allowed,w,h,minMm/pitchMm,true,kv,snipNecks);
+            for(int kind=0;kind<2;kind++){
+                double limit=(kind==0?gapMm:minMm)/pitchMm;
+                changes.note(mask,allowed);
+                boolean[] active=scanned[kind]<0?null:changes.since(scanned[kind],3*limit+8+kv);
+                scanned[kind]=changes.clock;
+                int added=bridgeNecks(mask,allowed,w,h,limit,kind==1,kv,snipNecks,active);
+                if(added>0)changes.note(mask,allowed); // a repair that a later step undoes must be looked at again
+                fixes+=added;
+            }
             int cleared=clearSnipNecks(mask,allowed,w,h,kg,snipNecks,fixed)+clearSnippedGaps(mask,allowed,w,h,kg,sum,fixed);
             if(cleared>0){open(mask,tmp,w,h,kv,false,sum);orFixed(mask,fixed);} // clearing can leave a sub-minimum strand
             fixes+=cleared;
@@ -101,47 +110,48 @@ final class PixelEdgeSheetConditioner {
      */
     static void open(boolean[] set,boolean[] scratch,int w,int h,int k,boolean outsideSet,int[] sum){
         if(k<=1)return;
-        final int W=w+1;
-        // Window origins range over [-(k-1), w-1] x [-(k-1), h-1] when the outside counts as a member.
-        final int lo=outsideSet?-(k-1):0;
-        final int ow=w-lo,oh=h-lo; // origin grid size (origins lo..w-1 when outside counts; else 0..w-k)
-        // Integral image of members inside the image.
-        for(int i=0;i<sum.length;i++)sum[i]=0;
-        for(int y=0;y<h;y++){
-            int row=0;
-            for(int x=0;x<w;x++){
-                if(set[y*w+x])row++;
-                sum[(y+1)*W+x+1]=sum[y*W+x+1]+row;
+        // A square window is full when k rows in a row have a full run of k, and it covers a pixel when one of
+        // the k windows to its left/above is full, so both steps split into a row pass and a column pass
+        // (596: replaces two integral images; same result, a quarter of the memory traffic, row-parallel).
+        // Window (ox,oy) is stored at its last pixel (ox+k-1, oy+k-1). When the outside counts as a member the
+        // last pixel runs up to k-1 beyond the right and bottom edges.
+        final int ow=outsideSet?w+k-1:w,oh=outsideSet?h+k-1:h;
+        final byte[] full=new byte[ow*oh];
+        ParallelGeometry.forRange(h,ow,(y0,y1)->{
+            for(int y=y0;y<y1;y++){
+                CancellationCheckpoint.check();
+                int run=outsideSet?k-1:0;
+                for(int x=0;x<ow;x++){
+                    run=x<w?(set[y*w+x]?run+1:0):run+1;
+                    if(run>=k)full[y*ow+x]=1;
+                }
             }
-        }
-        // full[o] for window origin (ox,oy): every pixel of the window is a member.
-        boolean[] full=new boolean[ow*oh];
-        for(int oy=lo;oy<h;oy++)for(int ox=lo;ox<w;ox++){
-            int x0=ox,y0=oy,x1=ox+k,y1=oy+k;
-            if(!outsideSet&&(x1>w||y1>h))continue;
-            int cx0=Math.max(0,x0),cy0=Math.max(0,y0),cx1=Math.min(w,x1),cy1=Math.min(h,y1);
-            int inside=(cx1-cx0)*(cy1-cy0);
-            int members=inside<=0?0:sum[cy1*W+cx1]-sum[cy0*W+cx1]-sum[cy1*W+cx0]+sum[cy0*W+cx0];
-            if(members==inside)full[(oy-lo)*ow+(ox-lo)]=true;
-        }
-        // Dilate the window origins back: pixel p survives if any origin in (p-k, p] is full.
-        int[] fs=new int[(ow+1)*(oh+1)];
-        final int FW=ow+1;
-        for(int y=0;y<oh;y++){
-            int row=0;
-            for(int x=0;x<ow;x++){
-                if(full[y*ow+x])row++;
-                fs[(y+1)*FW+x+1]=fs[y*FW+x+1]+row;
+        });
+        for(int y=h;y<oh;y++)java.util.Arrays.fill(full,y*ow,(y+1)*ow,(byte)1);
+        ParallelGeometry.forRange(ow,oh,(x0,x1)->{
+            CancellationCheckpoint.check();
+            int[] run=new int[x1-x0];java.util.Arrays.fill(run,outsideSet?k-1:0);
+            for(int y=0;y<oh;y++)for(int x=x0,at=y*ow+x0;x<x1;x++,at++){
+                int n=run[x-x0]=full[at]!=0?run[x-x0]+1:0;
+                full[at]=(byte)(n>=k?1:0);
             }
-        }
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-            int i=y*w+x;
-            if(!set[i]){scratch[i]=false;continue;}
-            int ox0=Math.max(lo,x-k+1)-lo,oy0=Math.max(lo,y-k+1)-lo,ox1=Math.min(w-1,x)-lo+1,oy1=Math.min(h-1,y)-lo+1;
-            if(ox1<=ox0||oy1<=oy0){scratch[i]=false;continue;}
-            int c=fs[oy1*FW+ox1]-fs[oy0*FW+ox1]-fs[oy1*FW+ox0]+fs[oy0*FW+ox0];
-            scratch[i]=c>0;
-        }
+            // Column part of the cover: a full window whose last row is one of y..y+k-1.
+            java.util.Arrays.fill(run,k);
+            for(int y=oh-1;y>=0;y--)for(int x=x0,at=y*ow+x0;x<x1;x++,at++){
+                int n=run[x-x0]=full[at]!=0?0:run[x-x0]+1;
+                full[at]=(byte)(n<k?1:0);
+            }
+        });
+        ParallelGeometry.forRange(h,ow,(y0,y1)->{
+            for(int y=y0;y<y1;y++){
+                int gap=k;
+                for(int x=ow-1;x>=w;x--)gap=full[y*ow+x]!=0?0:gap+1;
+                for(int x=w-1;x>=0;x--){
+                    gap=full[y*ow+x]!=0?0:gap+1;
+                    int i=y*w+x;scratch[i]=set[i]&&gap<k;
+                }
+            }
+        });
         System.arraycopy(scratch,0,set,0,w*h);
     }
 
@@ -167,49 +177,49 @@ final class PixelEdgeSheetConditioner {
      */
     static int bridgeNecks(boolean[] m,boolean[] valid,int w,int h,double limitPx,boolean vinylRegion,int kv,
                            java.util.List<int[]> snipNecks){
+        return bridgeNecks(m,valid,w,h,limitPx,vinylRegion,kv,snipNecks,null);
+    }
+    /**
+     * 596: remembers where a sheet changed. After the first round only a few dozen pixels still move, so a neck
+     * scan that already ran need only look again near pixels that changed since: everything it reads around any
+     * other pixel, and therefore its answer there, is the same as last time (and was already repaired).
+     */
+    private static final class Changes {
+        static final int TILE=16;
+        final int w,h,tw,th;final int[] stamp;int clock;private boolean[] mask,allowed;
+        Changes(int w,int h){this.w=w;this.h=h;tw=(w+TILE-1)/TILE;th=(h+TILE-1)/TILE;stamp=new int[tw*th];}
+        void note(boolean[] m,boolean[] a){
+            if(mask==null){mask=m.clone();allowed=a.clone();return;}
+            clock++;
+            for(int y=0,i=0;y<h;y++)for(int x=0;x<w;x++,i++)
+                if(m[i]!=mask[i]||a[i]!=allowed[i]){mask[i]=m[i];allowed[i]=a[i];stamp[y/TILE*tw+x/TILE]=clock;}
+        }
+        /** Tiles within {@code reach} pixels of a change noted after {@code time}. */
+        boolean[] since(int time,double reach){
+            boolean[] near=new boolean[tw*th];int r=(int)Math.ceil(reach/TILE);
+            for(int y=0;y<th;y++)for(int x=0;x<tw;x++)if(stamp[y*tw+x]>time)
+                for(int yy=Math.max(0,y-r);yy<=Math.min(th-1,y+r);yy++)java.util.Arrays.fill(near,yy*tw+Math.max(0,x-r),yy*tw+Math.min(tw-1,x+r)+1,true);
+            return near;
+        }
+    }
+    private static int bridgeNecks(boolean[] m,boolean[] valid,int w,int h,double limitPx,boolean vinylRegion,int kv,
+                           java.util.List<int[]> snipNecks,boolean[] active){
+        if(active!=null){boolean none=true;for(boolean b:active)if(b){none=false;break;}if(none)return 0;}
         final int n=w*h;
         final boolean region=vinylRegion; // pixels of the region have m==region (waste: m==false)
-        final int[] near=BinaryMorphology.nearestFeature(w,h,i->vinylRegion?!m[i]:m[i]);
+        final int[] near=nearest(m,!vinylRegion,w,h,limitPx+2+1.5,active); // the scan reads pixels within limitPx+2 and their neighbours
         final int window=(int)Math.ceil(limitPx*2)+2;
-        boolean[] paint=new boolean[n];
-        int[] seen=new int[n],dist=new int[n];int stamp=0;
-        int[] queue=new int[(2*window+1)*(2*window+1)];
-        int found=0;
-        // A neck's own pixels lie within about half its clearance of both sides; pixels further from
-        // the other side are medial axis of a wide area (or the far end of a corner's axis).
-        final double reach=limitPx+2;final double reach2=reach*reach;
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-            int i=y*w+x;
-            if(m[i]!=region||(!vinylRegion&&!valid[i]&&snipNecks==null)||near[i]<0)continue;
-            {int q=near[i];int dx=q%w-x,dy=q/w-y;if(dx*dx+dy*dy>reach2)continue;}
-            for(int k=0;k<4;k++){
-                int xx=k==0?x+1:k==1?x:k==2?x+1:x-1,yy=k==0?y:y+1;
-                if(xx<0||xx>=w||yy>=h)continue;
-                int j=yy*w+xx;
-                if(m[j]!=region||(!vinylRegion&&!valid[j]&&snipNecks==null)||near[j]<0)continue;
-                int qa=near[i],qb=near[j];
-                if(qa==qb)continue;
-                int ax=qa%w,ay=qa/w,bx=qb%w,by=qb/w;
-                double gx=Math.max(0,Math.abs(ax-bx)-1),gy=Math.max(0,Math.abs(ay-by)-1);
-                if(Math.sqrt(gx*gx+gy*gy)+1e-6>=limitPx)continue;
-                // Joined through the other side by a path about as short as the straight line? Then it
-                // is a corner, not a neck. A neck's two sides only meet the long way round (or not at
-                // all), e.g. around the far end of a slit or around a whole hole.
-                stamp++;
-                int straight=Math.abs(ax-bx)+Math.abs(ay-by);
-                // Only "short way round" matters, so the search stops at that length.
-                if(walk(m,!region,w,h,qa,qb,(ax+bx)/2,(ay+by)/2,window,straight+2,seen,dist,stamp,queue)>=0)continue;
-                if(snipNecks!=null){
-                    // Waste neck through snipped pixels: no bridge can be painted there. Vinyl neck
-                    // pinched by snipped pixels: it cannot be thickened. Both are cleared instead.
-                    if(!vinylRegion&&(!valid[i]||!valid[j])){snipNecks.add(new int[]{qa,qb});continue;}
-                    if(vinylRegion&&(!valid[qa]||!valid[qb])){snipNecks.add(new int[]{i,j});continue;}
-                }
-                paint[i]=true;paint[j]=true;found++;
-                if(!vinylRegion){paint[qa]=true;paint[qb]=true;}
-            }
-        }
-        if(found==0)return 0;
+        final boolean[] paint=new boolean[n];
+        // Bands of rows are scanned independently: the scan only reads m and near, and marks paint.
+        final java.util.concurrent.ConcurrentSkipListMap<Integer,java.util.ArrayList<int[]>> snipped=new java.util.concurrent.ConcurrentSkipListMap<>();
+        final java.util.concurrent.atomic.AtomicBoolean any=new java.util.concurrent.atomic.AtomicBoolean();
+        ParallelGeometry.forRange(h,4L*w,(from,to)->{
+            java.util.ArrayList<int[]> pairs=snipNecks==null?null:new java.util.ArrayList<>();
+            if(scanNecks(m,valid,near,w,h,limitPx,vinylRegion,window,from,to,paint,pairs,active))any.set(true);
+            if(pairs!=null&&!pairs.isEmpty())snipped.put(from,pairs);
+        });
+        for(java.util.ArrayList<int[]> pairs:snipped.values())snipNecks.addAll(pairs); // in scan order
+        if(!any.get())return 0;
         // Paint vinyl: waste necks get a bridge at least the minimum width; vinyl necks are thickened
         // by filling the waste pixels at their narrowest point.
         final int r=Math.max(0,(kv-1)/2+1);
@@ -230,25 +240,146 @@ final class PixelEdgeSheetConditioner {
         System.arraycopy(out,0,m,0,n);
         return added;
     }
-    /** 4-connected path length (at most {@code maxDist}) between two pixels with m==side inside a square window; -1: none. */
-    private static int walk(boolean[] m,boolean side,int w,int h,int from,int to,int cx,int cy,int window,int maxDist,int[] seen,int[] dist,int stamp,int[] queue){
-        int x0=Math.max(0,cx-window),y0=Math.max(0,cy-window),x1=Math.min(w-1,cx+window),y1=Math.min(h-1,cy+window);
-        int fx=from%w,fy=from/w,tx=to%w,ty=to/w;
-        if(fx<x0||fx>x1||fy<y0||fy>y1||tx<x0||tx>x1||ty<y0||ty>y1)return -1;
-        int head=0,tail=0;queue[tail++]=from;seen[from]=stamp;dist[from]=0;
-        while(head<tail){
-            int p=queue[head++];if(p==to)return dist[p];
-            if(dist[p]>=maxDist)continue;
-            int px=p%w,py=p/w;
-            for(int d=0;d<4;d++){
-                int nx=px+(d==0?1:d==1?-1:0),ny=py+(d==2?1:d==3?-1:0);
-                if(nx<x0||nx>x1||ny<y0||ny>y1)continue;
-                int q=ny*w+nx;
-                if(seen[q]==stamp||m[q]!=side)continue;
-                seen[q]=stamp;dist[q]=dist[p]+1;queue[tail++]=q;
+    private static boolean scanNecks(boolean[] m,boolean[] valid,int[] near,int w,int h,double limitPx,boolean vinylRegion,int window,
+                                     int from,int to,boolean[] paint,java.util.List<int[]> snipNecks,boolean[] active){
+        final boolean region=vinylRegion;
+        final Walk walk=new Walk(m,!region,w,h,window);
+        boolean found=false;
+        // A neck's own pixels lie within about half its clearance of both sides; pixels further from
+        // the other side are medial axis of a wide area (or the far end of a corner's axis).
+        final double reach=limitPx+2;final double reach2=reach*reach;
+        for(int y=from;y<to;y++){
+            if((y&15)==0)CancellationCheckpoint.check();
+            for(int x=0;x<w;x++){
+                if(active!=null&&!active[y/Changes.TILE*((w+Changes.TILE-1)/Changes.TILE)+x/Changes.TILE]){x|=Changes.TILE-1;continue;}
+                int i=y*w+x;
+                if(m[i]!=region||(!vinylRegion&&!valid[i]&&snipNecks==null)||near[i]<0)continue;
+                {int q=near[i];int dx=q%w-x,dy=q/w-y;if(dx*dx+dy*dy>reach2)continue;}
+                for(int k=0;k<4;k++){
+                    int xx=k==0?x+1:k==1?x:k==2?x+1:x-1,yy=k==0?y:y+1;
+                    if(xx<0||xx>=w||yy>=h)continue;
+                    int j=yy*w+xx;
+                    if(m[j]!=region||(!vinylRegion&&!valid[j]&&snipNecks==null)||near[j]<0)continue;
+                    int qa=near[i],qb=near[j];
+                    if(qa==qb)continue;
+                    int ax=qa%w,ay=qa/w,bx=qb%w,by=qb/w;
+                    double gx=Math.max(0,Math.abs(ax-bx)-1),gy=Math.max(0,Math.abs(ay-by)-1);
+                    if(Math.sqrt(gx*gx+gy*gy)+1e-6>=limitPx)continue;
+                    // Joined through the other side by a path about as short as the straight line? Then it
+                    // is a corner, not a neck. A neck's two sides only meet the long way round (or not at
+                    // all), e.g. around the far end of a slit or around a whole hole.
+                    if(walk.joined(ax,ay,bx,by))continue;
+                    if(snipNecks!=null){
+                        // Waste neck through snipped pixels: no bridge can be painted there. Vinyl neck
+                        // pinched by snipped pixels: it cannot be thickened. Both are cleared instead.
+                        if(!vinylRegion&&(!valid[i]||!valid[j])){snipNecks.add(new int[]{qa,qb});continue;}
+                        if(vinylRegion&&(!valid[qa]||!valid[qb])){snipNecks.add(new int[]{i,j});continue;}
+                    }
+                    paint[i]=true;paint[j]=true;found=true;
+                    if(!vinylRegion){paint[qa]=true;paint[qb]=true;}
+                }
             }
         }
-        return -1;
+        return found;
+    }
+    /** For every pixel with m!=value the index of the nearest pixel with m==value (exact Euclidean, same tie
+     *  rule as {@link BinaryMorphology#nearestFeature}), or -1 when that is more than about {@code reach} away:
+     *  the neck scan never looks further. Pixels with m==value are not filled in. Rows run in parallel. */
+    static int[] nearest(boolean[] m,boolean value,int w,int h,double reach,boolean[] active){
+        final int limit=(int)Math.ceil(reach)+1;final int[] g=new int[w*h],row=new int[w*h],out=new int[w*h];
+        ParallelGeometry.forRange(w,4L*h,(x0,x1)->{
+            CancellationCheckpoint.check();
+            for(int y=0;y<h;y++)for(int x=x0,i=y*w+x0;x<x1;x++,i++){
+                if(m[i]==value){g[i]=0;row[i]=y;}
+                else if(y==0||row[i-w]<0){g[i]=Integer.MAX_VALUE;row[i]=-1;}
+                else{g[i]=g[i-w]+1;row[i]=row[i-w];}
+            }
+            for(int y=h-2;y>=0;y--)for(int x=x0,i=y*w+x0;x<x1;x++,i++)
+                if(row[i+w]>y&&row[i+w]-y<g[i]){g[i]=row[i+w]-y;row[i]=row[i+w];}
+        });
+        ParallelGeometry.forRange(h,4L*w,(y0,y1)->{
+            int[] v=new int[w];double[] z=new double[w+1];
+            for(int y=y0;y<y1;y++){
+                if((y&31)==0)CancellationCheckpoint.check();
+                final int base=y*w;
+                for(int a=0;a<w;){
+                    if(g[base+a]==0){a++;continue;}
+                    int b=a;while(b+1<w&&g[base+b+1]!=0)b++;
+                    if(active!=null&&!active(active,w,h,a,b,y)){a=b+1;continue;}
+                    // Run a..b between two features of its own row: nothing beyond those two can be nearer, and a
+                    // column whose own nearest is out of reach cannot serve anyone in reach.
+                    int k=-1;
+                    for(int q=Math.max(0,a-1);q<=Math.min(w-1,b+1);q++){
+                        long gq=g[base+q];
+                        if(gq>limit)continue;
+                        long f=gq*gq+(long)q*q;double s=Double.NEGATIVE_INFINITY;
+                        while(k>=0){
+                            long gv=g[base+v[k]];
+                            s=(f-(gv*gv+(long)v[k]*v[k]))/(2.0*(q-v[k]));
+                            if(k>0&&s<=z[k]){k--;continue;}
+                            break;
+                        }
+                        if(k<0)s=Double.NEGATIVE_INFINITY;
+                        v[++k]=q;z[k]=s;z[k+1]=Double.POSITIVE_INFINITY;
+                    }
+                    if(k<0)java.util.Arrays.fill(out,base+a,base+b+1,-1);
+                    else{
+                        k=0;
+                        for(int q=a;q<=b;q++){
+                            while(z[k+1]<q)k++;
+                            int col=v[k];out[base+q]=row[base+col]*w+col;
+                        }
+                    }
+                    a=b+1;
+                }
+            }
+        });
+        return out;
+    }
+    /** Will the scan read any pixel of this run? It reads active tiles and the pixels next to them. */
+    private static boolean active(boolean[] active,int w,int h,int a,int b,int y){
+        final int t=Changes.TILE,tw=(w+t-1)/t;
+        for(int yy=Math.max(0,y-1);yy<=Math.min(h-1,y+1);yy++)
+            for(int x=Math.max(0,a-1)/t;x<=Math.min(w-1,b+1)/t;x++)if(active[yy/t*tw+x])return true;
+        return false;
+    }
+    /** Short 4-connected connections through pixels with m==side, inside a square window around the pair. */
+    private static final class Walk {
+        final boolean[] m;final boolean side;final int w,h,window,span;final int[] seen,queue;int stamp;
+        Walk(boolean[] m,boolean side,int w,int h,int window){
+            this.m=m;this.side=side;this.w=w;this.h=h;this.window=window;span=2*window+1;
+            seen=new int[span*span];queue=new int[span*span];
+        }
+        /** Is there a path at most 2 steps longer than the straight one? */
+        boolean joined(int ax,int ay,int bx,int by){
+            final int cx=(ax+bx)/2,cy=(ay+by)/2,maxDist=Math.abs(ax-bx)+Math.abs(ay-by)+2;
+            final int x0=Math.max(0,cx-window),y0=Math.max(0,cy-window),x1=Math.min(w-1,cx+window),y1=Math.min(h-1,cy+window);
+            if(ax<x0||ax>x1||ay<y0||ay>y1||bx<x0||bx>x1||by<y0||by>y1)return false;
+            if(line(ax,ay,bx,ay)&&line(bx,ay,bx,by)||line(ax,ay,ax,by)&&line(ax,by,bx,by))return true;
+            // Breadth first; a pixel from which even the direct way is too long can be left out.
+            stamp++;
+            int head=0,tail=0,end=1,dist=0;queue[tail++]=(ay-y0)*span+ax-x0;seen[queue[0]]=stamp;
+            while(head<tail){
+                for(;head<end;head++){
+                    int p=queue[head],px=p%span+x0,py=p/span+y0;
+                    if(px==bx&&py==by)return true;
+                    for(int d=0;d<4;d++){
+                        int nx=px+(d==0?1:d==1?-1:0),ny=py+(d==2?1:d==3?-1:0);
+                        if(nx<x0||nx>x1||ny<y0||ny>y1)continue;
+                        if(dist+1+Math.abs(nx-bx)+Math.abs(ny-by)>maxDist)continue;
+                        int q=(ny-y0)*span+nx-x0;
+                        if(seen[q]==stamp||m[ny*w+nx]!=side)continue;
+                        seen[q]=stamp;queue[tail++]=q;
+                    }
+                }
+                end=tail;dist++;
+            }
+            return false;
+        }
+        private boolean line(int ax,int ay,int bx,int by){
+            int sx=Integer.signum(bx-ax),sy=Integer.signum(by-ay);
+            for(int x=ax,y=ay;;x+=sx,y+=sy){if(m[y*w+x]!=side)return false;if(x==bx&&y==by)return true;}
+        }
     }
 
     /**

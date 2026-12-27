@@ -260,6 +260,7 @@ public class StudioActivity extends Activity {
         // restoreArtworkModes re-establishes it after its own selection when the project needs it.
         retiredLineStyleName=null;
         final boolean wasAlternate=alternateActive();
+        if(!s.equals(styleSelection()))clearLayerIsolation();
         if(!s.equals(styleSelection()))setAlternateStatus(getString(R.string.quality_rendering));
         continuousStyle=s.is(StyleSelection.Kind.CONTINUOUS_LINE)?ContinuousLineModes.LineStyle.valueOf(s.lineStyle):null;
         tonalStencilMode=s.is(StyleSelection.Kind.TONAL_STENCIL);
@@ -1251,10 +1252,36 @@ public class StudioActivity extends Activity {
     private boolean previewBaseOnly=false;
     private boolean silhouetteOnly(){return silhouetteOnlyMode&&underlayRequested();}
     private boolean basePreviewActive(){return previewBaseOnly&&underlayRequested();}
+    /** 596: true while the canvas shows one sheet instead of the whole artwork. */
+    private boolean layerIsolated(){
+        if(basePreviewActive()||previewMode==2)return true;
+        return (newStyleActive()?newStyleSelectedLayer:layeredCellMode||tessellationMode?tessSelectedLayer:
+            tonalStencilMode?tonalSelectedLayer:chosen)>=0;
+    }
+    /** View state only: never touches hidden, skipped or exported sheets. */
+    private void clearLayerIsolation(){
+        previewBaseOnly=false;chosen=-1;newStyleSelectedLayer=-1;tessSelectedLayer=-1;tonalSelectedLayer=-1;
+        if(previewMode==2)previewMode=0;
+    }
+    private void showAllLayers(){
+        clearLayerIsolation();rebuildLayers();
+        if(!newStyleActive()&&(layeredCellMode||tessellationMode||tonalStencilMode))requestSelectedPreview();
+        invalidateToolPanels();setToolInternal(3);
+        if(artwork!=null)artwork.invalidate();
+    }
+    /** Always directly below the layer count, for every style; dimmed while everything is showing. */
+    private void showAllLayersButton(LinearLayout parent){
+        final boolean isolated=layerIsolated();
+        TextView all=action(parent,"Show all layers",()->{if(layerIsolated())showAllLayers();});
+        all.setEnabled(isolated);all.setAlpha(isolated?1f:.45f);
+        if(!isolated)all.setContentDescription("Show all layers. All layers are showing.");
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(8);lp.bottomMargin=dp(8);all.setLayoutParams(lp);
+    }
     private void selectSilhouetteOnly(boolean only){
         if(only&&!underlayRequested()){toast(getString(R.string.ui_apply_a_snip_first_to_create));return;}
         if(silhouetteOnlyMode==only)return;
-        checkpoint();projectSession.markEdited();projectReviewProgress.invalidate();silhouetteOnlyMode=only;previewBaseOnly=false;chosen=-1;newStyleSelectedLayer=-1;tessSelectedLayer=-1;previewMode=0;
+        checkpoint();projectSession.markEdited();projectReviewProgress.invalidate();silhouetteOnlyMode=only;previewBaseOnly=false;chosen=-1;newStyleSelectedLayer=-1;tessSelectedLayer=-1;tonalSelectedLayer=-1;previewMode=0;
         invalidateToolPanels();rebuildLayers();setToolInternal(3);if(artwork!=null)artwork.invalidate();
     }
     private volatile AutoSilhouetteUnderlay.Output standardUnderlay=null, specialtyUnderlay=null;
@@ -1323,7 +1350,7 @@ public class StudioActivity extends Activity {
         action(row,previewBaseOnly?"All":"View",()->{
             previewBaseOnly=!previewBaseOnly;chosen=-1;newStyleSelectedLayer=-1;
             tessSelectedLayer=-1;tonalSelectedLayer=-1;previewMode=0;
-            invalidateToolPanels();setToolInternal(3);if(artwork!=null)artwork.invalidate();
+            rebuildLayers();invalidateToolPanels();setToolInternal(3);if(artwork!=null)artwork.invalidate();
         });
         action(row,"Edit",this::changeAutoSilhouetteColor);
     }
@@ -1741,7 +1768,11 @@ public class StudioActivity extends Activity {
         // Minimum (not fixed) height so large system font sizes are never clipped.
         t.setMinHeight(dp(StudioTheme.H_PILL));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-        lp.rightMargin=dp(8);lp.bottomMargin=dp(6);parent.addView(t,lp);
+        lp.rightMargin=dp(8);lp.bottomMargin=dp(6);
+        // 596: a centered row subtracts the whole bottom margin after centering, which pushed the pill's
+        // top edge out of the row and clipped it ("Edit" on every layer card). Equal margins keep it inside.
+        if(parent.getOrientation()==LinearLayout.HORIZONTAL)lp.topMargin=lp.bottomMargin=dp(3);
+        parent.addView(t,lp);
         String tip=VinylPlainLanguage.help(name);
         if(tip!=null){t.setTooltipText(tip);t.setContentDescription(friendly+". "+tip);}
         t.setOnClickListener(v->click.run());return t;
@@ -1969,7 +2000,7 @@ public class StudioActivity extends Activity {
     private void usePreset(int id){checkpoint();if(settings.mode==VinylEngine.CMYK){settings.mode=VinylEngine.SPOT;for(VinylEngine.Layer layer:settings.layers)layer.cmykChannel=-1;}
         selectedPaletteKey="preset:"+id;
         settings.paletteId=id;settings.anglePreset=VinylEngine.ANGLES_CLASSIC;
-        applyActivePresetColors();rebaseStandardHue();rebuildLayers();setTool(2);requestRender();
+        applyActivePresetColors();rebaseStandardHue();rebuildLayers();invalidateToolPanels();setTool(2);requestRender();
     }
     /** Unified preview for every built-in, saved and specialty palette tile.
      * Inactive future sheets are visible but muted; glass L1 remains the lead. */
@@ -2247,7 +2278,7 @@ public class StudioActivity extends Activity {
                 // The true photo-derived colors are the quantizer's source
                 // cluster means, not a stale eight-chip Prepare palette.
                 Arrays.fill(tonalColorOverrides,0);tonalPaletteRanks=SmartPaletteReduction.identity(8);
-                tonalMatchMyVinyl=tonalTheme=false;
+                tonalMatchMyVinyl=tonalTheme=false;tonalHueDegrees=0;
             }else{
                 int[] full=base.length==8?base:specialtyProcessColors();
                 int[] chosen=PaletteStylePolicy.arrange(PaletteStylePolicy.STENCIL,
@@ -2295,7 +2326,7 @@ public class StudioActivity extends Activity {
             actual=PaletteOrientation.orientCmyk(actual,true);
             for(int i=0;i<n;i++)settings.layers.get(lead+i).color=actual[i];
         }
-        rebaseStandardHue();chosen=-1;rebuildLayers();setTool(2);requestRender();}
+        rebaseStandardHue();chosen=-1;rebuildLayers();invalidateToolPanels();setTool(2);requestRender();}
     private void configureCmyk(){designType=0;settings.paletteId=-1;
         // Vinyl application order is bottom to top, not abstract channel order.
         int[] colors={0xffffdd00,0xff00aeef,0xffec008c,0xff131313};
@@ -2373,7 +2404,7 @@ public class StudioActivity extends Activity {
         if(activeWorkspace==4){invalidateToolPanels();setToolInternal(3);}else setTool(1);
         requestRender();
     }
-    private void applyHalftoneStyle(int style){checkpoint();rememberNewStylePalette();discardCutReadyStages();applyStyleSelection(StyleSelection.HALFTONE);newStyleResult=null;newStyleVectors=null;
+    private void applyHalftoneStyle(int style){checkpoint();clearLayerIsolation();rememberNewStylePalette();discardCutReadyStages();applyStyleSelection(StyleSelection.HALFTONE);newStyleResult=null;newStyleVectors=null;
         if(settings.paper==VinylEngine.DEFAULT_SURFACE)settings.paper=0xffffffff;
         if(!autoSilhouetteColorManual)autoSilhouetteColor=AutoSilhouetteUnderlay.DEFAULT_COLOR;
         float w=VinylEngine.toInches(settings.widthMm);
@@ -2815,8 +2846,8 @@ public class StudioActivity extends Activity {
         if(layerBar==null)return;
         final int previousScroll=layerScroller==null?0:layerScroller.getScrollX();
         layerBar.removeAllViews();
-        TextView comp=chip("ALL",chosen==-1,0xffd6e4ff);
-        comp.setOnClickListener(v->{if(chosen==-1)return;chosen=-1;rebuildLayers();refreshLayerStatus();refreshShelfPanel();artwork.invalidate();});
+        TextView comp=chip("ALL",chosen==-1&&!basePreviewActive(),0xffd6e4ff);
+        comp.setOnClickListener(v->{if(!layerIsolated())return;clearLayerIsolation();rebuildLayers();refreshLayerStatus();refreshShelfPanel();artwork.invalidate();});
         layerBar.addView(comp);
         if(underlayRequested()){
             TextView baseChip=chip("1 Snip base",silhouetteOnly(),autoSilhouetteColor);
@@ -2831,7 +2862,7 @@ public class StudioActivity extends Activity {
             TextView pill=chip(physicalIndex+" "+label,chosen==index,layer.color);
             pill.setAlpha(layer.enabled?1f:.38f);
             pill.setContentDescription(label+", physical vinyl layer "+physicalIndex+" of "+(settings.layers.size()+(underlayRequested()?1:0)));
-            pill.setOnClickListener(v->{chosen=chosen==index?-1:index;rebuildLayers();refreshLayerStatus();
+            pill.setOnClickListener(v->{previewBaseOnly=false;chosen=chosen==index?-1:index;rebuildLayers();refreshLayerStatus();
                 if(tool==2||tool==3||tool==4||tool==1)refreshShelfPanel();artwork.invalidate();});
             layerBar.addView(pill);
         }
@@ -3029,9 +3060,9 @@ public class StudioActivity extends Activity {
         if(alternateActive()){
             if(!silhouetteOnly())appendSpecialtyCutReview(a);
             AutoSilhouetteUnderlay.Output base=currentUnderlay();
-            if(base!=null)a.addView(text("Extra L1 · Solid Snip · "+colorHex(base.color)+
+            if(base!=null)a.addView(text((silhouetteOnly()?"L1":"Extra L1")+" · Solid Snip · "+colorHex(base.color)+
                 " · "+base.cutContours()+" cut contours. " +
-                "The selected color layers remain intact and export as L2 onward.",12,ACCENT,true));
+                (silhouetteOnly()?"Only this sheet is exported.":"The selected color layers remain intact and export as L2 onward."),12,ACCENT,true));
         }
         else if(standardFinalReady()){
             if(silhouetteOnly())a.addView(text("1 physical sheet · L1 solid Snip · " + colorHex(autoSilhouetteColor)+" · 1 filled shape",13,ACCENT,true));
@@ -3159,18 +3190,9 @@ public class StudioActivity extends Activity {
             // 592: every style opens with all of its sheets and its own colour theme.
             newStyleColorCount=NewStyleColorSlots.maximumSelectable(id);
             newStyleMatchVinyl=useCamoDefaults;
-            final int[] theme=StyleThemes.theme(id,newStyleVariant,newStyleColorCount);
-            if(theme!=null){newStyleColors=theme;newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;newStyleThemeMemory[id]=true;}
-            if(VinylStyleSuite.isSignature(id)){
-                final int kind=VinylStyleSuite.signatureKind(id);newStyleColorCount=SignatureStylesEngine.maxSheets(kind);
-                int[] design=SignatureStylesEngine.designPalette(kind,newStyleColorCount);
-                if(design!=null){System.arraycopy(design,0,newStyleColors,0,design.length);newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;newStyleThemeMemory[id]=true;}
-            }
-            if(VinylStyleSuite.isMaze(id)){
-                newStyleColors[0]=id==VinylStyleSuite.MULTILAYER_MAZE?0xfff2dfb8:0xff161616;
-                if(id==VinylStyleSuite.MULTILAYER_MAZE)newStyleColors[1]=0xff161616;
-                newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;
-            }
+            if(VinylStyleSuite.isSignature(id))newStyleColorCount=SignatureStylesEngine.maxSheets(VinylStyleSuite.signatureKind(id));
+            final int[] own=styleOwnColors(id,newStyleVariant);
+            if(own!=null){newStyleColors=own;newStyleMatchVinyl=true;newStylePhotoAutoMemory[id]=false;newStyleThemeMemory[id]=!VinylStyleSuite.isMaze(id);}
             if(id==VinylStyleSuite.POSTER_STENCIL){
                 newStyleColors=PopPosterEngine.posterPalette(posterOptions.posterPalette,9);
                 newStyleMatchVinyl=true;
@@ -3189,6 +3211,75 @@ public class StudioActivity extends Activity {
         newStyleHueBaseColors=remembered.baseColors();newStyleHueDegrees=remembered.degrees;
         activeWorkspace=2;activeSubtoolPosition=0;alternateGeneration++;
         setToolInternal(1);expandToolSheet();requestAlternate();
+    }
+    /** The nine swatches a suite style opens with, for all of its sheets; null when it follows the photo or, like
+     * camouflage and Poster Stencil, has its own restore control. */
+    private static int[] styleOwnColors(int id,int variant){
+        if(CamouflagePalette.isCamouflage(id)||id==VinylStyleSuite.POSTER_STENCIL)return null;
+        int[] theme=StyleThemes.theme(id,variant,NewStyleColorSlots.maximumSelectable(id));
+        if(theme!=null)return theme;
+        int[] bank=expandNewStyleSwatches(DEFAULT_TESS_COLORS.clone());
+        if(VinylStyleSuite.isSignature(id)){
+            final int kind=VinylStyleSuite.signatureKind(id);
+            int[] design=SignatureStylesEngine.designPalette(kind,SignatureStylesEngine.maxSheets(kind));
+            if(design==null)return null;
+            System.arraycopy(design,0,bank,0,design.length);return bank;
+        }
+        if(!VinylStyleSuite.isMaze(id))return null;
+        bank[0]=id==VinylStyleSuite.MULTILAYER_MAZE?0xfff2dfb8:0xff161616;
+        if(id==VinylStyleSuite.MULTILAYER_MAZE)bank[1]=0xff161616;
+        return bank;
+    }
+    /** The same for the cell, mosaic and tonal styles (eight swatches), or null. */
+    private int[] specialtyOwnColors(){
+        for(int id:new int[]{6,8,9,10,19,20,21,22,23,24,25})if(selectedMultilayerSpecialty(id))return StyleThemes.specialty(id);
+        return null;
+    }
+    /** 596: back to the colors the style was designed with. Sheet count, detail and mounting surface stay; one undo step. */
+    private void styleColorsButton(LinearLayout host){
+        final boolean suite=newStyleActive();
+        final int[] own=suite?styleOwnColors(newStyleId,newStyleVariant):specialtyOwnColors();
+        if(own==null)return;
+        final int max=suite?NewStyleColorSlots.maximumSelectable(newStyleId):8;
+        final int count=suite?newStyleColorCount:tonalStencilMode?tonalLayerCount:tessLayerCount;
+        final boolean using=suite?newStyleMatchVinyl&&newStyleHueDegrees==0&&Arrays.equals(own,newStyleColors):
+            tonalStencilMode?tonalMatchMyVinyl&&tonalHueDegrees==0&&Arrays.equals(own,tonalColorOverrides):
+            tessHueDegrees==0&&Arrays.equals(own,tessColors);
+        TextView button=action(host,"Use this style's colors",()->{
+            cancelPaletteReduction();
+            if(count>=max){applyStyleOwnColors(own,SmartPaletteReduction.identity(max));return;}
+            // Fewer sheets keep the most useful colors, exactly as lowering the layer count does.
+            int policy=suite?SmartPaletteReduction.policyForStyle(newStyleId,newStyleVariant):tonalStencilMode?SmartPaletteReduction.TONAL:
+                layeredCellMode&&(offsetCellMode||layeredSolidBase||overprintCellKind>0)?SmartPaletteReduction.STRUCTURAL:SmartPaletteReduction.PORTRAIT;
+            // The chosen background or base sheet stays in use; the plan counts sheets in the style's own order.
+            int kept=suite?-1:tonalStencilMode?tonalBaseSource:layeredCellMode?layeredBackground:-1;
+            int required=kept<0||kept>=8?0:1<<SmartPaletteReduction.validRanks(tonalStencilMode?tonalPaletteRanks:tessPaletteRanks,8)[kept];
+            queuePaletteReduction(Arrays.copyOf(own,max),SmartPaletteReduction.identity(max),count,policy,required,(1<<max)-1,
+                p->applyStyleOwnColors(own,p));
+        });
+        button.setEnabled(!using);button.setAlpha(using?.45f:1f);
+        if(using)button.setContentDescription("Use this style's colors. Already in use.");
+    }
+    /** {@code colors} in the style's own order; {@code p} picks the sheets in use. The ranks keep that
+     *  order, so raising the layer count later puts every sheet back where the style has it. */
+    private void applyStyleOwnColors(int[] colors,int[] p){
+        checkpoint();selectedPaletteKey="";
+        if(newStyleActive()){
+            newStyleColors=colors.clone();newStyleHueBaseColors=colors.clone();newStyleHueDegrees=0;
+            newStylePaletteRanks=SmartPaletteReduction.identity(9);newStyleMatchVinyl=true;
+            applyNewStyleReduction(p);
+            newStylePhotoAutoMemory[newStyleId]=false;newStyleThemeMemory[newStyleId]=!VinylStyleSuite.isMaze(newStyleId);
+            rememberNewStylePalette();
+        }else if(tonalStencilMode){
+            applyTonalReduction(SmartPaletteReduction.restoreOrder(tonalPaletteRanks,8));
+            System.arraycopy(colors,0,tonalColorOverrides,0,8);tonalPaletteRanks=SmartPaletteReduction.identity(8);
+            applyTonalReduction(p);
+            tonalHueDegrees=0;tonalMatchMyVinyl=true;tonalTheme=true;
+        }else{
+            applyTessReduction(SmartPaletteReduction.restoreOrder(tessPaletteRanks,8));
+            setTessBasePalette(colors);applyTessReduction(p);tessPalette=STYLE_THEME;cellTheme=true;
+        }
+        invalidateToolPanels();setToolInternal(2);requestAlternate();
     }
     /** Select any of the 28 tessellation layouts directly from the shared picker.
      * Keep detail, layer count and manually edited swatches when only the layout changes.
@@ -3529,6 +3620,10 @@ public class StudioActivity extends Activity {
     }
     /** Freeze exactly the rendered photo colors before any manual Hue/Reverse edit.
      * If rendering is pending, fail visibly instead of substituting an old preset. */
+    private boolean newStyleColorsEditable(){
+        if(newStyleMatchVinyl||newStyleResult!=null&&alternateReadyGeneration==alternateGeneration&&!alternatePreviewDraft)return true;
+        toast(getString(R.string.ui_finish_rendering_photo_colors_before_editing));return false;
+    }
     private boolean freezeRenderedNewStylePalette(){
         if(newStyleMatchVinyl)return true;
         if(newStyleResult==null||alternateReadyGeneration!=alternateGeneration||alternatePreviewDraft){
@@ -3558,7 +3653,7 @@ public class StudioActivity extends Activity {
         if(slot<0||slot>=NewStyleColorSlots.slotCount(newStyleId,newStyleVariant,newStyleColorCount))return;
         int original=newStyleDisplayedColor(slot);
         VinylColorEditor editor=new VinylColorEditor(this,original);
-        new AlertDialog.Builder(this).setTitle("Vinyl color L"+(slot+1))
+        new AlertDialog.Builder(this).setTitle("Vinyl color "+colorSheetLabel(slot))
             .setView(scrollColorEditor(editor)).setNegativeButton("Cancel",null)
             .setPositiveButton("Apply",(dialog,which)->{
                 final int chosenColor;
@@ -3570,6 +3665,7 @@ public class StudioActivity extends Activity {
     /** One accepted swatch edit: the picked color is kept exactly; its hue base is the
      * inverse-rotated color so later hue moves stay continuous. */
     private void commitNewStyleSwatch(int slot,int chosenColor){
+        if(!newStyleColorsEditable())return;
         checkpoint();
         if(!newStyleMatchVinyl){
             if(!freezeRenderedNewStylePalette())return;
@@ -3579,7 +3675,7 @@ public class StudioActivity extends Activity {
         newStyleMatchVinyl=true;
         newStylePhotoAutoMemory[newStyleId]=false;
         selectedPaletteKey=""; // A manual swatch is no longer the unmodified selected preset.
-        rememberNewStylePalette();newStyleSelectedLayer=-1;
+        rememberNewStylePalette();newStyleSelectedLayer=-1;invalidateToolPanels();
         setToolInternal(activeWorkspace==4?3:2);requestAlternate();
     }
     /** Compact real swatches; auto mode shows the actual colors, not an unrelated palette. */
@@ -3625,7 +3721,7 @@ public class StudioActivity extends Activity {
         newStylePhotoAutoMemory[newStyleId]=false;
         newStyleSelectedLayer=-1;
         rememberNewStylePalette();
-        setToolInternal(2);
+        invalidateToolPanels();setToolInternal(2);
         requestAlternate();
         toast("Applied “"+name+"”");
     }
@@ -3744,11 +3840,13 @@ public class StudioActivity extends Activity {
         LinearLayout g=group();section(g,"Active vinyl colors · "+VinylStyleSuite.NAMES[newStyleId]);
         final boolean multi=NewStyleColorSlots.multi(newStyleId);
         final int slots=NewStyleColorSlots.slotCount(newStyleId,newStyleVariant,newStyleColorCount);
+        styleColorsButton(g);
         if(multi){
             // Previously missing for Low-poly, Stained Glass and Topographic.
             // Applying a preset stores its actual 8 physical swatches and
             // routes them through the existing fixed-vinyl rendering adapter.
             action(g,newStyleMatchVinyl?"Use automatic photo colors":"Keep these vinyl colors",()->{
+                if(!newStyleColorsEditable())return;
                 checkpoint();
                 if(!newStyleMatchVinyl){
                     if(!freezeRenderedNewStylePalette())return;
@@ -3758,7 +3856,7 @@ public class StudioActivity extends Activity {
                 }
                 newStylePhotoAutoMemory[newStyleId]=!newStyleMatchVinyl;
                 selectedPaletteKey="";
-                rememberNewStylePalette();setToolInternal(2);requestAlternate();
+                rememberNewStylePalette();invalidateToolPanels();setToolInternal(2);requestAlternate();
             });
             g.addView(text(getString(R.string.ui_layer_count_and_physical_stack_order),12,MUTED,false));
         }
@@ -3839,6 +3937,7 @@ public class StudioActivity extends Activity {
             layerCountPicker(g,newStyleColorCount,n->{
                 chooseNewStyleCount(n);
             });
+            if(!silhouetteOnly())showAllLayersButton(g);
             showAutomaticSilhouette(g);
         }
         if(underlayRequested())g.addView(text(silhouetteOnly()?"One physical sheet: L1 filled Snip only":
@@ -3853,7 +3952,7 @@ public class StudioActivity extends Activity {
         for(int i=0;i<physicalSlots;i++){
             layerColors[i]=newStyleDisplayedColor(i);
             layerNames[i]="L"+(i+(underlayRequested()?2:1));
-            layerPopulated[i]=newStyleOperations==null||i>=newStyleOperations.length||
+            layerPopulated[i]=newStyleOperations==null||!specialtyFinalReady()||i>=newStyleOperations.length||
                 newStyleOperations[i].bladeContours>0||newStyleOperations[i].penPaths>0;
         }
         colorSwatchGrid(g,layerColors,layerNames,layerPopulated,newStyleSelectedLayer,index->{
@@ -3867,6 +3966,7 @@ public class StudioActivity extends Activity {
             layerCountPicker(g,newStyleColorCount,n->{
                 chooseNewStyleCount(n);
             });
+        if(!underlayRequested())showAllLayersButton(g);
         if(VinylStyleSuite.isConfetti(newStyleId)||VinylStyleSuite.isCraft(newStyleId)||
            VinylStyleSuite.isOrganicFlow(newStyleId)||newStyleId==VinylStyleSuite.POSTER_STENCIL)
             g.addView(text("L1 is the solid Snip silhouette. It remains on every export; L2–L"+
@@ -3874,9 +3974,6 @@ public class StudioActivity extends Activity {
                 VinylStyleSuite.isOrganicFlow(newStyleId)?" contain photo-guided ribbons and marbled color regions.":
                 newStyleId==VinylStyleSuite.POSTER_STENCIL?" are independently editable poster-tone plates.":
                 " contain the overlapping confetti pieces."),12,ACCENT,true));
-        if(newStyleSelectedLayer>=0||previewBaseOnly)action(g,"Show complete artwork",()->{
-            previewBaseOnly=false;newStyleSelectedLayer=-1;setToolInternal(3);artwork.invalidate();
-        });
         StyleLayerOperations.Counts[] operations=newStyleOperations;
         if(!specialtyFinalReady()||newStyleResult==null||operations==null||
             operations.length!=NewStyleColorSlots.slotCount(newStyleId,newStyleVariant,newStyleColorCount)){
@@ -5051,7 +5148,7 @@ public class StudioActivity extends Activity {
             int n=tessellationResult.populated();
             String info=n+"/"+tessLayerCount+" layers · "+tessellationResult.tiles.size()+" tiles";
             if(tessSelectedLayer>=0&&tessellationResult.counts!=null&&tessSelectedLayer<tessellationResult.counts.length)
-                info+=" · L"+(tessSelectedLayer+1)+" "+(tessellationResult.counts[tessSelectedLayer]+(tessellationResult.options.registration?4:0))+" closed cuts (incl. marks)";
+                info+=" · "+colorSheetLabel(tessSelectedLayer)+" "+(tessellationResult.counts[tessSelectedLayer]+(tessellationResult.options.registration?4:0))+" closed cuts (incl. marks)";
             host.addView(text(info,12,ACCENT,false));
         }
         tessellationGapSlider(host,"Vinyl gap / spacing · mm");
@@ -5317,7 +5414,7 @@ public class StudioActivity extends Activity {
         if(idx<0||idx>=(newStyleActive()?newStyleColorCount:tessLayerCount))return;
         final int old=tessColors[idx];
         VinylColorEditor editor=new VinylColorEditor(this,old);
-        new AlertDialog.Builder(this).setTitle("Layer "+(idx+1)+" · vinyl color")
+        new AlertDialog.Builder(this).setTitle("Layer "+colorSheetLabel(idx)+" · vinyl color")
             .setView(scrollColorEditor(editor)).setNegativeButton("Cancel",null)
             .setPositiveButton("Apply",(dialog,which)->{
                 final int color;
@@ -5636,7 +5733,8 @@ public class StudioActivity extends Activity {
         final boolean usableOrganicPreview=newStyleResult!=null&&!newStyleResult.layers.isEmpty()&&newStyleVectors!=null&&
             newStyleVectors.source==newStyleResult&&specialtyVisibleRevision==revision&&
             specialtyVisibleStyle==config.style&&specialtyVisibleVariant==config.variant;
-        final boolean firstOrganicPreview=!draft&&(VinylStyleSuite.isOrganicFlow(config.style)||VinylStyleSuite.isSignature(config.style))&&!usableOrganicPreview;
+        final boolean firstOrganicPreview=!draft&&(VinylStyleSuite.isOrganicFlow(config.style)||VinylStyleSuite.isSignature(config.style)||
+            VinylStyleSuite.isPrismaticFamily(config.style))&&!usableOrganicPreview;
         renderController.cancel(StudioRenderController.Lane.SPECIALTY);
         renderController.submit(StudioRenderController.Lane.SPECIALTY,()->{
             final long renderStart=android.os.SystemClock.elapsedRealtime();
@@ -5771,7 +5869,7 @@ public class StudioActivity extends Activity {
                     setRenderBusy(false);setAlternateStatus("Render failed: "+friendlyFailure(error,"Unable to render these settings"));
                     if(status!=null)status.setText(alternateStatus);
                     toast("Render failed. Tap the artwork status for details.");artwork.invalidate();
-                    if(activeWorkspace==2){invalidateToolPanels();refreshShelfPanel();}
+                    if(activeWorkspace==2||activeWorkspace==3&&tool==2){invalidateToolPanels();refreshShelfPanel();}
                 }});
             }
         });
@@ -5867,6 +5965,9 @@ public class StudioActivity extends Activity {
         // 585 B2: Tonal sheets are conditioned to the cut width and weed gap in effect (render snapshot).
         final float tonalCutGap=PhysicalSliderFloor.gapMm(settings.bridgeMm,markMinCut);
         final float[][] markPositions=RegistrationMarks.copyPositions(settings.marks);
+        final MultilayerStencilEngine.Result shownTonal=tonalResult;
+        final boolean quickTonal=!draft&&tonalStencilMode&&style==null&&!mazeMode&&!tessMode&&!layeredMode&&
+            (shownTonal==null||shownTonal.layers.size()!=count);
         renderController.submit(StudioRenderController.Lane.SPECIALTY,()->{
             try{
                 if(token!=alternateGeneration||Thread.currentThread().isInterrupted())return;
@@ -6017,10 +6118,15 @@ public class StudioActivity extends Activity {
                             prepared.getWidth(),prepared.getHeight(),so);
                      }else line=ContinuousLineModes.generatePath(prepared,style,draft?Math.max(1,Math.round(density*.65f)):density,circular,width);
                 }else{
+                    // 596: a small, unconditioned stack appears first; the cut-ready one replaces it.
+                    // Drafts never reach export (alternatePreviewDraft), so only the final is conditioned.
+                    for(int pass=quickTonal?0:1;pass<2;pass++){
+                    final boolean first=pass==0,rough=draft||first;
+                    try{
                     final int w=prepared.getWidth(),h=prepared.getHeight();
                     // Scale once to the largest safe processing grid. Integer-step
                     // shrinking used to throw away substantially more detail than necessary.
-                    double ratio=Math.min(1.0,Math.sqrt((double)MultilayerStencilEngine.MAX_PIXELS/((double)w*h)));
+                    double ratio=Math.min(1.0,Math.sqrt((double)(rough?RenderDraftPolicy.TONAL_DRAFT_PIXELS:MultilayerStencilEngine.MAX_PIXELS)/((double)w*h)));
                     Bitmap small=ratio<1.0?Bitmap.createScaledBitmap(prepared,
                         Math.max(1,(int)Math.floor(w*ratio)),Math.max(1,(int)Math.floor(h*ratio)),true):prepared;
                     final int smallW=small.getWidth(),smallH=small.getHeight();
@@ -6040,7 +6146,7 @@ public class StudioActivity extends Activity {
                         }finally{if(backgroundSmall!=unlitPrepared)backgroundSmall.recycle();}
                     }
                     MultilayerStencilEngine.Options options=new MultilayerStencilEngine.Options();
-                    options.layerCount=count;options.blurRadius=draft?Math.min(blur,2):blur;options.edgeStrength=edge;options.detail=stencilDetail;options.sourceColorMode=true;
+                    options.layerCount=count;options.blurRadius=rough?Math.min(blur,2):blur;options.edgeStrength=edge;options.detail=stencilDetail;options.sourceColorMode=true;
                     options.baseLayer=requestedBase>=count?-1:requestedBase;
                     options.autoWhiteBackground=removeWhite;
                     options.backgroundReference=backgroundReference;
@@ -6058,12 +6164,34 @@ public class StudioActivity extends Activity {
                     options.bridgeMode=false;
                     // 585 B2: minimum width, weed gap and point contacts are enforced on every stacked
                     // sheet before tracing (584 used them only in the export inspection).
-                    options.conditionForCut=true;options.cutGapMm=tonalCutGap;
+                    options.conditionForCut=!rough;options.cutGapMm=tonalCutGap;
                     // Physical-area threshold, rather than hardcoded input pixels.
                     options.minimumIslandPixels=PhysicalFeatureRules.minimumIslandPixels(
                         0.10f,smallW,smallH,width,width*smallH/(float)smallW);
                     if(tonalThemeTones&&options.matchVinylPalette)pixels=ThemeTones.apply(pixels,null,Arrays.copyOf(options.colors,count));
-                    tones=MultilayerStencilEngine.generate(pixels,smallW,smallH,options);
+                    final MultilayerStencilEngine.Result made=MultilayerStencilEngine.generate(pixels,smallW,smallH,options);
+                    if(!first){tones=made;continue;}
+                    final SpecialtyVectorCache quickVectors=SpecialtyVectorCache.tonal(made);
+                    final Bitmap quickSource=prepared;
+                    postUi(()->{
+                        // A queued first preview must never overwrite a newer or final render.
+                        if(token!=alternateGeneration||alternateReadyGeneration==token&&!alternatePreviewDraft)return;
+                        tonalResult=made;specialtyVectorCache=quickVectors;
+                        alternatePreparedSource=quickSource;
+                        alternatePreparedWidth=quickSource.getWidth();alternatePreparedHeight=quickSource.getHeight();
+                        alternateReadyGeneration=token;alternatePreviewDraft=true;
+                        setAlternateStatus("Draft visible · generating final cut geometry");
+                        artwork.invalidate();
+                        if(status!=null)status.setText(alternateStatus);
+                    });
+                    }catch(CancellationException cancelled){throw cancelled;
+                    }catch(RuntimeException | OutOfMemoryError quickError){
+                        if(!first)throw quickError;
+                        // The first preview is opportunistic; the final render below still runs.
+                        android.util.Log.w("VinylStudio","First tonal preview unavailable",quickError);
+                    }
+                    if(token!=alternateGeneration||Thread.currentThread().isInterrupted())return;
+                    }
                 }
                 if(token!=alternateGeneration)return;
                 long previewStarted=System.nanoTime();
@@ -6135,7 +6263,7 @@ public class StudioActivity extends Activity {
                     if(completedTonalConcerns>0)alternateCutWarnings=completedTonalConcerns+" layers have fine-geometry cut risks; inspect cut-checks.csv after export.";
                     int populated=0;if(layers!=null)for(int li=0;li<layers.layers.size();li++)if(!layers.isEmpty(li))populated++;
                     setAlternateStatus((cellReady!=null?cellReady.summary():mosaicReady!=null?mosaicReady.summary():mazeReady!=null?mazeReady.summary():layers!=null?"Source-color stencil "+populated+"/"+count+" layers populated · "+layers.status():"Continuous "+(style==null?"portrait":style.name())+" generated"+(spaceReady!=null?" · "+spaceReady.vertices+" vertices"+(ribbonReady!=null?" · cut silhouette ready":""):""))+" · "+alternateCutWarnings);
-                    if(activeWorkspace==4 && (style!=null || mazeMode))refreshShelfPanel();
+                    if((activeWorkspace==4 && (style!=null || mazeMode))||(activeWorkspace==3&&tool==2))refreshShelfPanel();
                     else if(activeWorkspace==4 && (layers!=null || cellReady!=null || mosaicReady!=null))
                         updateVisibleLayerCutLabels();
                     else refreshExportPanelIfShown();
@@ -6221,6 +6349,8 @@ public class StudioActivity extends Activity {
     private volatile boolean exportCancelRequested;
     private ExportState exportState=ExportState.READY;
     private String exportStateDetail="";
+    /** The snapshot the state line describes. */
+    private Object[] exportStateKey;
     private TextView exportStateLine;
     private String lastExportDiagnostics;
     private int pendingFolderDestination=-1;
@@ -6246,15 +6376,24 @@ public class StudioActivity extends Activity {
     }
     private void setExportState(ExportState state,String detail){
         exportState=state;exportStateDetail=detail==null?"":detail;
+        exportStateKey=exportSnapshotKey();
         if(exportStateLine!=null)exportStateLine.setText(exportStateText());
     }
     private String exportStateText(){
+        if(exportBusy()&&exportCancelRequested)return ExportState.CANCELLED.label+" · stopping…";
         if(preparingSpecialtyCutZip||preparingStandardCutZip)return ExportState.PREPARING.label+"  · tap to cancel";
+        // 596: a result ("Files saved", "Export failed") describes the artwork it was made from.
+        // After an edit, or before any export, the line says what is true of the artwork now.
+        if(!exportBusy()&&(exportState==ExportState.READY&&exportStateDetail.isEmpty()||!Arrays.deepEquals(exportStateKey,exportSnapshotKey()))){
+            boolean current=exportCurrent(exportReady);
+            return ExportState.readiness(photo!=null&&(alternateActive()?specialtyFinalReady():standardFinalReady()),
+                false,current,current&&exportReady.qualified());
+        }
         String s=exportState.label+(exportStateDetail.isEmpty()?"":" · "+exportStateDetail);
         return exportState.busy?s+"  · tap to cancel":s;
     }
     private void cancelExport(){
-        if(!exportBusy())return;
+        if(!exportBusy()||exportCancelRequested)return;
         exportCancelRequested=true;
         setExportState(ExportState.CANCELLED,"stopping…");
     }
@@ -6262,6 +6401,28 @@ public class StudioActivity extends Activity {
     private void exportPreparationStopped(){
         lastExportResultForTest="CANCELLED "+(exportCancelRequested?"by user":"superseded");
         setExportState(exportCancelRequested?ExportState.CANCELLED:ExportState.READY,exportCancelRequested?"":"artwork changed");
+    }
+    /** A background queue refused the export job; the toast says to retry, the line must not say "Preparing". */
+    private void exportQueueBusy(){
+        lastExportResultForTest="NOT_STARTED queue busy";
+        setExportState(ExportState.FAILED,"another task is still running · try again");
+    }
+    /** 596: a safety review is waiting for an answer. Back, outside taps and Cancel end the export
+     *  visibly; they used to leave "Preparing cutting files… tap to cancel" on the page forever.
+     *  False when the user already cancelled: then no review may appear. */
+    private boolean exportReviewPending(){
+        if(exportCancelRequested){exportPreparationStopped();return false;}
+        setExportState(ExportState.NEEDS_ATTENTION,"waiting for your review");
+        return true;
+    }
+    private void exportReviewDeclined(){setExportState(ExportState.CANCELLED,"");}
+    /** 596: every document picker. A device without a files app gets a message, not a crash. */
+    private boolean openDocumentPicker(Intent intent,int request){
+        try{startActivityForResult(intent,request);return true;}
+        catch(android.content.ActivityNotFoundException|SecurityException none){
+            android.util.Log.w("VinylStudio","No document picker for request "+request,none);
+            toast(getString(R.string.document_picker_unavailable));return false;
+        }
     }
     /** Export page entry point: reuse the verified bundle for this exact snapshot, else prepare it. */
     private void exportTo(int destination){
@@ -6336,6 +6497,7 @@ public class StudioActivity extends Activity {
             final Exception error=failure;
             postUi(()->{
                 exportDelivering=false;closeRetiredExports();
+                if(exportCancelRequested){ready.releaseZip();exportPreparationStopped();return;}
                 if(error!=null){showExportFailure(ExportFailureText.Stage.ZIP,error,"ZIP verification failed");return;}
                 if(!exportCurrent(ready)){ready.releaseZip();setExportState(ExportState.CANCELLED,"artwork changed during export · export again");return;}
                 pendingZipExport=ready;
@@ -6349,7 +6511,7 @@ public class StudioActivity extends Activity {
                     showExportFailure(ExportFailureText.Stage.SAVE,pickerFailure,"Android file picker unavailable");
                 }
             });
-        }))exportDelivering=false;
+        })){exportDelivering=false;exportQueueBusy();}
     }
     private void publishPendingZip(Uri uri){
         final PreparedExport ready=pendingZipExport;pendingZipExport=null;
@@ -6357,13 +6519,20 @@ public class StudioActivity extends Activity {
         if(zip==null||!exportCurrent(ready)){
             if(ready!=null)ready.releaseZip();
             discardFailedStandardDocument(uri);
+            setExportState(ExportState.CANCELLED,"artwork changed during export · export again");
             showStandardExportError(getString(R.string.export_changed_before_save));return;
         }
         final long reviewToken=projectReviewProgress.revision();
         final boolean qualified=ready.qualified();
-        exportDelivering=true;setExportState(ExportState.SAVING,"cut ZIP");
+        exportDelivering=true;exportCancelRequested=false;setExportState(ExportState.SAVING,"cut ZIP");
         if(!scheduleDiskJob(()->{
             Exception failure=null;
+            // A cancel before the write starts leaves no file; once writing, the save completes.
+            if(exportCancelRequested){
+                ready.releaseZip();discardFailedStandardDocument(uri);
+                postUi(()->{exportDelivering=false;closeRetiredExports();exportPreparationStopped();});
+                return;
+            }
             try{publishStagedCutZip(zip,uri);}
             catch(Exception e){failure=e;discardFailedStandardDocument(uri);}
             finally{ready.releaseZip();}
@@ -6376,7 +6545,7 @@ public class StudioActivity extends Activity {
                 toast(qualified?getString(R.string.export_zip_saved):getString(R.string.export_inspection_zip_saved));
                 if(qualified)productFlows.rememberVerifiedBundle(ready.bundle,projectReviewProgress.revision()==reviewToken);
             });
-        })){exportDelivering=false;ready.releaseZip();discardFailedStandardDocument(uri);}
+        })){exportDelivering=false;ready.releaseZip();discardFailedStandardDocument(uri);exportQueueBusy();}
     }
 
     // ---- individual files (Save SVGs / DXFs; Send to Cricut saves first) ----
@@ -6594,6 +6763,7 @@ public class StudioActivity extends Activity {
             final Exception error=failure;
             postUi(()->{
                 exportDelivering=false;closeRetiredExports();
+                if(exportCancelRequested){exportPreparationStopped();return;}
                 if(error!=null){showExportFailure(ExportFailureText.Stage.HANDOFF,error,"Cutting files could not be prepared for sharing");return;}
                 Intent send=new Intent(uris.size()==1?Intent.ACTION_SEND:Intent.ACTION_SEND_MULTIPLE);
                 send.setType(dxf?"image/vnd.dxf":"image/svg+xml");
@@ -6608,7 +6778,7 @@ public class StudioActivity extends Activity {
                 try{startActivity(chooser);setExportState(ExportState.READY,getString(R.string.export_share_opened));}
                 catch(RuntimeException none){showExportFailure(ExportFailureText.Stage.HANDOFF,none,"No app can receive these cutting files");}
             });
-        }))exportDelivering=false;
+        })){exportDelivering=false;exportQueueBusy();}
     }
 
     // ---- failures ----
@@ -6620,7 +6790,12 @@ public class StudioActivity extends Activity {
         String headline=ExportFailureText.headline(stage,error);
         String detail=friendlyFailure(error,fallback);
         setExportState(ExportState.FAILED,headline);
-        showStandardExportError(headline+(detail==null||detail.equals(headline)?"":"\n\n"+detail));
+        String message=headline+(detail==null||detail.equals(headline)?"":"\n\n"+detail);
+        if(stage!=ExportFailureText.Stage.HANDOFF){showStandardExportError(message);return;}
+        // 596: opening another app failed. Files already saved are still there.
+        showExportDialog(new AlertDialog.Builder(this).setTitle(R.string.export_handoff_failed_title)
+            .setMessage(message+"\n\n"+getString(R.string.export_handoff_failed_note)).setPositiveButton(R.string.action_ok,null)
+            .setNeutralButton(R.string.export_copy_details,(d,w)->copyExportDiagnostics()),"ERROR "+message.replace('\n',' '));
     }
     // ---- Build 572 instrumentation hooks (device export qualification) ----
     private boolean suppressExportDialogsForTest;
@@ -6699,6 +6874,31 @@ public class StudioActivity extends Activity {
         exportArtworkDocument(Uri.fromFile(target),pdf);
     }
     List<String> exportSavedForTest(){return new ArrayList<>(lastExportSavedForTest);}
+    /** The first button in the open panel that sticks out of its row, or null. */
+    String clippedButtonForTest(){return clippedButton(sheetContent);}
+    private static String clippedButton(ViewGroup host){
+        if(host==null)return null;
+        for(int i=0;i<host.getChildCount();i++){
+            View v=host.getChildAt(i);if(v.getVisibility()!=View.VISIBLE)continue;
+            if(v instanceof TextView&&v.isClickable()&&(v.getTop()<0||v.getBottom()>host.getHeight()))return ((TextView)v).getText().toString();
+            if(v instanceof ViewGroup){String inside=clippedButton((ViewGroup)v);if(inside!=null)return inside;}
+        }
+        return null;
+    }
+    /** 596: the Export page line exactly as shown, and its transitions without a real cutter app. */
+    String exportLineForTest(){return exportStateLine==null?null:exportStateLine.getText().toString();}
+    String exportReviewForTest(boolean cancelledEarlier){
+        requirePerfSandbox();
+        exportCancelRequested=cancelledEarlier;
+        boolean shown=exportReviewPending();String pending=exportStateText();
+        if(shown)exportReviewDeclined();
+        exportCancelRequested=false;
+        return shown+"|"+pending+"|"+exportStateText();
+    }
+    boolean missingPickerForTest(){requirePerfSandbox();return openDocumentPicker(new Intent("com.halftonestudio.test.NO_SUCH_PICKER"),EXPORT_PDF);}
+    /** The visible frame is a first preview: drawn, but never exportable. */
+    boolean firstPreviewForTest(){return alternateReadyGeneration==alternateGeneration&&alternatePreviewDraft&&
+        (newStyleActive()?newStyleResult!=null&&!newStyleResult.layers.isEmpty():tonalResult!=null);}
     String exportStateForTest(){return exportState.name()+"|"+exportStateDetail;}
     void discardExportForTest(){discardPreparedExport();}
     private void copyExportDiagnostics(){
@@ -6994,7 +7194,7 @@ public class StudioActivity extends Activity {
         }
         if(matPreflightRefused())return;
         if(readyCut==null)cancelNewStyleCutPreparation(); // this export prepares and publishes it
-        preparingSpecialtyCutZip=true;
+        preparingSpecialtyCutZip=true;setExportState(ExportState.PREPARING,"");
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleCutPreparationJob(()->{
             VerifiedExportBundle.Builder stage=null;
@@ -7029,11 +7229,14 @@ public class StudioActivity extends Activity {
                 if(cutReview.requiresConfirmation()&&!acknowledgedCutSafety){
                     postUi(()->{
                         preparingSpecialtyCutZip=false;
-                        if(token!=alternateGeneration||isFinishing()||isDestroyed())return;
+                        if(isFinishing()||isDestroyed())return;
+                        if(token!=alternateGeneration){exportPreparationStopped();return;}
+                        if(!exportReviewPending())return;
                         new AlertDialog.Builder(this)
                             .setTitle(cutReview.title())
                             .setMessage(cutReview.message())
-                            .setNegativeButton(getString(R.string.ui_cancel_export),(d,which)->{})
+                            .setNegativeButton(getString(R.string.ui_cancel_export),(d,which)->exportReviewDeclined())
+                            .setOnCancelListener(d->exportReviewDeclined())
                             .setPositiveButton(cutReview.dangerous()?"Export despite risks":"Export with warning",
                                 (d,which)->exportNewStyle(uri,true,token,cut))
                             .show();
@@ -7067,11 +7270,14 @@ public class StudioActivity extends Activity {
                 if(stage!=null)stage.close();
                 postUi(()->{
                     preparingSpecialtyCutZip=false;
-                    if(token!=alternateGeneration||isFinishing()||isDestroyed())return;
-                    if(acknowledgedCutSafety){showStandardExportError(unverified.getMessage());return;}
+                    if(isFinishing()||isDestroyed())return;
+                    if(token!=alternateGeneration){exportPreparationStopped();return;}
+                    if(acknowledgedCutSafety){setExportState(ExportState.FAILED,"cut safety check");showStandardExportError(unverified.getMessage());return;}
+                    if(!exportReviewPending())return;
                     new AlertDialog.Builder(this).setTitle(getString(R.string.ui_final_cut_geometry_needs_review))
                         .setMessage(unverified.getMessage()+"\n\nSave an INSPECTION-ONLY ZIP with warnings? Do not cut it.")
-                        .setNegativeButton("Cancel",null)
+                        .setNegativeButton("Cancel",(d,w)->exportReviewDeclined())
+                        .setOnCancelListener(d->exportReviewDeclined())
                         .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->exportNewStyle(null,true,token,reviewedCut[0]))
                         .show();
                 });
@@ -7085,10 +7291,11 @@ public class StudioActivity extends Activity {
                 if(stage!=null)stage.close();
                 android.util.Log.e("VinylNewStyles","Export failed",error);
                 postUi(()->{preparingSpecialtyCutZip=false;
-                    if(token==alternateGeneration&&!isFinishing()&&!isDestroyed())
-                        showExportFailure(ExportFailureText.Stage.PREPARE,error,"Unable to prepare cut sheets");});
+                    if(isFinishing()||isDestroyed())return;
+                    if(token!=alternateGeneration||exportCancelRequested)exportPreparationStopped();
+                    else showExportFailure(ExportFailureText.Stage.PREPARE,error,"Unable to prepare cut sheets");});
             }
-        }))preparingSpecialtyCutZip=false;
+        })){preparingSpecialtyCutZip=false;exportQueueBusy();}
     }
     /** D7: export-resolution stipple of the current render; UI-thread owned. */
     private TessellationEngine.Result stippleCutResult;
@@ -7232,7 +7439,7 @@ public class StudioActivity extends Activity {
         // and findings raise FinalCutReviewRequired with the real counts, which offers the
         // INSPECTION-ONLY ZIP below. The old generic pre-approval dialog hid those counts.
         if(matPreflightRefused())return;
-        preparingSpecialtyCutZip=true;
+        preparingSpecialtyCutZip=true;setExportState(ExportState.PREPARING,"");
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
         if(!scheduleCutPreparationJob(()->{
             VerifiedExportBundle.Builder stage=null;
@@ -7434,11 +7641,14 @@ public class StudioActivity extends Activity {
                 if(stage!=null)stage.close();
                 postUi(()->{
                     preparingSpecialtyCutZip=false;
-                    if(renderToken!=alternateGeneration||isFinishing()||isDestroyed())return;
-                    if(reviewed){showStandardExportError(unverified.getMessage());return;}
+                    if(isFinishing()||isDestroyed())return;
+                    if(renderToken!=alternateGeneration){exportPreparationStopped();return;}
+                    if(reviewed){setExportState(ExportState.FAILED,"cut safety check");showStandardExportError(unverified.getMessage());return;}
+                    if(!exportReviewPending())return;
                     new AlertDialog.Builder(this).setTitle(getString(R.string.ui_final_cut_geometry_needs_review))
                         .setMessage(unverified.getMessage()+"\n\nSave an INSPECTION-ONLY ZIP with warnings? Do not cut it.")
-                        .setNegativeButton("Cancel",null)
+                        .setNegativeButton("Cancel",(d,w)->exportReviewDeclined())
+                        .setOnCancelListener(d->exportReviewDeclined())
                         .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->exportAlternate(null,true,renderToken))
                         .show();
                 });
@@ -7451,10 +7661,11 @@ public class StudioActivity extends Activity {
             }catch(Exception e){
                 if(stage!=null)stage.close();
                 postUi(()->{preparingSpecialtyCutZip=false;
-                    if(renderToken==alternateGeneration&&!isFinishing()&&!isDestroyed())
-                        showExportFailure(ExportFailureText.Stage.PREPARE,e,"Unable to prepare this style");});
+                    if(isFinishing()||isDestroyed())return;
+                    if(renderToken!=alternateGeneration||exportCancelRequested)exportPreparationStopped();
+                    else showExportFailure(ExportFailureText.Stage.PREPARE,e,"Unable to prepare this style");});
             }
-        }))preparingSpecialtyCutZip=false;
+        })){preparingSpecialtyCutZip=false;exportQueueBusy();}
     }
     private void halftonePanel(){
         // Artwork style selection is in Shapes; Adjust contains parameters only.
@@ -7772,17 +7983,10 @@ public class StudioActivity extends Activity {
                 if(cells||tess){chooseTessCount(n);}
                 else countLayers(n);
             });
+            if(!silhouetteOnly())showAllLayersButton(overview);
             showAutomaticSilhouette(overview);
         }
-        if(silhouetteOnly()){
-            layerCountPicker(overview,count,n->{
-                if(n>=2){selectSilhouetteOnly(false);if(n!=count){
-                    if(tessellationMode){reduceTessPalette(n);tessLayerCount=n;requestAlternate();}
-                    else countLayers(n);
-                }}
-            });
-            return;
-        }
+        if(silhouetteOnly())return; // The sheet picker above already switches back to detail colors.
         if(tonalColorsReady){
             // The filled base and detail layer cards below are now the sole
             // physical layer stack; don't duplicate their swatches above them.
@@ -7792,12 +7996,12 @@ public class StudioActivity extends Activity {
         }
         if(tonal){section(overview,"Source color masks and stacking");tonalPicker(overview);}
         if(!cells&&!tess&&!tonal&&hasSolidBase(settings))offerSolidSnipBackground(overview);
-        if(selected>=0||basePreviewActive())action(overview,"Show complete artwork",()->selectUnifiedLayer(-1));
         if(!underlayRequested())layerCountPicker(overview,count,n->{
             if(cells||tess)chooseTessCount(n);
             else if(tonal)chooseTonalCount(n);
             else countLayers(n);
         });
+        if(!underlayRequested())showAllLayersButton(overview);
         if(!cells&&!tess&&!tonal&&settings.mode==VinylEngine.CMYK){
             if(CmykStackOrder.needsCorrection(settings)){
                 overview.addView(text(getString(R.string.ui_older_cmyk_stack_detected_yellow_should),12,0xffFFD093,true));
@@ -7944,7 +8148,7 @@ public class StudioActivity extends Activity {
                     LinearLayout stack=horizontal(card);
                     for(int pos=0;pos<tessLayerCount;pos++){
                         final int position=pos,owner=stippleSettings.order[pos];
-                        TextView drag=text("L"+(owner+1)+"  ≡",12,TEXT,true);
+                        TextView drag=text(colorSheetLabel(owner)+"  ≡",12,TEXT,true);
                         drag.setPadding(dp(8),dp(8),dp(8),dp(8));
                         drag.setBackground(outlined(owner==index?SELECTED:StudioTheme.SURFACE_HIGH,0xff546274,6));
                         stack.addView(drag,new LinearLayout.LayoutParams(0,-2,1));
@@ -7968,13 +8172,14 @@ public class StudioActivity extends Activity {
         }
     }
     private void selectUnifiedLayer(int index){
-        if(layeredCellMode){tessSelectedLayer=index;requestSelectedPreview();}
+        previewBaseOnly=false; // before the layer chips are rebuilt, so they mark the right sheet
+        if(newStyleActive()){newStyleSelectedLayer=index;if(artwork!=null)artwork.invalidate();}
+        else if(layeredCellMode){tessSelectedLayer=index;requestSelectedPreview();}
         else if(tessellationMode){tessSelectedLayer=index;requestSelectedPreview();}
         else if(tonalStencilMode){tonalSelectedLayer=index;requestSelectedPreview();}
         else{chosen=index;rebuildLayers();
             // M3: inspecting a layer keeps the user's zoom and pan (it used to reset them).
             if(artwork!=null)artwork.invalidate();}
-        previewBaseOnly=false;
         invalidateToolPanels();setToolInternal(3);
     }
     private void chooseLayeredLayerFamily(int index){
@@ -8045,7 +8250,7 @@ public class StudioActivity extends Activity {
     private void applyTonalPalette(int paletteId){
         if(paletteId<0){
             checkpoint();Arrays.fill(tonalColorOverrides,0);tonalPaletteRanks=SmartPaletteReduction.identity(8);
-            tonalMatchMyVinyl=tonalTheme=false;selectedPaletteKey="photo";
+            tonalMatchMyVinyl=tonalTheme=false;tonalHueDegrees=0;selectedPaletteKey="photo";
         }else{
             int[] colors=ColorWorkspacePalette.selectForSurface(
                 VinylPalettes.get(paletteId,8),tonalLayerCount,settings.paper);
@@ -8055,7 +8260,7 @@ public class StudioActivity extends Activity {
             parkTonalPresetTail(full,tonalLayerCount);
             selectedPaletteKey="preset:"+paletteId;
         }
-        tonalSelectedLayer=-1;requestAlternate();setToolInternal(2);
+        tonalSelectedLayer=-1;invalidateToolPanels();requestAlternate();setToolInternal(2);
     }
     private void applyTessPalette(int id){
         checkpoint();tessPalette=ColorWorkspacePalette.TESS_NAMES[id];
@@ -8063,7 +8268,7 @@ public class StudioActivity extends Activity {
         setTessBasePalette(layeredCellMode&&overprintCellKind>0?
             OpaqueOverlayPhotoPalette.arrange(input,tessLayerCount,preparedPhotoColorPixels):
             ColorWorkspacePalette.arrangedForSurface(input,tessLayerCount,settings.paper));
-        tessSelectedLayer=-1;requestAlternate();setToolInternal(2);
+        tessSelectedLayer=-1;invalidateToolPanels();requestAlternate();setToolInternal(2);
     }
     /** When a preset's layer count changes, match the visible palette preview exactly. */
     private void refreshTessPaletteForCount(){
@@ -8143,7 +8348,7 @@ public class StudioActivity extends Activity {
         });
         LinearLayout paletteActions=horizontal(host);
         action(paletteActions,"Reset hue to 0°",()->{
-            if(currentVinylHue()==0)return;
+            if(currentVinylHue()==0||newStyleActive()&&!newStyleColorsEditable())return;
             checkpoint();applyCurrentVinylHue(0);refreshShelfPanel();refreshHueArtwork();
         });
         // ADR-0006 (accepted, option A): one action, named for what it does. Classic CMYK swaps
@@ -8502,6 +8707,7 @@ public class StudioActivity extends Activity {
             String[] labels=new String[tessLayerCount];
             for(int i=0;i<labels.length;i++)labels[i]=colorSheetLabel(i);
             colorSwatchGrid(host,colors,labels,null,-1,this::editTessColor);
+            styleColorsButton(host);
             if(layeredCellMode&&overprintCellKind>0){
                 host.addView(text("Opaque vinyl: L1 is the solid foundation; L2–L"+
                     tessLayerCount+" cover lower sheets wherever they overlap. " +
@@ -8530,6 +8736,7 @@ public class StudioActivity extends Activity {
             int[] colors=tonalDisplayedColors();String[] labels=new String[tonalLayerCount];
             for(int i=0;i<labels.length;i++)labels[i]="L"+(i+1);
             colorSwatchGrid(host,colors,labels,null,-1,this::editTonalColor);
+            styleColorsButton(host);
             return;
         }
         if(settings.layers.isEmpty())return;
@@ -8558,7 +8765,7 @@ public class StudioActivity extends Activity {
                 " photo fill, not transparency. This changes generated cuts and is separate from mounting-surface color.",12,0xffFFD093,false));
             action(b,"Convert snipped areas to transparent",()->{
                 checkpoint();settings.snipFillMode=SnipBackground.EMPTY;
-                setToolInternal(2);requestRender();
+                invalidateToolPanels();setToolInternal(2);requestRender();
             });
         }
         mountingSurfaceChoices(b);
@@ -8599,7 +8806,7 @@ public class StudioActivity extends Activity {
                         TextView edit=text(active?colorHex(swatch):"INACTIVE",10,active?MUTED:0xffFFB08C,false);
                         edit.setGravity(Gravity.CENTER);
                         tile.addView(edit,new LinearLayout.LayoutParams(-1,dp(20)));
-                        tile.setContentDescription("Layer "+(i+1)+" color "+colorHex(swatch)+
+                        tile.setContentDescription("Layer "+colorSheetLabel(i)+" color "+colorHex(swatch)+
                             (active?". Tap to edit":". Tap to activate"));
                         tile.setOnClickListener(v->{
                             if(layer>=tessLayerCount){
@@ -8678,7 +8885,7 @@ public class StudioActivity extends Activity {
         body.setPadding(dp(12),dp(8),dp(12),dp(8));
         int count=0;for(TessellationEngine.Tile tile:current.tiles)if(visibleLayer<0||tile.layer==visibleLayer)count++;
         body.addView(text(count+" closed vector cut shapes"+
-            (visibleLayer<0?" · all active swatches":" · layer "+(visibleLayer+1))+
+            (visibleLayer<0?" · all active swatches":" · layer "+colorSheetLabel(visibleLayer))+
             ". This is current preview geometry; export recalculates full-detail SVGs.",12,MUTED,false));
         View vectorView=new View(this){
             private final Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -8743,9 +8950,9 @@ public class StudioActivity extends Activity {
     private int contrastText(int c){return (((c>>16)&255)*.299+((c>>8)&255)*.587+(c&255)*.114)>150?0xff11151A:Color.WHITE;}
     private void modePill(LinearLayout row,String name,int mode){TextView b=action(row,name,()->{
         if(mode==VinylEngine.CMYK){setCmyk();return;}
-        checkpoint();designType=0;settings.mode=mode;if(mode==VinylEngine.SPOT)for(VinylEngine.Layer layer:settings.layers)layer.cmykChannel=-1;rebaseStandardHue();rebuildLayers();setTool(2);requestRender();
+        checkpoint();designType=0;settings.mode=mode;if(mode==VinylEngine.SPOT)for(VinylEngine.Layer layer:settings.layers)layer.cmykChannel=-1;rebaseStandardHue();rebuildLayers();invalidateToolPanels();setTool(2);requestRender();
     });b.setBackground(shape(settings.mode==mode?SELECTED:StudioTheme.SURFACE_HIGH,20));}
-    private void applyPalette(int[] pal){checkpoint();for(int i=0;i<settings.layers.size();i++)settings.layers.get(i).color=pal[i%pal.length];rebaseStandardHue();rebuildLayers();setTool(2);requestRender();}
+    private void applyPalette(int[] pal){checkpoint();for(int i=0;i<settings.layers.size();i++)settings.layers.get(i).color=pal[i%pal.length];rebaseStandardHue();rebuildLayers();invalidateToolPanels();setTool(2);requestRender();}
 
     /** 582 audit 5: an explicit deletion removes exactly one physical color. Every other
      * active, parked and dormant (CMYK accent) swatch keeps its exact hue base, and the
@@ -8792,7 +8999,7 @@ public class StudioActivity extends Activity {
            NewStyleLayerPolicy.isStructuralLayer(newStyleId,index)){
             toast(getString(R.string.ui_this_structural_sheet_cannot_be_deleted));return;
         }
-        new AlertDialog.Builder(this).setTitle("Delete vinyl layer L"+(index+1)+"?")
+        new AlertDialog.Builder(this).setTitle("Delete vinyl layer "+colorSheetLabel(index)+"?")
             .setMessage(getString(R.string.ui_remove_this_color_from_the_artwork))
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,which)->{
                 checkpoint();
@@ -8913,7 +9120,7 @@ public class StudioActivity extends Activity {
         EditText label=new EditText(this);label.setSingleLine(true);
         label.setText(originalName);label.setHint(getString(R.string.ui_vinyl_layer_name));
         body.addView(label);
-        new AlertDialog.Builder(this).setTitle("Vinyl layer "+(ix+1)+" · color")
+        new AlertDialog.Builder(this).setTitle("Vinyl layer "+colorSheetLabel(ix)+" · color")
             .setView(scrollColorEditor(body)).setNegativeButton("Cancel",null)
             .setPositiveButton("Apply",(dialog,which)->{
                 liveColorPreview.end();
@@ -9364,7 +9571,7 @@ public class StudioActivity extends Activity {
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/zip");
         intent.putExtra(Intent.EXTRA_TITLE,"VinylStudio-scrap-calibration-"+(dxf?"DXF":"SVG")+".zip");
-        startActivityForResult(intent,dxf?EXPORT_CALIBRATION_DXF:EXPORT_CALIBRATION_SVG);
+        openDocumentPicker(intent,dxf?EXPORT_CALIBRATION_DXF:EXPORT_CALIBRATION_SVG);
     }
     private void exportMaterialCalibration(Uri uri,boolean dxf){
         scheduleDiskJob(()->{
@@ -9451,7 +9658,7 @@ public class StudioActivity extends Activity {
             panel.addView(text("Multilayer stencil · "+populated+" populated vinyl layers",12,ACCENT,true));
             if(tonalCutCountGeneration==alternateReadyGeneration&&tonalCutCounts!=null){
                 for(int i=0;i<tonalCutCounts.length;i++)if(tonalCutCounts[i]>0)
-                    panel.addView(text("Layer "+(i+1)+": "+tonalCutCounts[i]+" cut contours",12,MUTED,false));
+                    panel.addView(text(colorSheetLabel(i)+": "+tonalCutCounts[i]+" cut contours",12,MUTED,false));
             }
         }else if(continuousStyle==ContinuousLineModes.LineStyle.SPIRAL){
             panel.addView(text("Photo Spiral · "+spiralRibbonResult.cutPieces+" closed vinyl piece(s)",12,ACCENT,true));
@@ -9992,6 +10199,7 @@ public class StudioActivity extends Activity {
     float zoomForTest(){return artwork==null?Float.NaN:artwork.zoomForTest();}
     void zoomToForTest(float zoom){if(artwork!=null)artwork.zoomToForTest(zoom);}
     void selectLayerForTest(int index){selectUnifiedLayer(index);}
+    boolean layerIsolatedForTest(){return layerIsolated();}
     float trioSpacingMemoryForTest(int n){return trioSpacingMemory[n];}
     void setTrioSpacingMemoryForTest(int n,float mm){trioSpacingMemory[n]=mm;}
     int cutMaterialForTest(){return cutMaterialProfileId;}
@@ -10212,7 +10420,7 @@ public class StudioActivity extends Activity {
         Intent document=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         document.addCategory(Intent.CATEGORY_OPENABLE);
         document.setType("image/*");
-        startActivityForResult(document,IMPORT);
+        openDocumentPicker(document,IMPORT);
     }
     private String projectStyleName(){
         if(newStyleActive()&&newStyleId>=0&&newStyleId<VinylStyleSuite.NAMES.length)
@@ -10477,7 +10685,7 @@ public class StudioActivity extends Activity {
                         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
                         intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/zip");
                         intent.putExtra(Intent.EXTRA_TITLE,label.replaceAll("[^a-zA-Z0-9 ._-]","_")+"-cut-sheets.zip");
-                        startActivityForResult(intent,EXPORT_ORIGINAL_CUTS);
+                        openDocumentPicker(intent,EXPORT_ORIGINAL_CUTS);
                     });
                 });
             }else if(item.getTitle().toString().equals("Export ZIP")||
@@ -10487,7 +10695,7 @@ public class StudioActivity extends Activity {
                 intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/zip");
                 intent.putExtra(Intent.EXTRA_TITLE,entry.name.replaceAll("[^a-zA-Z0-9 ._-]","_")+
                     (entry.damaged?"-DAMAGED-RECOVERY.zip":".zip"));
-                startActivityForResult(intent,EXPORT_LIBRARY_ITEM);
+                if(!openDocumentPicker(intent,EXPORT_LIBRARY_ITEM))pendingLibraryExport.clear();
             }else if(item.getTitle().toString().equals("Rename")){
                 EditText name=new EditText(this);name.setSingleLine(true);name.setText(entry.name);
                 LinearLayout wrap=new LinearLayout(this);wrap.setPadding(dp(20),dp(10),dp(20),0);
@@ -10541,7 +10749,7 @@ public class StudioActivity extends Activity {
         i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");
         if(export)i.putExtra(Intent.EXTRA_TITLE,"VinylStudio-Library-Backup-"+
             new java.text.SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date())+".zip");
-        startActivityForResult(i,export?EXPORT_LIBRARY_BACKUP:IMPORT_LIBRARY_BACKUP);
+        openDocumentPicker(i,export?EXPORT_LIBRARY_BACKUP:IMPORT_LIBRARY_BACKUP);
     }
     /** Every library job writes a user-selected SAF document through this truncating target. */
     private StudioLibraryJobs.OutputTarget libraryDocument(Uri target){
@@ -10578,7 +10786,7 @@ public class StudioActivity extends Activity {
                 .setMessage(getString(R.string.ui_finish_or_discard_the_current_outline_5db323))
                 .setNegativeButton("Cancel",null).setPositiveButton(getString(R.string.ui_go_to_snip),(d,w)->setTool(8)).show();return;
         }
-        Intent intent=new Intent(write?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/zip");if(write)intent.putExtra(Intent.EXTRA_TITLE,"VinylStudio-project.zip");startActivityForResult(intent,write?SAVE_PROJECT:OPEN_PROJECT);}
+        Intent intent=new Intent(write?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/zip");if(write)intent.putExtra(Intent.EXTRA_TITLE,"VinylStudio-project.zip");openDocumentPicker(intent,write?SAVE_PROJECT:OPEN_PROJECT);}
 
     private AssemblyLayout assemblyLayout(float width,float height,boolean registration,
             int markStyle,float markSize,float clearance,float[][] requested,float outerSpacing,float minimum){
@@ -10794,7 +11002,7 @@ public class StudioActivity extends Activity {
         String date=new java.text.SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date());
         String name=reference?"VinylStudio-reference-guide-":"VinylStudio-assembly-guide-";
         intent.putExtra(Intent.EXTRA_TITLE,name+date+".pdf");
-        startActivityForResult(intent,EXPORT_ASSEMBLY_GUIDE);
+        openDocumentPicker(intent,EXPORT_ASSEMBLY_GUIDE);
     }
     private void exportAssemblyGuide(Uri uri){
         boolean alternate=alternateActive();int generation=alternate?alternateGeneration:serial;
@@ -10850,7 +11058,7 @@ public class StudioActivity extends Activity {
         intent.setType(pdf?"application/pdf":"image/png");
         String date=new java.text.SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date());
         intent.putExtra(Intent.EXTRA_TITLE,"VinylStudio-artwork-"+date+(pdf?".pdf":".png"));
-        startActivityForResult(intent,pdf?EXPORT_PDF:EXPORT_PNG);
+        openDocumentPicker(intent,pdf?EXPORT_PDF:EXPORT_PNG);
     }
     private void exportArtworkDocument(Uri uri,boolean pdf){
         boolean alternate=alternateActive();
@@ -11004,7 +11212,8 @@ public class StudioActivity extends Activity {
         }
         Uri uri=data.getData();
         if(!DocumentAccess.isContentUri(uri)) {
-            if(req==EXPORT||req==ALTERNATE_EXPORT){PreparedExport waiting=pendingZipExport;pendingZipExport=null;if(waiting!=null)waiting.releaseZip();}
+            if(req==EXPORT||req==ALTERNATE_EXPORT){PreparedExport waiting=pendingZipExport;pendingZipExport=null;if(waiting!=null)waiting.releaseZip();
+                setExportState(ExportState.CANCELLED,"");}
             if(req==EXPORT_FOLDER)pendingFolderDestination=-1;
             toast(getString(R.string.ui_select_a_document_using_the_android));return;
         }
@@ -11136,7 +11345,7 @@ public class StudioActivity extends Activity {
         // (CutSheetZipWriter/FinalCutSheetSafety). The first pass is unapproved; findings raise
         // FinalCutReviewRequired with the real counts and offer the INSPECTION-ONLY ZIP below.
         status.setText(getString(R.string.export_writing_status));
-        preparingSpecialtyCutZip=true;
+        preparingSpecialtyCutZip=true;setExportState(ExportState.PREPARING,"");
         final float minimumCutMm=cutMinimumMm(),minimumGapMm=settings.bridgeMm;
         final int renderToken=alternateReadyGeneration;
         final boolean stageZipForThisExport=exportDestination==DEST_ZIP;
@@ -11168,11 +11377,14 @@ public class StudioActivity extends Activity {
                 if(stage!=null)stage.close();
                 postUi(()->{
                     preparingSpecialtyCutZip=false;
-                    if(isFinishing()||isDestroyed()||base!=currentUnderlay())return;
-                    if(acknowledged){showStandardExportError(unverified.getMessage());return;}
+                    if(isFinishing()||isDestroyed())return;
+                    if(base!=currentUnderlay()){exportPreparationStopped();return;}
+                    if(!acknowledged&&!exportReviewPending())return;
+                    if(acknowledged){setExportState(ExportState.FAILED,"cut safety check");showStandardExportError(unverified.getMessage());return;}
                     new AlertDialog.Builder(this).setTitle(getString(R.string.ui_solid_base_cut_safety_review))
                         .setMessage(unverified.getMessage()+"\n\nSave an INSPECTION-ONLY ZIP with warnings? Do not cut it.")
-                        .setNegativeButton(getString(R.string.ui_cancel_export),(d,w)->{})
+                        .setNegativeButton(getString(R.string.ui_cancel_export),(d,w)->exportReviewDeclined())
+                        .setOnCancelListener(d->exportReviewDeclined())
                         .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->exportSilhouetteOnly(uri,base,true))
                         .show();
                 });
@@ -11183,7 +11395,7 @@ public class StudioActivity extends Activity {
                 if(stage!=null)stage.close();
                 postUi(()->{preparingSpecialtyCutZip=false;showExportFailure(ExportFailureText.Stage.PREPARE,ex,"Unable to prepare base sheet");});
             }
-        }))preparingSpecialtyCutZip=false;
+        })){preparingSpecialtyCutZip=false;exportQueueBusy();}
     }
     /** Standard export: the bundle is prepared and verified BEFORE any document exists. */
     private static final class PreparedStandardCutZip implements AutoCloseable {
@@ -11259,6 +11471,7 @@ public class StudioActivity extends Activity {
             final Exception problem=failure;
             if(!postUi(()->{
                 preparingStandardCutZip=false;
+                if(problem!=null&&exportCancelRequested){exportPreparationStopped();return;}
                 if(problem!=null){
                     showExportFailure(ExportFailureText.Stage.PREPARE,problem,"Unable to prepare cut sheets");
                     return;
@@ -11269,15 +11482,15 @@ public class StudioActivity extends Activity {
                 }
                 if(ready.diagnostic&&suppressExportDialogsForTest){adoptExport(ready.export);return;}
                 if(ready.diagnostic){
-                    setExportState(ExportState.NEEDS_ATTENTION,"inspection-only");
+                    if(!exportReviewPending()){ready.close();return;}
                     String reason="Cut inspection found "+ready.critical+" contacts/invalid contours, "+
                         ready.narrow+" narrow features and "+ready.unverified+" incomplete checks.\n\n"+
                         "These files are for INSPECTION ONLY; do not send them to a cutter. " +
                         "Only the cut ZIP can be saved; it contains cut-sheet-safety.csv and NOT-CUT-QUALIFIED.txt.";
                     new AlertDialog.Builder(this).setTitle(getString(R.string.ui_cut_geometry_needs_review))
                         .setMessage(reason)
-                        .setNegativeButton("Cancel",(d,w)->ready.close())
-                        .setOnCancelListener(d->ready.close())
+                        .setNegativeButton("Cancel",(d,w)->{ready.close();exportReviewDeclined();})
+                        .setOnCancelListener(d->{ready.close();exportReviewDeclined();})
                         .setPositiveButton(getString(R.string.ui_save_inspection_zip),(d,w)->{exportDestination=DEST_ZIP;adoptExport(ready.export);})
                         .show();
                 }else adoptExport(ready.export);
@@ -11285,7 +11498,7 @@ public class StudioActivity extends Activity {
                 if(ready!=null)ready.close();
             }
         })){
-            preparingStandardCutZip=false;
+            preparingStandardCutZip=false;exportQueueBusy();
         }
     }
     /** Heavy geometry scan and ZIP creation must finish before SAF picker.
@@ -12509,6 +12722,7 @@ public class StudioActivity extends Activity {
         syncActiveCmykAccentBases();
         tonalHueDegrees=PaletteHueShift.clampDegrees(json.optInt("tonalHueDegrees",0));
         tonalLayerCount=Math.max(2,Math.min(8,json.optInt("tonalLayerCount",5)));
+        clearLayerIsolation(); // A sheet number from before undo or load may not exist any more.
         tonalBlur=Math.max(0,Math.min(8,json.optInt("tonalBlur",1)));
         tonalEdge=(float)Math.max(0,Math.min(1,json.optDouble("tonalEdge",.65)));
         tonalBaseSource=Math.max(-1,Math.min(tonalLayerCount-1,json.optInt("tonalBaseSource",-1)));
@@ -13285,7 +13499,7 @@ public class StudioActivity extends Activity {
             if(subtool>=0)openWorkspaceSubtool(workspace,subtool);else selectWorkspace(workspace);
         }
         @Override public void pickPracticeStyle(){if(practiceStyleTile!=null&&practiceStyleTile.isAttachedToWindow())practiceStyleTile.performClick();}
-        @Override public void showAllLayers(){if(tonalSelectedLayer>=0||tessSelectedLayer>=0||newStyleSelectedLayer>=0||chosen>=0)selectUnifiedLayer(-1);}
+        @Override public void showAllLayers(){if(layerIsolated())StudioActivity.this.showAllLayers();}
         @Override public void loadPracticePhoto(){loadTutorialSample();}
         @Override public void importOwnPhoto(){requestNewProject();}
         @Override public void ended(boolean completed){VinylQuickStartGuide.markTourSeen(getPreferences(MODE_PRIVATE),completed);}
@@ -13327,6 +13541,20 @@ public class StudioActivity extends Activity {
             View hit=findPanelView(((ViewGroup)root).getChildAt(i),wanted);if(hit!=null)return hit;}
         return null;
     }
+    boolean panelShowsForTest(String text){return findPanelView(sheetContent,v->v instanceof TextView&&((TextView)v).getText().toString().contains(text))!=null;}
+    boolean pressPanelTextForTest(String text){View v=findPanelView(sheetContent,x->x instanceof TextView&&text.contentEquals(((TextView)x).getText()));return v!=null&&v.isEnabled()&&v.performClick();}
+    int[] shownColorsForTest(){return huePreviewColors();}
+    void refreshHueForTest(){refreshShelfPanel();refreshHueArtwork();}
+    private View showAllLayersViewForTest(){return findPanelView(sheetContent,v->v instanceof TextView&&"Show all layers".contentEquals(((TextView)v).getText()));}
+    /** Bottom of the layer-count row, top of the button, and the largest gap that still reads as directly below. */
+    int[] showAllLayersPositionForTest(){
+        View all=showAllLayersViewForTest(),count=findPanelView(sheetContent,v->v.getContentDescription()!=null&&
+            v.getContentDescription().toString().matches("8 vinyl colors|8 physical sheets including silhouette"));
+        if(all==null||count==null)return null;
+        int[] a=new int[2],c=new int[2];all.getLocationInWindow(a);count.getLocationInWindow(c);
+        return new int[]{c[1]+count.getHeight(),a[1],dp(24)};
+    }
+    boolean pressShowAllLayersForTest(){View all=showAllLayersViewForTest();return all!=null&&all.isEnabled()&&all.performClick();}
     private void loadTutorialSample(){
         if(ProjectSaveGate.busy()){toast(getString(R.string.ui_finish_the_current_project_save_first));return;}
         if(photo!=null){toast(getString(R.string.ui_close_the_current_project_before_loading));return;}
@@ -13448,6 +13676,7 @@ public class StudioActivity extends Activity {
                 .setOnMenuItemClickListener(item->{previewMode=mode;
                     if(mode==2&&chosen<0&&settings.layers.size()>0){chosen=0;rebuildLayers();}
                     if(mode!=2&&chosen>=0){chosen=-1;rebuildLayers();}
+                    if(activeWorkspace==4&&tool==3){invalidateToolPanels();setToolInternal(3);}
                     artwork.invalidate();return true;});
         }menu.show();
     }

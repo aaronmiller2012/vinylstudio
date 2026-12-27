@@ -36,11 +36,18 @@ for n in have:
 # Controls the guides name must exist under exactly that name in the editor.
 labels=everything+'\n'.join(v for k,v in strings.items() if k not in have)
 for name in ('Close points','Apply snip','Keep inside','Remove inside','Auto levels','Exposure','Shadows','Hue shift','Mounting surface',
-             'Show complete artwork','Show cut risks','Send to Cricut','Light-area lines','Motif family','Cell density','Raised edge accent sheet',
+             'Show all layers','Show cut risks','Send to Cricut','Light-area lines','Motif family','Cell density','Raised edge accent sheet',
              'Export assembly guide PDF','Save to library','Save as new project','Export project ZIP','Copy last crash report',
              '00-ALL-LAYERS-one-upload.svg','dimensions-dxf.txt','Tonal Stencil','Fish Scales'):
     assert any(name in strings[n] for n in have), f'{name}: no longer explained by any guide'
     assert name in labels, f'{name}: named by a guide but not in the app'
+# 596: Show all layers sits directly below the layer count in both Layers panels.
+for start,end in (('private void newStyleLayersPanel(){','private static boolean isLayeredSpecialtyId('),('private void unifiedLayersPanel(){','private void selectUnifiedLayer(')):
+    panel=activity[activity.index(start):activity.index(end)]
+    assert panel.count('layerCountPicker(')==2 and panel.count('showAllLayersButton(')==2, start
+    for part in panel.split('layerCountPicker(')[1:]:
+        after=part[part.index('});')+3:].lstrip()
+        assert after.startswith(('if(!silhouetteOnly())showAllLayersButton(','if(!underlayRequested())showAllLayersButton(')), (start,after[:80])
 assert '11.5-inch' in strings['guide_body_3'] and '11 × 11 inches' in strings['guide_body_3']
 assert 'test cut on scrap' in strings['guide_tip_11'] and 'Test on scrap' in strings['tour_finish_body']
 assert 'not Print Then Cut' in strings['guide_tip_12'] and 'Heat-transfer vinyl' in strings['guide_tip_15']

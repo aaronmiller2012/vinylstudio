@@ -11,7 +11,10 @@ from pathlib import Path
 J=Path('app/src/main/java/com/halftonestudio');a=(J/'StudioActivity.java').read_text()
 need={
  'all sheets':'newStyleColorCount=NewStyleColorSlots.maximumSelectable(id);',
- 'theme':'final int[] theme=StyleThemes.theme(id,newStyleVariant,newStyleColorCount);',
+ 'theme':'if(own!=null){newStyleColors=own;newStyleMatchVinyl=true;',
+ 'theme source':'int[] theme=StyleThemes.theme(id,variant,NewStyleColorSlots.maximumSelectable(id));',
+ 'signature design colours':'int[] design=SignatureStylesEngine.designPalette(kind,SignatureStylesEngine.maxSheets(kind));',
+ 'style colors button':'action(host,"Use this style\'s colors",',
  'theme tones only for themed swatches':'config.themeTones=newStyleMatchVinyl&&newStyleThemeMemory[newStyleId];',
  'older projects keep their artwork':'newStyleThemeMemory[i]=item.optBoolean("themeTones",false);',
  'theme flag is saved':'entry.put("themeTones",newStyleThemeMemory[i]);',

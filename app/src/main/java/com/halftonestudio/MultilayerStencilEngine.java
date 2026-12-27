@@ -315,11 +315,9 @@ public final class MultilayerStencilEngine {
             return ", "+mesh.pinnedVertexCount()+" pinned near cut findings"+(remaining>0?" ("+remaining+" unresolved)":"");
         }
         private List<float[]> sheetFindings(String data,float min,float gap){
-            String svg="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+fmt(widthMm)+"mm\" height=\""+fmt(heightMm)+
-                "mm\" viewBox=\"0 0 "+fmt(widthMm)+" "+fmt(heightMm)+"\"><path fill-rule=\"evenodd\" d=\""+data+"\"/></svg>";
             ArrayList<float[]> spots=new ArrayList<>();
             try{
-                SvgDxfR13Exporter.SafetyGeometry g=SvgDxfR13Exporter.safetyGeometry(svg);
+                SvgDxfR13Exporter.SafetyGeometry g=SvgDxfR13Exporter.safetyGeometryOfPath(fmt(widthMm),fmt(heightMm),data);
                 StyleKit.Result page=new StyleKit.Result((float)g.widthMm,(float)g.heightMm);
                 StyleKit.Layer layer=new StyleKit.Layer("sheet",0);layer.loops.addAll(g.closedLoops);page.layers.add(layer);
                 // The safety parser returns y-up coordinates (shared with DXF); flip back to the grid.

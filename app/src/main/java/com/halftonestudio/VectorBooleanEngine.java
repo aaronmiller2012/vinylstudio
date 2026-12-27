@@ -22,11 +22,17 @@ final class VectorBooleanEngine {
         Object batch(Motif[] motifs,int lo,int hi);
         Object combine(Object a,Object b,boolean disjoint);
         Object intersect(Object a,Object b);
+        /** {@link #intersect} for a shape that was trimmed before, so most pieces need no work. */
+        default Object intersectTrimmed(Object a,Object b){return intersect(a,b);}
         ArrayList<float[]> contours(Object shape);
         /** Morphological close by {@code closeR} (re-clipped), then open by {@code openR}:
          * merges same-sheet weed gaps narrower than 2*closeR and drops vinyl necks
          * narrower than 2*openR. Backends without buffering leave the shape unchanged. */
         default Object cutCondition(Object shape,Object clip,float closeR,float openR,float tolerance){return shape;}
+        /** 596: as {@link #cutCondition}, probing for sub-gap channels only where the weeding disk is blocked. */
+        default Object cutConditionLocal(Object shape,Object clip,float closeR,float openR,float tolerance){return cutCondition(shape,clip,closeR,openR,tolerance);}
+        /** 596: the same operations in floating precision, for steps whose result is snapped to the export grid later. */
+        default Backend unsnapped(){return this;}
         /** Optional bounded, warning-centred repair. Null means unsupported.
          * The caller always rechecks full-sheet findings and visible coverage. */
         default ArrayList<float[]> localizedCondition(Object shape,Object clip,List<float[]> raw,
@@ -124,7 +130,7 @@ final class VectorBooleanEngine {
             Motif[] batch=list.toArray(new Motif[0]);list.clear();
             forkDepth=ParallelGeometry.unionDepth(width);
             Node merged=batch.length>=PARALLEL_MIN_MOTIFS&&ParallelGeometry.enabled()&&forkDepth>0?
-                ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0)):
+                ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0,b)):
                 union(batch,0,batch.length);
             CancellationCheckpoint.check();
             // Clean micro-work BEFORE clipping; never fill a protected Snip hole.
@@ -165,7 +171,7 @@ final class VectorBooleanEngine {
             Motif[] batch=list.toArray(new Motif[0]);list.clear();
             forkDepth=ParallelGeometry.unionDepth(width);
             Node merged=batch.length>=PARALLEL_MIN_MOTIFS&&ParallelGeometry.enabled()&&forkDepth>0?
-                ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0)):
+                ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0,b)):
                 union(batch,0,batch.length);
             // 583: the repair search runs on the local cleanup, which is topologically equal to the full
             // snap-rounded re-union (M7 parity covers the six Confetti styles) and skips one whole-sheet
@@ -290,20 +296,25 @@ final class VectorBooleanEngine {
         }
         private ArrayList<float[]> conditionSheet(int slot,float width,float height,float vinylArea,float wasteArea,
                                                   float closeR,float openR,double[] measured){
+            return conditionSheet(slot,width,height,vinylArea,wasteArea,closeR,openR,measured,ParallelGeometry.unionDepth(width));
+        }
+        private ArrayList<float[]> conditionSheet(int slot,float width,float height,float vinylArea,float wasteArea,
+                                                  float closeR,float openR,double[] measured,int depth){
             CancellationCheckpoint.check();
             if(slot<=0||slot>=sheets.size()||clip==null)throw new IllegalStateException("Vector union needs its structural Snip");
             ArrayList<Motif> list=sheets.get(slot);
             measured[0]=measured[1]=0;
             if(list.isEmpty())return new ArrayList<>();
             Motif[] batch=list.toArray(new Motif[0]);list.clear();
-            forkDepth=ParallelGeometry.unionDepth(width);
-            Node merged=batch.length>=PARALLEL_MIN_MOTIFS&&ParallelGeometry.enabled()&&forkDepth>0?
-                ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0)):
-                union(batch,0,batch.length);
+            if(depth>0)forkDepth=depth;
+            final Backend loose=b.unsnapped(); // cutConditionLocal ends with the one snap to the grid
+            Node merged=batch.length>=PARALLEL_MIN_MOTIFS&&ParallelGeometry.enabled()&&depth>0?
+                ParallelGeometry.invoke(new UnionTask(ParallelGeometry.token(),batch,0,batch.length,0,loose)):
+                union(batch,0,batch.length,loose);
             CancellationCheckpoint.check();
-            Object clipped=b.intersect(b.removeMicroFragmentsLocal(merged.path,vinylArea,wasteArea),clip);
-            Object conditioned=b.cutCondition(clipped,clip,closeR,openR,tolerance);
-            Object finished=b.intersect(b.removeMicroFragmentsLocal(conditioned,vinylArea,wasteArea),clip);
+            Object clipped=loose.intersect(b.removeMicroFragmentsLocal(merged.path,vinylArea,wasteArea),clip);
+            Object conditioned=b.cutConditionLocal(clipped,clip,closeR,openR,tolerance);
+            Object finished=b.intersectTrimmed(b.removeMicroFragmentsLocal(conditioned,vinylArea,wasteArea),clip);
             measured[0]=b.area(clipped);measured[1]=b.area(finished);
             return checkedContours(b.contours(finished),width,height);
         }
@@ -316,6 +327,24 @@ final class VectorBooleanEngine {
             ArrayList<ArrayList<float[]>> out=new ArrayList<>();
             for(int i=0;i<n;i++)out.add(new ArrayList<>());
             if(!ParallelGeometry.enabled()||!ParallelGeometry.allowConcurrentSheets(points,width,Runtime.getRuntime().maxMemory())){
+                final int lanes=ParallelGeometry.conditionLanes(n-1,points);
+                if(lanes>1){
+                    // 596: a few whole sheets at a time, largest first. Every sheet runs the same operations
+                    // as the sequential loop, so its geometry is identical whatever the lane count.
+                    final Integer[] bySize=new Integer[n-1];
+                    for(int i=0;i<bySize.length;i++)bySize[i]=i+1;
+                    final int[] size=new int[n];for(int i=1;i<n;i++)size[i]=sheets.get(i).size();
+                    Arrays.sort(bySize,(x,y)->size[y]-size[x]);
+                    final java.util.concurrent.atomic.AtomicInteger next=new java.util.concurrent.atomic.AtomicInteger();
+                    ParallelGeometry.forLanes(lanes,(lane,all)->{
+                        for(int at;(at=next.getAndIncrement())<bySize.length;){
+                            int slot=bySize[at];
+                            ArrayList<float[]> sheet=conditionSheet(slot,width,height,vinylArea,wasteArea,closeR,openR,area[slot],0);
+                            synchronized(out){out.set(slot,sheet);}
+                        }
+                    });
+                    return out;
+                }
                 for(int slot=1;slot<n;slot++){
                     out.set(slot,finishConditioned(slot,width,height,vinylArea,wasteArea,closeR,openR));
                     area[slot][0]=lastConditionedArea[0];area[slot][1]=lastConditionedArea[1];
@@ -369,12 +398,12 @@ final class VectorBooleanEngine {
          * immutable geometry, so they run on the shared pool. The tree shape and every
          * Boolean operation are identical to the sequential path. */
         private final class UnionTask extends ParallelGeometry.Task<Node> {
-            final Motif[] a;final int lo,hi,depth;
-            UnionTask(java.util.concurrent.atomic.AtomicBoolean token,Motif[] a,int lo,int hi,int depth){super(token);this.a=a;this.lo=lo;this.hi=hi;this.depth=depth;}
-            @Override Node work(){return unionParallel(a,lo,hi,depth,token);}
+            final Motif[] a;final int lo,hi,depth;final Backend q;
+            UnionTask(java.util.concurrent.atomic.AtomicBoolean token,Motif[] a,int lo,int hi,int depth,Backend q){super(token);this.q=q;this.a=a;this.lo=lo;this.hi=hi;this.depth=depth;}
+            @Override Node work(){return unionParallel(a,lo,hi,depth,token,q);}
         }
-        private Node unionParallel(Motif[] a,int lo,int hi,int depth,java.util.concurrent.atomic.AtomicBoolean token){
-            if(depth>=forkDepth||hi-lo<PARALLEL_MIN_MOTIFS||(hi-lo>=8&&hi-lo<=128))return union(a,lo,hi);
+        private Node unionParallel(Motif[] a,int lo,int hi,int depth,java.util.concurrent.atomic.AtomicBoolean token,Backend q){
+            if(depth>=forkDepth||hi-lo<PARALLEL_MIN_MOTIFS||(hi-lo>=8&&hi-lo<=128))return union(a,lo,hi,q);
             CancellationCheckpoint.check();
             float x0=Float.POSITIVE_INFINITY,y0=x0,x1=-x0,y1=-x0;
             for(int i=lo;i<hi;i++){
@@ -383,32 +412,33 @@ final class VectorBooleanEngine {
             final boolean x=(x1-x0)>=(y1-y0);
             Arrays.sort(a,lo,hi,Comparator.comparingDouble(m->x?(m.x0+m.x1):(m.y0+m.y1)));
             int mid=lo+(hi-lo)/2;
-            UnionTask left=new UnionTask(token,a,lo,mid,depth+1);left.fork();
-            Node r=unionParallel(a,mid,hi,depth+1,token);
+            UnionTask left=new UnionTask(token,a,lo,mid,depth+1,q);left.fork();
+            Node r=unionParallel(a,mid,hi,depth+1,token,q);
             Node l=left.join();
             boolean separate=l.separated(r);
             countOp(separate);
-            return new Node(b.combine(l.path,r.path,separate),x0,y0,x1,y1);
+            return new Node(q.combine(l.path,r.path,separate),x0,y0,x1,y1);
         }
         private synchronized void countOp(boolean separate){if(separate)disjointOps++;else unionOps++;}
-        private Node union(Motif[] a,int lo,int hi){
+        private Node union(Motif[] a,int lo,int hi){return union(a,lo,hi,b);}
+        private Node union(Motif[] a,int lo,int hi,Backend q){
             CancellationCheckpoint.check();
-            if(hi-lo==1){Motif m=a[lo];a[lo]=null;return new Node(b.path(m.loops),m.x0,m.y0,m.x1,m.y1);}
+            if(hi-lo==1){Motif m=a[lo];a[lo]=null;return new Node(q.path(m.loops),m.x0,m.y0,m.x1,m.y1);}
             float x0=Float.POSITIVE_INFINITY,y0=x0,x1=-x0,y1=-x0;
             for(int i=lo;i<hi;i++){
                 Motif m=a[i];x0=Math.min(x0,m.x0);y0=Math.min(y0,m.y0);x1=Math.max(x1,m.x1);y1=Math.max(y1,m.y1);
             }
-            if(hi-lo>=8&&hi-lo<=128){Object shape=b.batch(a,lo,hi);Arrays.fill(a,lo,hi,null);return new Node(shape,x0,y0,x1,y1);}
+            if(hi-lo>=8&&hi-lo<=128){Object shape=q.batch(a,lo,hi);Arrays.fill(a,lo,hi,null);return new Node(shape,x0,y0,x1,y1);}
             // Spatially adjacent, balanced cascades prevent repeated union of a
             // growing full-canvas shape. Disjoint branches can just concatenate.
             final boolean x=(x1-x0)>=(y1-y0);
             Arrays.sort(a,lo,hi,Comparator.comparingDouble(m->x?(m.x0+m.x1):(m.y0+m.y1)));
             int mid=lo+(hi-lo)/2;
-            Node l=union(a,lo,mid),r=union(a,mid,hi);
+            Node l=union(a,lo,mid,q),r=union(a,mid,hi,q);
             // Include a one-grid-cell margin: snap rounding can close a microscopic gap.
             boolean separate=l.separated(r);
             countOp(separate);
-            return new Node(b.combine(l.path,r.path,separate),x0,y0,x1,y1);
+            return new Node(q.combine(l.path,r.path,separate),x0,y0,x1,y1);
         }
     }
     // Only remove consecutive duplicates and a duplicate closing vertex. Do

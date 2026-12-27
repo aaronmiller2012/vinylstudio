@@ -367,11 +367,19 @@ public final class StyleCutGeometryPreflight {
             final int[] checkedBy=new int[segments.size()];
             final double[] nearest=new double[5];
             java.util.Arrays.fill(checkedBy,-1);
+            // Boxes of the segments, side by side: most pairs in the neighbouring cells are simply too far apart.
+            final float[] box=new float[segments.size()*4];
+            for(int j=0;j<segments.size();j++){
+                Segment s=segments.get(j);
+                box[4*j]=Math.min(s.x,s.xx);box[4*j+1]=Math.min(s.y,s.yy);box[4*j+2]=Math.max(s.x,s.xx);box[4*j+3]=Math.max(s.y,s.yy);
+            }
+            final float far=threshold+.01f;
             for(int j=0;j<segments.size()&&warnings.size()<limit;j++){
                 if((j&127)==0)StyleKit.checkCancelled();
                 Segment sg=segments.get(j);
                 int samples=Math.max(1,(int)Math.ceil(FastGeom.len(sg.xx-sg.x,sg.yy-sg.y)/(grid*.5f)));
                 boolean flagged=false;
+                final float bx0=box[4*j],by0=box[4*j+1],bx1=box[4*j+2],by1=box[4*j+3];
                 for(int step=0;step<=samples&&!flagged;step++){
                     float t=step/(float)samples;
                     float x=sg.x+(sg.xx-sg.x)*t,y=sg.y+(sg.yy-sg.y)*t;
@@ -379,10 +387,10 @@ public final class StyleCutGeometryPreflight {
                     for(int oy=-2;oy<=2&&!flagged;oy++)for(int ox=-2;ox<=2&&!flagged;ox++){
                         for(int entry=buckets.head(key(gx+ox,gy+oy));entry!=-1;entry=buckets.next(entry)){
                             int k=buckets.segment(entry);
-                            if(k<=j)continue;
+                            if(k<=j||checkedBy[k]==j)continue;
+                            if(box[4*k]-bx1>far||bx0-box[4*k+2]>far||box[4*k+1]-by1>far||by0-box[4*k+3]>far){checkedBy[k]=j;continue;}
                             Segment other=segments.get(k);
                             if(adjacent(sg,other))continue;
-                            if(checkedBy[k]==j)continue;
                             checkedBy[k]=j;
                             int touching=contact(sg,other);
                             // A real crossing/touch is never exempted by
@@ -505,26 +513,31 @@ public final class StyleCutGeometryPreflight {
     }
     /** Even-odd fill of one sheet, by horizontal ray against row-bucketed edges. */
     private static final class Fill {
-        final float grid;final HashMap<Integer,ArrayList<Integer>> rows=new HashMap<>();
+        final float grid;final HashMap<Integer,int[]> rows=new HashMap<>(); // [0] = used length, then segment numbers
+        final float[] ys;final int[] loops;
         Fill(java.util.List<Segment> segments,float grid){
-            this.grid=grid;
+            this.grid=grid;ys=new float[segments.size()*2];loops=new int[segments.size()];
             for(int i=0;i<segments.size();i++){
-                Segment s=segments.get(i);
+                Segment s=segments.get(i);ys[2*i]=s.y;ys[2*i+1]=s.yy;loops[i]=s.loop;
                 int a=(int)Math.floor(Math.min(s.y,s.yy)/grid),b=(int)Math.floor(Math.max(s.y,s.yy)/grid);
-                for(int r=a;r<=b;r++)rows.computeIfAbsent(r,k->new ArrayList<>()).add(i);
+                for(int r=a;r<=b;r++){
+                    int[] row=rows.get(r);
+                    if(row==null)rows.put(r,row=new int[33]);
+                    else if(row[0]+1==row.length)rows.put(r,row=java.util.Arrays.copyOf(row,row.length*2));
+                    row[++row[0]]=i;
+                }
             }
         }
         int crossings(java.util.List<Segment> segments,double x,double y,int skipLoop){
-            ArrayList<Integer> row=rows.get((int)Math.floor(y/grid));
+            int[] row=rows.get((int)Math.floor(y/grid));
             if(row==null)return 0;
             int n=0;
-            for(int i:row){
+            for(int k=1,end=row[0];k<=end;k++){
+                int i=row[k];
+                if((ys[2*i]>y)==(ys[2*i+1]>y)||loops[i]==skipLoop)continue;
                 Segment s=segments.get(i);
-                if(s.loop==skipLoop)continue;
-                if((s.y>y)!=(s.yy>y)){
-                    double cx=s.x+(y-s.y)*(s.xx-s.x)/(s.yy-s.y);
-                    if(cx>x)n++;
-                }
+                double cx=s.x+(y-s.y)*(s.xx-s.x)/(s.yy-s.y);
+                if(cx>x)n++;
             }
             return n;
         }

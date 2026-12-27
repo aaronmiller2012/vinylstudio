@@ -17,7 +17,7 @@ import org.locationtech.jts.operation.overlayng.UnaryUnionNG;
 /** Fixed-precision snap-rounded vector operations. The identical pure-Java
  * backend is used by Android and the mandatory NAS regression, rather than
  * comparing unrelated platform-specific floating point implementations. */
-final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
+class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
     // Binary 1/1024 mm grid is exactly representable by float across <2000mm.
     private static final PrecisionModel PM=new PrecisionModel(1024.0);
     private static final GeometryFactory FACTORY=new GeometryFactory(PM);
@@ -78,6 +78,20 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
         Geometry result=polygonal(OverlayNG.overlay(l,r,OverlayNG.INTERSECTION,PM));
         if(!result.isValid())throw new IllegalStateException("Invalid vector Boolean sheet; reduce Detail");
         return result;
+    }
+    /** 596: a conditioned sheet was already trimmed to the Snip; only pieces that reach its outline are trimmed again. */
+    @Override public Object intersectTrimmed(Object a,Object b){
+        Geometry l=(Geometry)a,r=(Geometry)b;
+        if(l.isEmpty()||r.isEmpty())return EMPTY;
+        org.locationtech.jts.geom.prep.PreparedGeometry snip=org.locationtech.jts.geom.prep.PreparedGeometryFactory.prepare(r);
+        ArrayList<Polygon> all=new ArrayList<>(),inside=new ArrayList<>(),edge=new ArrayList<>();collect(l,all);
+        for(Polygon p:all){CancellationCheckpoint.check();(snip.covers(p)?inside:edge).add(p);}
+        // Trimming only removes vinyl, so the untouched pieces stay clear of the trimmed ones.
+        if(!edge.isEmpty())collect((Geometry)intersect(build(edge),r),inside);
+        Geometry result=build(inside);
+        // A trimmed corner can round onto an untouched neighbour when conditioning fell back to the
+        // unpolished sheet. Trimming the whole sheet re-nodes both pieces.
+        return result.isValid()?result:intersect(a,b);
     }
     /** Eliminate microscopic standalone cut work before clipping the Snip.
      * Filling a tiny hole can absorb a nested island; union again only when
@@ -253,19 +267,30 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
         return build(kept);
     }
     @Override public Object cutCondition(Object shape,Object clip,float closeR,float openR,float tolerance){
+        return cutCondition(shape,clip,closeR,openR,tolerance,false);
+    }
+    @Override public Object cutConditionLocal(Object shape,Object clip,float closeR,float openR,float tolerance){
+        return cutCondition(shape,clip,closeR,openR,tolerance,true);
+    }
+    private Object cutCondition(Object shape,Object clip,float closeR,float openR,float tolerance,boolean local){
         Geometry g=(Geometry)shape;if(g.isEmpty())return g;
         // Internal morphology tolerates coarser arcs than export curves: the 0.03 mm
         // radius margins absorb up to ~0.02 mm flattening, and vertices stay bounded.
-        try{return condition(g,(Geometry)clip,closeR,openR,Math.max(tolerance,.018f));}
+        try{return condition(g,(Geometry)clip,closeR,openR,Math.max(tolerance,.018f),local);}
         catch(RuntimeException topology){
             if(topology instanceof java.util.concurrent.CancellationException)throw topology;
             CONDITION_FALLBACKS.incrementAndGet();
             // Never fail an artwork because the optional polish failed: keep the
             // exact Boolean sheet. Export inspection still reports any finding.
-            return g;
+            if(!g.getPrecisionModel().isFloating())return g;
+            try{return snapped(g);}
+            catch(RuntimeException unsnappable){
+                if(unsnappable instanceof java.util.concurrent.CancellationException)throw unsnappable;
+                return polygonal(UnaryUnionNG.union(java.util.Collections.singletonList(g),FACTORY,PM)); // full snap-rounding
+            }
         }
     }
-    private Geometry condition(Geometry g,Geometry clip,float closeR,float openR,float tolerance){
+    private Geometry condition(Geometry g,Geometry clip,float closeR,float openR,float tolerance,boolean local){
         CancellationCheckpoint.check();
         g=FLOAT_FACTORY.createGeometry(g);clip=FLOAT_FACTORY.createGeometry(clip);
         Geometry out=g;
@@ -290,6 +315,28 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
             // repeats (at most 3 passes). Later passes only examine the pieces next to the
             // previous carve: carving removes vinyl, so a new sub-gap channel can only
             // appear between pieces the carve reached.
+            if(local){
+            // 596: buffering the whole sheet for this took most of the conditioning time although only a few
+            // spots are ever thin. A channel is thin exactly where the probe disk, laid against the outline
+            // from the waste side, runs into another part of the outline, so ask that first (cheap) and
+            // buffer only the neighbourhood of those spots.
+            ProbeCells core=ProbeCells.blocked(out,probe,2*closeR);
+            for(int pass=0;pass<3&&!core.isEmpty();pass++){
+                CancellationCheckpoint.check();
+                Geometry window=core.grown(1).geometry(),region=overlay(out,window,OverlayNG.INTERSECTION);
+                if(region.isEmpty())break;
+                Geometry filled=buffer(buffer(region,probe,tolerance),-probe,tolerance);
+                // Discard only arc-flattening slivers (thinner than the tolerance), judged by
+                // thickness, not area: a near-touch where two ribbons meet corner to corner
+                // leaves a tiny-area saddle that is still a sub-gap channel and must be carved.
+                Geometry thin=removeSlivers(core.touching(overlay(filled,region,OverlayNG.DIFFERENCE)),tolerance*.5);
+                if(thin.isEmpty())break;
+                Geometry carve=buffer(thin,closeR,tolerance);
+                out=overlay(out,carve,OverlayNG.DIFFERENCE);
+                if(openR>0&&!out.isEmpty())out=reopenNear(out,carve,openR,tolerance);
+                core=ProbeCells.blocked(out,probe,2*closeR);
+            }
+            }else{
             Geometry region=out;
             for(int pass=0;pass<3&&!region.isEmpty();pass++){
                 CancellationCheckpoint.check();
@@ -304,14 +351,44 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
                 if(openR>0&&!out.isEmpty())out=reopenNear(out,carve,openR,tolerance);
                 region=near(out,carve,2*closeR+openR+tolerance);
             }
+            }
         }
         if(out.isEmpty())return EMPTY;
         // One snap to the export grid; snapping can create self-touching rings, so
         // validate after it, then hand back a geometry of the fixed-precision factory.
-        out=FACTORY.createGeometry(org.locationtech.jts.precision.GeometryPrecisionReducer.reduce(out,PM));
-        if(!out.isValid())out=polygonal(GeometryFixer.fix(out));
-        return polygonal(out);
+        return snapped(out);
     }
+    private static Geometry snapped(Geometry g){
+        // Rounding each vertex is enough almost always; re-node the sheet only when that made an outline touch itself.
+        Geometry quick=polygonal(org.locationtech.jts.precision.GeometryPrecisionReducer.reducePointwise(g,PM));
+        if(!quick.isEmpty()&&quick.isValid())return polygonal(FACTORY.createGeometry(quick));
+        g=FACTORY.createGeometry(org.locationtech.jts.precision.GeometryPrecisionReducer.reduce(g,PM));
+        if(!g.isValid())g=polygonal(GeometryFixer.fix(g));
+        return polygonal(g);
+    }
+    private static final JtsVectorBooleanBackend UNSNAPPED=new JtsVectorBooleanBackend(){
+        @Override public VectorBooleanEngine.Backend unsnapped(){return this;}
+        @Override public Object path(float[][] loops){return FLOAT_FACTORY.createGeometry((Geometry)super.path(loops));}
+        @Override public Object batch(VectorBooleanEngine.Motif[] motifs,int lo,int hi){
+            ArrayList<Geometry> input=new ArrayList<>(hi-lo);
+            for(int i=lo;i<hi;i++){
+                CancellationCheckpoint.check();Geometry p=(Geometry)path(motifs[i].loops);
+                if(!p.isEmpty())input.add(p);
+            }
+            return input.isEmpty()?EMPTY:polygonal(org.locationtech.jts.operation.overlayng.OverlayNGRobust.union(input,FLOAT_FACTORY));
+        }
+        @Override public Object combine(Object a,Object b,boolean disjoint){
+            CancellationCheckpoint.check();Geometry l=(Geometry)a,r=(Geometry)b;
+            if(l.isEmpty())return r;if(r.isEmpty())return l;
+            return disjoint?append(l,r):polygonal(org.locationtech.jts.operation.overlayng.OverlayNGRobust.overlay(l,r,OverlayNG.UNION));
+        }
+        @Override public Object intersect(Object a,Object b){
+            CancellationCheckpoint.check();Geometry l=(Geometry)a,r=FLOAT_FACTORY.createGeometry((Geometry)b);
+            if(l.isEmpty()||r.isEmpty())return EMPTY;
+            return polygonal(org.locationtech.jts.operation.overlayng.OverlayNGRobust.overlay(l,r,OverlayNG.INTERSECTION));
+        }
+    };
+    @Override public VectorBooleanEngine.Backend unsnapped(){return UNSNAPPED;}
     /** Only the warning-centred core is replaced. Halo supplies the neighbouring
      * geometry needed by buffering; the final intersection protects Snip holes.
      * A single batch of masks avoids buffering the entire large sheet per defect. */
@@ -335,7 +412,7 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
         Geometry local=intersectGeometry(source,region);
         if(local.isEmpty()||local.getNumPoints()>60000)return null;
         Geometry localClip=intersectGeometry(snip,region);
-        Geometry fixed=condition(local,localClip,closeR,openR,Math.max(tolerance,.018f));
+        Geometry fixed=condition(local,localClip,closeR,openR,Math.max(tolerance,.018f),false);
         CancellationCheckpoint.check();
         Geometry patch=intersectGeometry(fixed,core);
         Geometry outside=overlay(source,core,OverlayNG.DIFFERENCE);
@@ -357,6 +434,118 @@ final class JtsVectorBooleanBackend implements VectorBooleanEngine.Backend {
         CancellationCheckpoint.check();
         collect(buffer(buffer(build(touched),-openR,tolerance),openR,tolerance),keep);
         return build(keep);
+    }
+    /** Coarse grid cells marking where a sheet has to be probed for sub-gap channels. */
+    private static final class ProbeCells {
+        final double size;final java.util.HashSet<Long> cells=new java.util.HashSet<>();
+        ProbeCells(double size){this.size=size;}
+        boolean isEmpty(){return cells.isEmpty();}
+        private static long key(long x,long y){return (x<<32)^(y&0xffffffffL);}
+        private void mark(double x0,double y0,double x1,double y1){
+            for(long y=(long)Math.floor(y0/size);y<=(long)Math.floor(y1/size);y++)
+                for(long x=(long)Math.floor(x0/size);x<=(long)Math.floor(x1/size);x++)cells.add(key(x,y));
+        }
+        /** Contact depth that still counts as free: below the inspector's reach, above arc-flattening noise. */
+        static final double SLACK=.008;
+        /** Cells around every outline spot where a disk of radius {@code r} touching it from the waste side does not fit. */
+        static ProbeCells blocked(Geometry g,double r,double size){
+            ProbeCells out=new ProbeCells(size);OutlineIndex index=new OutlineIndex(g,r);
+            ArrayList<Polygon> all=new ArrayList<>();collect(g,all);
+            for(Polygon p:all){
+                CancellationCheckpoint.check();
+                out.blocked(p.getExteriorRing(),false,index,r);
+                for(int i=0;i<p.getNumInteriorRing();i++)out.blocked(p.getInteriorRingN(i),true,index,r);
+            }
+            return out;
+        }
+        private void blocked(LinearRing line,boolean hole,OutlineIndex index,double r){
+            Coordinate[] ring=line.getCoordinates();
+            // Waste lies outside a shell and inside a hole.
+            double side=org.locationtech.jts.algorithm.Area.ofRingSigned(ring)>0==hole?-1:1; // positive area = clockwise
+            for(int i=1;i<ring.length;i++){
+                if((i&255)==0)CancellationCheckpoint.check();
+                double dx=ring[i].x-ring[i-1].x,dy=ring[i].y-ring[i-1].y,len=Math.sqrt(dx*dx+dy*dy);
+                if(len==0)continue;
+                double nx=-dy/len*side,ny=dx/len*side;
+                int n=Math.max(1,(int)Math.ceil(len/(r*.4)));
+                for(int k=0;k<n;k++){
+                    double t=(k+.5)/n,x=ring[i-1].x+dx*t,y=ring[i-1].y+dy*t;
+                    if(index.within(x+nx*r,y+ny*r,r-SLACK))mark(x-size,y-size,x+size,y+size);
+                }
+            }
+        }
+        ProbeCells grown(int by){
+            ProbeCells out=new ProbeCells(size);
+            for(long c:cells)for(int dy=-by;dy<=by;dy++)for(int dx=-by;dx<=by;dx++)out.cells.add(key((c>>32)+dx,(int)c+dy));
+            return out;
+        }
+        /** The marked cells as rectangles, one per horizontal run, merged. */
+        Geometry geometry(){
+            java.util.TreeMap<Integer,java.util.TreeSet<Integer>> rows=new java.util.TreeMap<>();
+            for(long c:cells)rows.computeIfAbsent((int)c,k->new java.util.TreeSet<>()).add((int)(c>>32));
+            ArrayList<Geometry> runs=new ArrayList<>();
+            for(java.util.Map.Entry<Integer,java.util.TreeSet<Integer>> row:rows.entrySet()){
+                Integer from=null,last=null;
+                for(Integer x:row.getValue()){
+                    if(last!=null&&x!=last+1){runs.add(run(from,last,row.getKey()));from=null;}
+                    if(from==null)from=x;last=x;
+                }
+                runs.add(run(from,last,row.getKey()));
+            }
+            return polygonal(UnaryUnionNG.union(runs,FLOAT_FACTORY,FLOAT_FACTORY.getPrecisionModel()));
+        }
+        private Geometry run(int x0,int x1,int y){
+            return FLOAT_FACTORY.toGeometry(new org.locationtech.jts.geom.Envelope(x0*size,(x1+1)*size,y*size,(y+1)*size));
+        }
+        /** Drops the pieces that lie in the halo only: there the cut window edge is not a real outline. */
+        Geometry touching(Geometry g){
+            ArrayList<Polygon> all=new ArrayList<>(),keep=new ArrayList<>();collect(g,all);
+            for(Polygon p:all)for(Coordinate c:p.getExteriorRing().getCoordinates())
+                if(cells.contains(key((long)Math.floor(c.x/size),(long)Math.floor(c.y/size)))){keep.add(p);break;}
+            return build(keep);
+        }
+    }
+    /** Outline segments on a coarse grid, for "is the outline within reach of this point" questions. */
+    private static final class OutlineIndex {
+        static final double CELL=.4;
+        private final int x0,y0,nx,ny;private final int[] head;
+        private int[] next=new int[4096],segment=new int[4096];private int links;
+        private double[] xy=new double[8192];private int segments;private final double pad;
+        /** Answers {@link #within} for any reach up to {@code pad}. */
+        OutlineIndex(Geometry g,double pad){
+            this.pad=pad;org.locationtech.jts.geom.Envelope e=g.getEnvelopeInternal();
+            x0=(int)Math.floor((e.getMinX()-pad)/CELL);y0=(int)Math.floor((e.getMinY()-pad)/CELL);
+            nx=(int)Math.floor((e.getMaxX()+pad)/CELL)-x0+1;ny=(int)Math.floor((e.getMaxY()+pad)/CELL)-y0+1;
+            head=new int[Math.multiplyExact(nx,ny)];Arrays.fill(head,-1);
+            ArrayList<Polygon> all=new ArrayList<>();collect(g,all);
+            for(Polygon p:all){add(p.getExteriorRing());for(int i=0;i<p.getNumInteriorRing();i++)add(p.getInteriorRingN(i));}
+        }
+        private void add(LinearRing line){
+            Coordinate[] ring=line.getCoordinates();
+            for(int i=1;i<ring.length;i++){
+                if((i&255)==0)CancellationCheckpoint.check();
+                double ax=ring[i-1].x,ay=ring[i-1].y,bx=ring[i].x,by=ring[i].y;
+                if(segments*4+4>xy.length)xy=Arrays.copyOf(xy,xy.length*2);
+                int at=segments++*4;xy[at]=ax;xy[at+1]=ay;xy[at+2]=bx;xy[at+3]=by;
+                int cx1=(int)Math.floor((Math.max(ax,bx)+pad)/CELL)-x0,cy1=(int)Math.floor((Math.max(ay,by)+pad)/CELL)-y0;
+                for(int cy=(int)Math.floor((Math.min(ay,by)-pad)/CELL)-y0;cy<=cy1;cy++)
+                    for(int cx=(int)Math.floor((Math.min(ax,bx)-pad)/CELL)-x0;cx<=cx1;cx++){
+                        if(links==next.length){next=Arrays.copyOf(next,links*2);segment=Arrays.copyOf(segment,links*2);}
+                        next[links]=head[cy*nx+cx];segment[links]=at;head[cy*nx+cx]=links++;
+                    }
+            }
+        }
+        boolean within(double x,double y,double reach){
+            int cx=(int)Math.floor(x/CELL)-x0,cy=(int)Math.floor(y/CELL)-y0;
+            if(cx<0||cy<0||cx>=nx||cy>=ny)return false;
+            for(int l=head[cy*nx+cx];l>=0;l=next[l]){
+                int i=segment[l];
+                double dx=xy[i+2]-xy[i],dy=xy[i+3]-xy[i+1],px=x-xy[i],py=y-xy[i+1],len=dx*dx+dy*dy;
+                double t=len==0?0:Math.max(0,Math.min(1,(px*dx+py*dy)/len));px-=t*dx;py-=t*dy;
+                if(px*px+py*py<=reach*reach)return true;
+            }
+            return false;
+        }
     }
     /** Pieces of {@code g} within {@code reach} of {@code of}. */
     private static Geometry near(Geometry g,Geometry of,double reach){

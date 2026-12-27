@@ -118,6 +118,36 @@ final class SignatureStyleNotes {
             case VinylStyleSuite.ABALONE:return "Flowing bands of pearly shell color";
             case VinylStyleSuite.MERMAID_SCALES:return "Pointed scales that shift in color";
             case VinylStyleSuite.DRAGONFLY_WING:return "Fine veins around shimmering panes";
+            case VinylStyleSuite.FLAME_STITCH:return "Stepped needlepoint flames in shaded yarn";
+            case VinylStyleSuite.FLORENTINE_WAVES:return "Needlepoint waves that open into ovals";
+            case VinylStyleSuite.NEEDLEPOINT_DIAMONDS:return "Nested diamonds in shades of yarn";
+            case VinylStyleSuite.CLOISONNE:return "Enamel flowers held in gold wire";
+            case VinylStyleSuite.MILLEFIORI:return "Slices of patterned glass cane";
+            case VinylStyleSuite.GLASS_RIBBONS:return "Twisted canes inside flowing glass";
+            case VinylStyleSuite.WHIPLASH_CURVES:return "Long curling lines that wind and unwind";
+            case VinylStyleSuite.IRON_SCROLLS:return "Wrought-iron spirals over warm color";
+            case VinylStyleSuite.NOUVEAU_ARCHES:return "Arches with an eye on a curling stem";
+            case VinylStyleSuite.SECESSION_SQUARES:return "Small framed squares in strict order";
+            case VinylStyleSuite.GOLD_SPIRALS:return "Golden spirals over gilded blocks";
+            case VinylStyleSuite.VIENNA_CHECKS:return "Checks, leaves and triangles in columns";
+            case VinylStyleSuite.PENROSE:return "Two diamonds that never repeat";
+            case VinylStyleSuite.SHRINKING_CIRCLES:return "Circles packed inside circles";
+            case VinylStyleSuite.CURVED_SPACE:return "A tiling that shrinks toward the edge";
+            case VinylStyleSuite.MIURA_FOLD:return "Slanted paper folds that seem to stand out";
+            case VinylStyleSuite.ORIGAMI_STARS:return "Six-point stars folded from paper";
+            case VinylStyleSuite.KNIFE_PLEATS:return "Pleats that turn from side to side";
+            case VinylStyleSuite.STORM_STRIPES:return "Diagonal streaks of resist dye";
+            case VinylStyleSuite.SPIDER_WEB_DYE:return "Webs of bound and dyed cloth";
+            case VinylStyleSuite.SPIRAL_TIE_DYE:return "One bright spiral of dye";
+            case VinylStyleSuite.NDEBELE_WALLS:return "Bold steps and diamonds with dark outlines";
+            case VinylStyleSuite.MUD_CLOTH:return "Light marks on earth-brown panels";
+            case VinylStyleSuite.ADIRE_INDIGO:return "Indigo squares of dots, leaves and waves";
+            case VinylStyleSuite.SADU_BANDS:return "Narrow desert bands of small triangles";
+            case VinylStyleSuite.HMONG_SQUARES:return "Framed squares with stitched spirals";
+            case VinylStyleSuite.NORDIC_KNIT:return "Eight-point stars in knitted rows";
+            case VinylStyleSuite.LIVING_STRIPES:return "Stripes that grow like patterns on skin";
+            case VinylStyleSuite.FROST_CRYSTALS:return "Branching ice crystals side by side";
+            case VinylStyleSuite.CRACKED_EARTH:return "Dry ground split by deep cracks";
             default:throw new IllegalArgumentException("Not a signature style: "+style);
         }
     }

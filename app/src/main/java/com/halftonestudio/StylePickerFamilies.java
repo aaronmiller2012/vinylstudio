@@ -31,6 +31,14 @@ final class StylePickerFamilies {
             case "signature.dot_rings":case "signature.dot_rivers":case "signature.dot_hills":case "signature.celtic_plait":case "signature.celtic_rings":case "signature.celtic_waves":return FOLK;
             case "signature.melting_poster":case "signature.liquid_swirl":case "signature.acid_bloom":return RETRO;
             case "signature.abalone":case "signature.mermaid_scales":case "signature.dragonfly_wing":return WILD;
+            case "signature.flame_stitch":case "signature.florentine_waves":case "signature.needlepoint_diamonds":case "signature.storm_stripes":case "signature.spider_web_dye":case "signature.mud_cloth":case "signature.adire_indigo":case "signature.sadu_bands":case "signature.hmong_squares":case "signature.nordic_knit":return TEXTILE;
+            case "signature.cloisonne":case "signature.millefiori":case "signature.penrose":return MOSAIC;
+            case "signature.glass_ribbons":case "signature.whiplash_curves":case "signature.iron_scrolls":case "signature.nouveau_arches":case "signature.secession_squares":case "signature.gold_spirals":case "signature.vienna_checks":case "signature.shrinking_circles":case "signature.curved_space":return MODERN;
+            case "signature.miura_fold":case "signature.origami_stars":case "signature.knife_pleats":return CRAFT;
+            case "signature.spiral_tie_dye":return RETRO;
+            case "signature.ndebele_walls":return FOLK;
+            case "signature.living_stripes":return WILD;
+            case "signature.frost_crystals":case "signature.cracked_earth":return EARTH;
             case "signature.wildfire":case "signature.lava_flow":return EARTH;
             default:return COMIC;
         }

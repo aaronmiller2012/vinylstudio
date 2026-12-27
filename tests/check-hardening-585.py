@@ -31,7 +31,9 @@ assert 'grid.free(p.x,p.y,r,layer,.08f/mmPerPixel,true)' not in stipple
 # B2: the app's Tonal render conditions every stacked sheet to the cut width and weed gap in
 # effect (TonalSheetConditioning585Test proves the engine; this pins the app wiring).
 assert 'final float tonalCutGap=PhysicalSliderFloor.gapMm(settings.bridgeMm,markMinCut);' in src
-assert 'options.conditionForCut=true;options.cutGapMm=tonalCutGap;' in src
+# 596: only the first quick preview and drafts skip it; the final pass never does.
+assert 'final boolean first=pass==0,rough=draft||first;' in src
+assert 'options.conditionForCut=!rough;options.cutGapMm=tonalCutGap;' in src
 
 # A3: a style-family switch (style picker, project open, new project) cancels the other family's
 # in-flight render and bumps its generation; suite cut preparation never starts for a style that

@@ -173,12 +173,11 @@ public final class SvgDxfR13Exporter {
             }p.close();addShape(p);
         }
         void parsePath(String path,State s){
-            ArrayList<String> tok=tokens(path);int i=0;char command=0,previous=0;
+            Tokens tok=Tokens.of(path);int i=0;char command=0,previous=0;
             double x=0,y=0,startX=0,startY=0,lastCX=0,lastCY=0,lastQX=0,lastQY=0;
             Shape current=null;
-            while(i<tok.size()){
-                String v=tok.get(i);
-                if(letter(v)){command=v.charAt(0);i++;}
+            while(i<tok.count){
+                if(tok.op[i]!=0){command=tok.op[i];i++;}
                 else if(command==0)throw new IllegalArgumentException("Path command missing");
                 char u=Character.toUpperCase(command);boolean relative=Character.isLowerCase(command);
                 if(u=='Z'){
@@ -189,9 +188,9 @@ public final class SvgDxfR13Exporter {
                 switch(u){case 'M':case 'L':case 'T':needed=2;break;case 'H':case 'V':needed=1;break;
                     case 'C':needed=6;break;case 'S':case 'Q':needed=4;break;case 'A':needed=7;break;
                     default:throw new IllegalArgumentException("Unknown SVG path command: "+command);}
-                if(i+needed>tok.size())throw new IllegalArgumentException("Truncated SVG path");
-                for(int k=0;k<needed;k++)if(letter(tok.get(i+k)))throw new IllegalArgumentException("Incomplete SVG path command");
-                double[] vls=new double[needed];for(int k=0;k<needed;k++)vls[k]=value(tok.get(i++));
+                if(i+needed>tok.count)throw new IllegalArgumentException("Truncated SVG path");
+                for(int k=0;k<needed;k++)if(tok.op[i+k]!=0)throw new IllegalArgumentException("Incomplete SVG path command");
+                double[] vls=new double[needed];for(int k=0;k<needed;k++)vls[k]=tok.number(i++);
                 double xx=x, yy=y;
                 if(u=='M'){
                     if(current!=null){if(s.fill)current.close();addShape(current);}
@@ -284,6 +283,49 @@ public final class SvgDxfR13Exporter {
             ((x-x0)*dx+(y-y0)*dy)/den));
         return Math.hypot(x-(x0+t*dx),y-(y0+t*dy));
     }
+    /** Path data as command letters and numbers. The app's own output is read directly (596: the regular expression
+     * and one String per coordinate took longer than the geometry); anything unusual goes through {@link #tokens}. */
+    private static final class Tokens {
+        char[] op=new char[256];private double[] value=new double[256];int count;
+        double number(int i){return value[i];}
+        private void add(char c,double v){
+            if(count>=MAX_TOKENS)throw new IllegalArgumentException("SVG path too complex");
+            if(count==op.length){op=java.util.Arrays.copyOf(op,count*2);value=java.util.Arrays.copyOf(value,count*2);}
+            op[count]=c;value[count++]=v;
+        }
+        static Tokens of(String raw){
+            Tokens t=new Tokens();
+            if(t.plain(raw))return t;
+            t=new Tokens();
+            for(String s:tokens(raw))if(letter(s))t.add(s.charAt(0),0);else t.add((char)0,SvgDxfR13Exporter.value(s));
+            return t;
+        }
+        /** Letters, spaces, commas and plain decimals separated by them; false = not that simple. */
+        private boolean plain(String raw){
+            final int n=raw.length();
+            for(int i=0;i<n;){
+                char c=raw.charAt(i);
+                if(c==' '||c==','||c=='\n'){i++;continue;}
+                if(c>='A'&&c<='Z'||c>='a'&&c<='z'){add(c,0);i++;continue;}
+                boolean minus=c=='-';if(minus)i++;
+                long digits=0;int read=0,fraction=-1;
+                for(;i<n;i++){
+                    c=raw.charAt(i);
+                    if(c>='0'&&c<='9'){digits=digits*10+(c-'0');read++;if(fraction>=0)fraction++;}
+                    else if(c=='.'&&fraction<0&&read>0)fraction=0;
+                    else break;
+                }
+                // Up to 15 digits and a power of ten below 10^15 are exact doubles, so one division is the
+                // correctly rounded value, the same as Double.parseDouble.
+                if(read==0||read>15||fraction==0||i<n&&!(c==' '||c==','||c=='\n'||c>='A'&&c<='Z'&&c!='E'))return false;
+                double v=fraction>0?digits/POW10[fraction]:digits;
+                if(v>1e8)return false;
+                add((char)0,minus?-v:v);
+            }
+            return true;
+        }
+        private static final double[] POW10={1,1e1,1e2,1e3,1e4,1e5,1e6,1e7,1e8,1e9,1e10,1e11,1e12,1e13,1e14,1e15};
+    }
     private static ArrayList<String> tokens(String raw){
         ArrayList<String> out=new ArrayList<>();Matcher m=TOKEN.matcher(raw);int end=0;
         while(m.find()){
@@ -367,8 +409,21 @@ public final class SvgDxfR13Exporter {
         int openPaths,vertices;
         SafetyGeometry(Geometry g){widthMm=g.width;heightMm=g.height;rootFrame=new double[]{g.rootA,g.rootB,g.rootC,g.rootD,g.rootE,g.rootF};}
     }
-    static SafetyGeometry safetyGeometry(String svg) throws IOException {
-        Geometry g=parseGeometry(svg);
+    static SafetyGeometry safetyGeometry(String svg) throws IOException {return safetyGeometry(parseGeometry(svg));}
+    /** {@link #safetyGeometry(String)} for one path on its own artboard, without writing and re-reading XML. */
+    static SafetyGeometry safetyGeometryOfPath(String width,String height,String data) throws IOException {
+        Geometry g=new Geometry();
+        try{
+            org.xml.sax.helpers.AttributesImpl root=new org.xml.sax.helpers.AttributesImpl(),path=new org.xml.sax.helpers.AttributesImpl();
+            root.addAttribute("","width","width","CDATA",width+"mm");root.addAttribute("","height","height","CDATA",height+"mm");
+            root.addAttribute("","viewBox","viewBox","CDATA","0 0 "+width+" "+height);
+            path.addAttribute("","d","d","CDATA",data);
+            g.start("svg",root);g.start("path",path);
+        }catch(IllegalArgumentException ex){throw new IOException("Cannot read cut path: "+ex.getMessage(),ex);}
+        if(g.shapes.isEmpty())throw new IOException("Path has no exportable vector contours");
+        return safetyGeometry(g);
+    }
+    private static SafetyGeometry safetyGeometry(Geometry g) throws IOException {
         SafetyGeometry result=new SafetyGeometry(g);
         for(Object object:g.shapes){
             if(object instanceof Circle){

@@ -146,5 +146,9 @@ public final class SmartPaletteReduction {
     public static int[] permute(int[] values,int[] p){int[] out=values.clone();for(int i=0;i<p.length;i++)out[i]=values[p[i]];return out;}
     public static float[] permute(float[] values,int[] p){float[] out=values.clone();for(int i=0;i<p.length;i++)out[i]=values[p[i]];return out;}
     public static boolean[] permute(boolean[] values,int[] p){boolean[] out=values.clone();for(int i=0;i<p.length;i++)out[i]=values[p[i]];return out;}
+    /** The permutation that undoes every earlier count reduction: slot i takes the sheet of original rank i. */
+    public static int[] restoreOrder(int[] ranks,int n){
+        int[] valid=validRanks(ranks,n),p=new int[n];for(int i=0;i<n;i++)p[valid[i]]=i;return p;
+    }
     public static int remap(int old,int[] p){for(int i=0;i<p.length;i++)if(p[i]==old)return i;return -1;}
 }

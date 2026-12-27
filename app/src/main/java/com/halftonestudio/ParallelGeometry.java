@@ -77,6 +77,14 @@ final class ParallelGeometry {
         int lanes=heapBytes<=256L*1024*1024?2:Math.min(PARALLELISM,4);
         return Math.max(1,Math.min(lanes,sheets));
     }
+    /** 596: whole sheets conditioned at once on phone heaps. The sheet budget above was set by Chainmail and
+     * Fishnet (hundreds of thousands of points); a ribbon sheet is ~15,000 points, so a few fit easily. */
+    static final int LIGHT_SHEET_POINTS=40_000;
+    static int conditionLanes(int sheets,long totalPoints){
+        if(!enabled()||sheets<2||heapBytes<160L*1024*1024||totalPoints/sheets>LIGHT_SHEET_POINTS)return 1;
+        int lanes=heapBytes<=200L*1024*1024?2:Math.min(PARALLELISM,4);
+        return Math.min(lanes,sheets);
+    }
     /** Runs {@code body.run(lane, lanes)} for every lane concurrently (lane 0 included); bodies must
      *  write disjoint outputs. Sequential (one lane) when {@code lanes<=1}. */
     static void forLanes(int lanes,RangeBody body){
