@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    timeout-minutes: 120
     env:
       VINYL_PRIVACY_URL: ${{ vars.VINYL_PRIVACY_URL }}
     steps:
