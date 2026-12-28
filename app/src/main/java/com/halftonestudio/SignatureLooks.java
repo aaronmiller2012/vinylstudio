@@ -37,7 +37,7 @@ class SignatureLooks extends SignatureStylesEngine.Run {
         {{1,3},{2,3},{4,5}},
         {{3,2},{1,0}}};
     /** Build 592 and 594 looks live in their own classes, in this order, from kind NEW on. */
-    static final int NEW=25,LAST=249,NEW594=55;
+    static final int NEW=25,LAST=249,NEW594=55,NEW597=160;
     static boolean owns(int kind){return kind>=WASH&&kind<=LAST;}
     private static final int[][][] NEW_COLORS={WildLooks.COLORS,WaterLooks.COLORS,PlantLooks.COLORS,CraftLooks.COLORS,ArtLooks.COLORS,ElementLooks.COLORS,OpticalLooks.COLORS,MandalaLooks.COLORS,BauhausLooks.COLORS,TextileLooks.COLORS,ClothLooks.COLORS,CraftPatternLooks.COLORS,FlowPatternLooks.COLORS,OrnamentLooks.COLORS,FoldAndDyeLooks.COLORS,PiecedAndWovenLooks.COLORS,GlazeAndLineLooks.COLORS,SilkAndStoneLooks.COLORS,StitchAndBeadLooks.COLORS,FestivalLooks.COLORS,PlaygroundLooks.COLORS};
     private static final int[][][][] NEW_MERGE={WildLooks.MERGE,WaterLooks.MERGE,PlantLooks.MERGE,CraftLooks.MERGE,ArtLooks.MERGE,ElementLooks.MERGE,OpticalLooks.MERGE,MandalaLooks.MERGE,BauhausLooks.MERGE,TextileLooks.MERGE,ClothLooks.MERGE,CraftPatternLooks.MERGE,FlowPatternLooks.MERGE,OrnamentLooks.MERGE,FoldAndDyeLooks.MERGE,PiecedAndWovenLooks.MERGE,GlazeAndLineLooks.MERGE,SilkAndStoneLooks.MERGE,StitchAndBeadLooks.MERGE,FestivalLooks.MERGE,PlaygroundLooks.MERGE};
@@ -120,6 +120,25 @@ class SignatureLooks extends SignatureStylesEngine.Run {
             far=morph(far,cells(1.2+.5*t),true);float[] f=new float[n];for(int i=0;i<n;i++)f[i]=in[i]?1:0;f=blur(f,.3+.25*t);
             for(int i=0;i<n;i++)m[i]=far[i]?f[i]>=.5f:in[i];
         }
+    }
+    /**
+     * 597: a shaped sheet is measured by the inspector that judges the export. Each spot it still flags is filled
+     * with a disc wider than both limits, later cleared instead, until the sheet has no finding.
+     */
+    @Override boolean[] finish(boolean[] m,boolean[] region,double area){
+        m=super.finish(m,region,area);if(o.draft||o.kind<NEW597)return m;
+        for(int t=0;t<8;t++){
+            StyleKit.checkCancelled();byte[] b=new byte[n];for(int i=0;i<n;i++)b[i]=(byte)(m[i]?1:0);
+            StyleKit.Result one=new StyleKit.Result(w*px,h*px);StyleKit.Layer l=new StyleKit.Layer("sheet",0);one.layers.add(l);
+            for(float[] p:PopPosterEngine.vectorize(b,w,h)){for(int i=0;i<p.length;i++)p[i]*=px;l.loops.add(p);}
+            if(l.loops.isEmpty())return m;
+            java.util.List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(one,min,gap,64);if(found.isEmpty())return m;
+            boolean fill=t<5;double r=Math.max(min,gap)*(fill?.9+.3*t:.8+.4*(t-5))/px;
+            for(StyleCutGeometryPreflight.Warning f:found){double cx=f.midXMm/px-.5,cy=f.midYMm/px-.5;
+                for(int y=Math.max(0,(int)(cy-r));y<=Math.min(h-1,(int)(cy+r+1));y++)for(int x=Math.max(0,(int)(cx-r));x<=Math.min(w-1,(int)(cx+r+1));x++){
+                    int i=y*w+x;if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r)m[i]=fill&&(region==null||region[i]);}}
+        }
+        return m;
     }
     private boolean[] repair(boolean[] m,boolean[] area){
         CutMaskConditioner.condition(m,area,w,h,px,closeR,openR,false,min,gap,work);return m;

@@ -288,6 +288,7 @@ final class DeviceRegression {
         cases.put("library_styled_preview_save_reopen_repair",this::libraryPreview);
         cases.put("guided_tour_589_demo_end_to_end",this::guidedTour);
         cases.put("m590_signature_styles_render_export_reopen",this::signatureStyles);
+        cases.put("m597_new_styles_render_export_reopen",this::signatureStyles597);
         cases.put("m592_cell_styles_open_themed",this::cellThemes);
         cases.put("m593_full_screen_style_buttons",this::fullScreenStyleButtons);
         cases.put("m596_show_all_layers",this::showAllLayers);
@@ -318,7 +319,10 @@ final class DeviceRegression {
     }
     /** 590 to 592: every signature style, chosen in the picker, reaches cut-ready artwork and prepares a qualified export from a
      * real portrait; the last one is still selected after a relaunch. */
-    void signatureStyles()throws Exception{
+    void signatureStyles()throws Exception{signatureStyles(0);}
+    /** 597: only the newest styles, for a physical tablet. */
+    void signatureStyles597()throws Exception{signatureStyles(VinylStyleSuite.KENTE_CHECKS);}
+    private void signatureStyles(int first)throws Exception{
         requireSandbox();launch();
         try{
             Bitmap photo;
@@ -328,6 +332,7 @@ final class DeviceRegression {
             check(waitSettled(90_000),"import did not settle");
             java.io.File dir=new java.io.File(activity.getExternalFilesDir(null),"m590");dir.mkdirs();
             for(int id:VinylStyleSuite.SIGNATURE_STYLES){
+                if(id<first)continue;
                 final String name=VinylStyleSuite.NAMES[id];long t0=SystemClock.elapsedRealtime();
                 style(StudioThumbnailRegistry.newStyle(id));check(waitSettled(120_000),name+" did not settle");
                 long ms=SystemClock.elapsedRealtime()-t0;String st=onMain(()->activity.alternateStatusForTest());

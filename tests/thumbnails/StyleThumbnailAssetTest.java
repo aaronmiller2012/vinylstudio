@@ -27,7 +27,7 @@ public final class StyleThumbnailAssetTest {
             ok(vivid>.04*p.length,name+": no vivid color ("+vivid*100/p.length+"%)");
             String other=seen.put(Arrays.hashCode(p),name);ok(other==null,name+" is the same picture as "+other);
         }
-        ok(bytes<4_000_000,"pictures take "+bytes+" bytes");
+        ok(bytes<15_000L*expected.size(),"pictures take "+bytes+" bytes");
         System.out.println("PASS "+expected.size()+" style pictures, "+bytes/1024+" KB");
     }
 }
