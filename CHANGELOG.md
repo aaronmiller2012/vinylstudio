@@ -1,3 +1,38 @@
+## Build 597 (3.20.0) — 90 new pattern styles in 30 groups
+
+- **Kente variations:** Kente Checks, Kente Ladders, Kente Hourglass.
+- **Quilt blocks:** Drunkard's Path, Pinwheel, Bear Paw.
+- **Bargello:** Bargello Ribbons, Bargello Medallion, Bargello Steps.
+- **Woven bands:** Serape Stripes, Baltic Stars, Finnish Bands.
+- **Folded cloth:** Twist Fold, Accordion Fold, Box Pleats.
+- **Japanese pattern:** Asanoha, Shippo Circles, Arrow Feather.
+- **Tile floors:** Azulejo, Victorian Floor, Moorish Star.
+- **Celtic pattern:** Key Pattern, Triple Spiral, Celtic Lattice.
+- **Glass and enamel:** Fused Glass, Murano Twist, Enamel Scrolls.
+- **Psychedelic:** Lava Lamp, Wavy Checker, Echo Bloom.
+- **China:** Ruyi Clouds, Silk Medallion, Silk Waves.
+- **Korea:** Jogakbo, Dancheong, Saekdong.
+- **Ancient Egypt:** Lotus Border, Faience Collar, Nile Borders.
+- **Greece:** Greek Meander, Wave Scroll, Greek Palmette.
+- **Ukraine:** Pysanka Stars, Vyshyvanka, Pysanka Bands.
+- **Palestine:** Tatreez Cypress, Tatreez Stars, Tatreez Tents.
+- **Rajasthan:** Leheriya, Ajrakh, Mirror Work.
+- **Guatemala:** Huipil Bands, Huipil Diamonds, Corte Stripes.
+- **Philippines:** Binakul, Yakan Diamonds, Banig Mat.
+- **East and southern Africa:** Maasai Collar, Zulu Triangles, Shweshwe.
+- **Rangoli:** Rangoli Petals, Rangoli Stars, Kolam Loops.
+- **Candy shop:** Lollipop Swirl, Ribbon Candy, Candy Sticks.
+- **Carnival:** Harlequin, Big Top, Pinata Fringe.
+- **Bright skies:** Firework Bursts, Aurora Curtains, Sunset Dunes.
+- **Tropical leaves:** Fan Palm, Croton Leaves, Banana Leaf.
+- **Friendship bracelets:** Bracelet Chevrons, Bracelet Diamonds, Bracelet Waves.
+- **Kaleidoscope:** Kaleidoscope Glass, Kaleidoscope Stars, Kaleidoscope Bloom.
+- **Splashed paint:** Paint Pour, Spin Art, Squeegee Pull.
+- **Disco:** Disco Floor, Disco Ball, Roller Rink.
+- **Playground:** Stacked Arches, Rainbow Tracks, Tangram.
+- Every new style has eight layers, its own color theme and a picker picture. The patterns are original drawings; older styles cut exactly as before.
+- The style checks on GitHub run in four parallel parts.
+
 ## Build 596 (3.19.0) — 30 new pattern styles in ten groups
 
 - **Needlepoint:** Flame Stitch, Florentine Waves, Needlepoint Diamonds.

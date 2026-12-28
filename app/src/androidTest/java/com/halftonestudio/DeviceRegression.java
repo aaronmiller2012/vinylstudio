@@ -71,7 +71,7 @@ final class DeviceRegression {
         try{
             onMain(()->{activity.restorePristineEditorForTest();return null;});importPortrait();
             final String[] keys={StudioThumbnailRegistry.shape(VinylEngine.ROUND),"multilayer.tonal","multilayer.voronoi","multilayer.layered_cells",
-                StudioThumbnailRegistry.newStyle(VinylStyleSuite.CRACKED_EARTH)};
+                StudioThumbnailRegistry.newStyle(VinylStyleSuite.TANGRAM)};
             for(int snip=0;snip<2;snip++){
                 if(snip==1){
                     onMain(()->{org.json.JSONObject o=new org.json.JSONObject(activity.editorSnapshotForTest());
@@ -172,7 +172,7 @@ final class DeviceRegression {
             check(onMain(()->activity.pressPanelTextForTest("Use original photo colors")),"no photo colors button");
             check(waitSettled(120_000),"photo colors did not settle");in.waitForIdleSync();
             check(onMain(()->activity.vinylHueDegreesForTest())==0,"photo colors kept a hue shift");colorsMatch("tonal photo colors");
-            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.CRACKED_EARTH));check(waitSettled(120_000),"signature style did not settle");
+            style(StudioThumbnailRegistry.newStyle(VinylStyleSuite.TANGRAM));check(waitSettled(120_000),"signature style did not settle");
             onMain(()->{activity.selectWorkspaceForTest(3);return null;});in.waitForIdleSync();
             onMain(()->{activity.setNewStyleSwatchForTest(2,0xff13a7c4);return null;});
             check(onMain(()->activity.panelShowsForTest("#13A7C4")),"an edited swatch was not shown at once");
@@ -185,7 +185,7 @@ final class DeviceRegression {
             check(waitSettled(120_000),"automatic colors did not settle");
             ownColors("signature style after automatic colors",null);
             // A style opened fresh, changed, and restored must show exactly what it opened with, then undo in one step.
-            for(String key:new String[]{"multilayer.tonal","multilayer.voronoi","multilayer.layered_cells",StudioThumbnailRegistry.newStyle(VinylStyleSuite.CRACKED_EARTH),
+            for(String key:new String[]{"multilayer.tonal","multilayer.voronoi","multilayer.layered_cells",StudioThumbnailRegistry.newStyle(VinylStyleSuite.TANGRAM),
                     StudioThumbnailRegistry.newStyle(VinylStyleSuite.GLASS)}){
                 onMain(()->{activity.restorePristineEditorForTest();return null;});importPortrait();
                 style(key);check(waitSettled(120_000),key+" did not settle");
@@ -348,7 +348,7 @@ final class DeviceRegression {
         launch();
         try{
             check(waitSettled(120_000),"relaunched project did not settle");
-            check(onMain(()->activity.currentStyleNameForTest()).contains(VinylStyleSuite.NAMES[VinylStyleSuite.CRACKED_EARTH]),"style lost on relaunch: "+onMain(()->activity.currentStyleNameForTest()));
+            check(onMain(()->activity.currentStyleNameForTest()).contains(VinylStyleSuite.NAMES[VinylStyleSuite.TANGRAM]),"style lost on relaunch: "+onMain(()->activity.currentStyleNameForTest()));
         }finally{close();}
     }
     /** Keys whose value differs between two editor snapshots. */

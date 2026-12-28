@@ -31,7 +31,7 @@ public final class PrismaticRibbonStylesTest {
 
     // ---------------------------------------------------------------- registry
     static void registry(){
-        check(VinylStyleSuite.NAMES.length==221,"221 style identities including eight maze, fifteen build 590, ten build 591, thirty build 592, forty-five build 594, thirty build 595 and thirty build 596 styles");
+        check(VinylStyleSuite.NAMES.length==311,"311 style identities including eight maze, fifteen build 590, ten build 591, thirty build 592, forty-five build 594, thirty build 595, thirty build 596 and ninety build 597 styles");
         check(VinylStyleSuite.POSTER_STENCIL==47&&VinylStyleSuite.PRISMATIC_DIAGONAL==26,"historical IDs unchanged");
         check("Prismatic Diagonal Portrait".equals(VinylStyleSuite.NAMES[26]),"Diagonal name unchanged");
         String[] names={"Prismatic Contour Flow","Prismatic Twill","Prismatic Silk","Prismatic Braided Flow","Prismatic Chevron"};
@@ -57,8 +57,8 @@ public final class PrismaticRibbonStylesTest {
             check(StudioThumbnailRegistry.isKnown(key)&&keys.add(key),"unique thumbnail "+key);
         }
         check(!VinylStyleSuite.isPrismaticRibbon(VinylStyleSuite.PRISMATIC_DIAGONAL),"Diagonal keeps its own dispatch");
-        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities); build 590 appended seven (90), build 591 ten (100), build 592 thirty (130); 593 retired nine (121); 594 appended forty-five (166), 595 thirty (196), 596 thirty (226).
-        check(StudioThumbnailRegistry.allKeys().size()==226+22,"226 top-level + 22 tessellation thumbnails");
+        // Build 584 retired six Single Line styles (89 -> 83 top-level picker identities); build 590 appended seven (90), build 591 ten (100), build 592 thirty (130); 593 retired nine (121); 594 appended forty-five (166), 595 thirty (196), 596 thirty (226), 597 ninety (316).
+        check(StudioThumbnailRegistry.allKeys().size()==316+22,"316 top-level + 22 tessellation thumbnails");
         boolean rejected=false;
         try{VinylStyleSuite.ribbonMode(VinylStyleSuite.PRISMATIC_DIAGONAL);}catch(IllegalArgumentException e){rejected=true;}
         check(rejected,"ribbonMode rejects non-ribbon IDs");

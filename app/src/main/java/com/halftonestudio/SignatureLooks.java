@@ -37,15 +37,18 @@ class SignatureLooks extends SignatureStylesEngine.Run {
         {{1,3},{2,3},{4,5}},
         {{3,2},{1,0}}};
     /** Build 592 and 594 looks live in their own classes, in this order, from kind NEW on. */
-    static final int NEW=25,LAST=159,NEW594=55;
+    static final int NEW=25,LAST=249,NEW594=55;
     static boolean owns(int kind){return kind>=WASH&&kind<=LAST;}
-    private static final int[][][] NEW_COLORS={WildLooks.COLORS,WaterLooks.COLORS,PlantLooks.COLORS,CraftLooks.COLORS,ArtLooks.COLORS,ElementLooks.COLORS,OpticalLooks.COLORS,MandalaLooks.COLORS,BauhausLooks.COLORS,TextileLooks.COLORS,ClothLooks.COLORS,CraftPatternLooks.COLORS,FlowPatternLooks.COLORS,OrnamentLooks.COLORS,FoldAndDyeLooks.COLORS};
-    private static final int[][][][] NEW_MERGE={WildLooks.MERGE,WaterLooks.MERGE,PlantLooks.MERGE,CraftLooks.MERGE,ArtLooks.MERGE,ElementLooks.MERGE,OpticalLooks.MERGE,MandalaLooks.MERGE,BauhausLooks.MERGE,TextileLooks.MERGE,ClothLooks.MERGE,CraftPatternLooks.MERGE,FlowPatternLooks.MERGE,OrnamentLooks.MERGE,FoldAndDyeLooks.MERGE};
+    private static final int[][][] NEW_COLORS={WildLooks.COLORS,WaterLooks.COLORS,PlantLooks.COLORS,CraftLooks.COLORS,ArtLooks.COLORS,ElementLooks.COLORS,OpticalLooks.COLORS,MandalaLooks.COLORS,BauhausLooks.COLORS,TextileLooks.COLORS,ClothLooks.COLORS,CraftPatternLooks.COLORS,FlowPatternLooks.COLORS,OrnamentLooks.COLORS,FoldAndDyeLooks.COLORS,PiecedAndWovenLooks.COLORS,GlazeAndLineLooks.COLORS,SilkAndStoneLooks.COLORS,StitchAndBeadLooks.COLORS,FestivalLooks.COLORS,PlaygroundLooks.COLORS};
+    private static final int[][][][] NEW_MERGE={WildLooks.MERGE,WaterLooks.MERGE,PlantLooks.MERGE,CraftLooks.MERGE,ArtLooks.MERGE,ElementLooks.MERGE,OpticalLooks.MERGE,MandalaLooks.MERGE,BauhausLooks.MERGE,TextileLooks.MERGE,ClothLooks.MERGE,CraftPatternLooks.MERGE,FlowPatternLooks.MERGE,OrnamentLooks.MERGE,FoldAndDyeLooks.MERGE,PiecedAndWovenLooks.MERGE,GlazeAndLineLooks.MERGE,SilkAndStoneLooks.MERGE,StitchAndBeadLooks.MERGE,FestivalLooks.MERGE,PlaygroundLooks.MERGE};
     /** Class of a 592 kind, and its place within that class. */
     private static int family(int kind){int k=kind-NEW,c=0;while(k>=NEW_COLORS[c].length)k-=NEW_COLORS[c++].length;return c;}
     static int look(int kind){int k=kind-NEW,c=0;while(k>=NEW_COLORS[c].length)k-=NEW_COLORS[c++].length;return k;}
     /** Seeds the 592 looks were designed and approved with, among 36 candidates; six of those were dropped. */
     private static final int[] DROPPED_BEFORE={0,0,0,0,0,0, 0,0,0,0,0,0, 3,4, 4,4,4,4,4, 5,5,5,5,5,5, 5,5,6,6,6, 6,6,6,6,6, 6,6,6,6,6, 6,6,6,6,6,
+        6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,
+        6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,
+        6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,
         6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,
         6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,
         6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6};
@@ -67,7 +70,13 @@ class SignatureLooks extends SignatureStylesEngine.Run {
             case 11:return new CraftPatternLooks(src,sw,sh,o);
             case 12:return new FlowPatternLooks(src,sw,sh,o);
             case 13:return new OrnamentLooks(src,sw,sh,o);
-            default:return new FoldAndDyeLooks(src,sw,sh,o);
+            case 14:return new FoldAndDyeLooks(src,sw,sh,o);
+            case 15:return new PiecedAndWovenLooks(src,sw,sh,o);
+            case 16:return new GlazeAndLineLooks(src,sw,sh,o);
+            case 17:return new SilkAndStoneLooks(src,sw,sh,o);
+            case 18:return new StitchAndBeadLooks(src,sw,sh,o);
+            case 19:return new FestivalLooks(src,sw,sh,o);
+            default:return new PlaygroundLooks(src,sw,sh,o);
         }
     }
     private static int[] roles(int kind){return kind<NEW?COLORS[kind-WASH]:NEW_COLORS[family(kind)][look(kind)];}

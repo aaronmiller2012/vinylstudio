@@ -39,6 +39,21 @@ final class StylePickerFamilies {
             case "signature.ndebele_walls":return FOLK;
             case "signature.living_stripes":return WILD;
             case "signature.frost_crystals":case "signature.cracked_earth":return EARTH;
+            case "signature.kente_checks":case "signature.kente_ladders":case "signature.kente_hourglass":case "signature.drunkards_path":case "signature.pinwheel":case "signature.bear_paw":case "signature.bargello_ribbons":case "signature.bargello_medallion":case "signature.bargello_steps":case "signature.serape_stripes":case "signature.baltic_stars":case "signature.finnish_bands":case "signature.asanoha":case "signature.shippo_circles":case "signature.arrow_feather":return TEXTILE;
+            case "signature.twist_fold":case "signature.accordion_fold":case "signature.box_pleats":return CRAFT;
+            case "signature.azulejo":case "signature.victorian_floor":case "signature.moorish_star":case "signature.enamel_scrolls":return MOSAIC;
+            case "signature.key_pattern":case "signature.triple_spiral":case "signature.celtic_lattice":return FOLK;
+            case "signature.fused_glass":case "signature.murano_twist":return MODERN;
+            case "signature.lava_lamp":case "signature.wavy_checker":case "signature.echo_bloom":return RETRO;
+            case "signature.ruyi_clouds":case "signature.silk_medallion":case "signature.silk_waves":case "signature.jogakbo":case "signature.saekdong":case "signature.vyshyvanka":case "signature.tatreez_cypress":case "signature.tatreez_stars":case "signature.tatreez_tents":case "signature.leheriya":case "signature.ajrakh":case "signature.mirror_work":case "signature.huipil_bands":case "signature.huipil_diamonds":case "signature.corte_stripes":case "signature.binakul":case "signature.yakan_diamonds":case "signature.banig_mat":case "signature.maasai_collar":case "signature.zulu_triangles":case "signature.shweshwe":return TEXTILE;
+            case "signature.dancheong":case "signature.pysanka_stars":case "signature.pysanka_bands":return FOLK;
+            case "signature.lotus_border":case "signature.faience_collar":case "signature.nile_borders":case "signature.greek_meander":case "signature.wave_scroll":case "signature.greek_palmette":return MOSAIC;
+            case "signature.rangoli_petals":case "signature.rangoli_stars":case "signature.kolam_loops":case "signature.pinata_fringe":return FOLK;
+            case "signature.lollipop_swirl":case "signature.ribbon_candy":case "signature.candy_sticks":case "signature.big_top":case "signature.firework_bursts":case "signature.paint_pour":case "signature.spin_art":case "signature.disco_floor":case "signature.disco_ball":case "signature.roller_rink":return RETRO;
+            case "signature.harlequin":case "signature.kaleidoscope_glass":case "signature.kaleidoscope_stars":case "signature.kaleidoscope_bloom":case "signature.squeegee_pull":case "signature.stacked_arches":case "signature.rainbow_tracks":case "signature.tangram":return MODERN;
+            case "signature.aurora_curtains":case "signature.sunset_dunes":return EARTH;
+            case "signature.fan_palm":case "signature.croton_leaves":case "signature.banana_leaf":return WILD;
+            case "signature.bracelet_chevrons":case "signature.bracelet_diamonds":case "signature.bracelet_waves":return TEXTILE;
             case "signature.wildfire":case "signature.lava_flow":return EARTH;
             default:return COMIC;
         }
