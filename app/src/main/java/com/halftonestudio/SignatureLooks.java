@@ -132,9 +132,15 @@ class SignatureLooks extends SignatureStylesEngine.Run {
             StyleKit.Result one=new StyleKit.Result(w*px,h*px);StyleKit.Layer l=new StyleKit.Layer("sheet",0);one.layers.add(l);
             for(float[] p:PopPosterEngine.vectorize(b,w,h)){for(int i=0;i<p.length;i++)p[i]*=px;l.loops.add(p);}
             if(l.loops.isEmpty())return m;
-            java.util.List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(one,min,gap,64);if(found.isEmpty())return m;
+            java.util.List<StyleCutGeometryPreflight.Warning> found=StyleCutGeometryPreflight.inspect(one,min,gap,64);
+            boolean flip=found.isEmpty();double tall=Math.round(heightMm*1000d)/1000d;
+            if(flip){ // the export is read back in thousandths of a millimetre with y upwards; either can tip a borderline spot
+                StyleKit.Layer file=new StyleKit.Layer("sheet",0);for(float[] p:l.loops){float[] q=p.clone();for(int i=0;i<q.length;i++){double v=Math.round(q[i]*1000d)/1000d;q[i]=(float)((i&1)==0?v:tall-v);}file.loops.add(q);}
+                one.layers.set(0,file);found=StyleCutGeometryPreflight.inspect(one,min,gap,64);
+            }
+            if(found.isEmpty())return m;
             boolean fill=t<5;double r=Math.max(min,gap)*(fill?.9+.3*t:.8+.4*(t-5))/px;
-            for(StyleCutGeometryPreflight.Warning f:found){double cx=f.midXMm/px-.5,cy=f.midYMm/px-.5;
+            for(StyleCutGeometryPreflight.Warning f:found){double cx=f.midXMm/px-.5,cy=(flip?tall-f.midYMm:f.midYMm)/px-.5;
                 for(int y=Math.max(0,(int)(cy-r));y<=Math.min(h-1,(int)(cy+r+1));y++)for(int x=Math.max(0,(int)(cx-r));x<=Math.min(w-1,(int)(cx+r+1));x++){
                     int i=y*w+x;if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r)m[i]=fill&&(region==null||region[i]);}}
         }
